@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+"""Minimal stdlib Rust/Anchor structural parser for SolGuard (no external deps)."""
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Dict, List, Tuple
+
+
+def strip_comments_and_strings(source: str, keep_strings: bool = False) -> str:
+    """Remove Rust line/block comments and (unless keep_strings=True) string/char literals, preserving length & newlines."""
+    out: List[str] = []
+    i = 0
+    n = len(source)
+    state = "code"  # code, line_comment, block_comment, string, char, raw_string
+    block_depth = 0
+    raw_hashes = 0
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+
+        if state == "line_comment":
+            if ch == "\n":
+                out.append("\n")
+                state = "code"
+            else:
+                out.append(" ")
+            i += 1
+            continue
+
+        if state == "block_comment":
+            if ch == "/" and nxt == "*":
+                out.append("  ")
+                block_depth += 1
+                i += 2
+                continue
+            if ch == "*" and nxt == "/":
+                out.append("  ")
+                block_depth -= 1
+                i += 2
+                if block_depth == 0:
+                    state = "code"
+                continue
+            out.append("\n" if ch == "\n" else " ")
+            i += 1
+            continue
+
+        if state == "string":
+            if ch == "\\":
+                out.append(ch if keep_strings else " ")
+                if i + 1 < n:
+                    out.append(nxt if keep_strings else ("\n" if nxt == "\n" else " "))
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if ch == '"':
+                out.append(ch if keep_strings else " ")
+                state = "code"
+                i += 1
+                continue
+            out.append(ch if keep_strings else ("\n" if ch == "\n" else " "))
+            i += 1
+            continue
+
+        if state == "raw_string":
+            # raw string ends with " followed by raw_hashes #'s
+            if ch == '"':
+                end = i + 1 + raw_hashes
+                if source[i + 1:end] == "#" * raw_hashes:
+                    out.append(source[i:end] if keep_strings else (" " * (1 + raw_hashes)))
+                    i = end
+                    state = "code"
+                    continue
+            out.append(ch if keep_strings else ("\n" if ch == "\n" else " "))
+            i += 1
+            continue
+
+        if state == "char":
+            # best-effort char literal stripping; avoid mistaking lifetimes like 'info
+            if ch == "\\":
+                out.append(ch if keep_strings else " ")
+                if i + 1 < n:
+                    out.append(nxt if keep_strings else " ")
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if ch == "'":
+                out.append(ch if keep_strings else " ")
+                state = "code"
+                i += 1
+                continue
+            if ch == "\n":
+                out.append("\n")
+                state = "code"
+                i += 1
+                continue
+            out.append(ch if keep_strings else " ")
+            i += 1
+            continue
+
+        # code state
+        prev = source[i - 1] if i > 0 else ""
+        prev_is_ident = prev.isalnum() or prev == "_"
+        # raw string start: r"...", r#"..."#, br"...", br#"..."#, cr"...", cr#"..."#
+        if ch in ("r", "b", "c") and not prev_is_ident:
+            m = re.match(r'((?:b|c)?r)(#*)"', source[i:])
+            if m:
+                prefix, hashes = m.group(1), m.group(2)
+                raw_hashes = len(hashes)
+                span = len(prefix) + raw_hashes + 1
+                out.append(source[i : i + span] if keep_strings else (" " * span))
+                i += span
+                state = "raw_string"
+                continue
+            # byte or C string literal: b"..." or c"..." (supports backslash escapes!)
+            if ch in ("b", "c") and nxt == '"':
+                out.append(source[i : i + 2] if keep_strings else "  ")
+                i += 2
+                state = "string"
+                continue
+            # byte char literal: b'a' or b'\n'
+            if ch == "b" and nxt == "'":
+                out.append(source[i : i + 2] if keep_strings else "  ")
+                i += 2
+                state = "char"
+                continue
+        if ch == "/" and nxt == "/":
+            out.append("  ")
+            state = "line_comment"
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            out.append("  ")
+            state = "block_comment"
+            block_depth = 1
+            i += 2
+            continue
+        if ch == '"':
+            out.append(ch if keep_strings else " ")
+            state = "string"
+            i += 1
+            continue
+        if ch == "'":
+            # Distinguish char literal ('a', '\n') from lifetime ('info)
+            # Heuristic: char literal if next char is \ or a char followed by ' within short span
+            j = i + 1
+            is_char = False
+            if j < n and source[j] == "\\":
+                # likely '\n' style
+                k = j + 1
+                while k < n and source[k] != "\n" and k < j + 5:
+                    if source[k] == "'":
+                        is_char = True
+                        break
+                    k += 1
+            elif j < n and source[j] not in (" ", "\t", "\n", "(", ")", ",", ";", "<", ">"):
+                # look ahead for closing quote within 2 chars (e.g. 'a')
+                if j + 1 < n and source[j + 1] == "'":
+                    is_char = True
+            if is_char:
+                out.append(ch if keep_strings else " ")
+                state = "char"
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+            continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def _line_starts(source: str) -> List[int]:
+    starts = [0]
+    for i, ch in enumerate(source):
+        if ch == "\n":
+            starts.append(i + 1)
+    return starts
+
+
+def _offset_to_line(starts: List[int], offset: int) -> int:
+    # 1-indexed
+    lo, hi = 0, len(starts) - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if starts[mid] <= offset:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return hi + 1
+
+
+def _find_matching_delim(source: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Return index of matching close_ch for open_ch at open_idx, or -1."""
+    depth = 0
+    i = open_idx
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _find_matching_brace(source: str, open_idx: int) -> int:
+    """Return index of matching '}' for '{' at open_idx, or -1."""
+    return _find_matching_delim(source, open_idx, "{", "}")
+
+
+def _split_top_level_commas(s: str) -> List[str]:
+    parts: List[str] = []
+    cur: List[str] = []
+    depth_round = depth_square = depth_angle = depth_curly = 0
+    for ch in s:
+        if ch == "(":
+            depth_round += 1
+        elif ch == ")":
+            depth_round = max(0, depth_round - 1)
+        elif ch == "[":
+            depth_square += 1
+        elif ch == "]":
+            depth_square = max(0, depth_square - 1)
+        elif ch == "<":
+            depth_angle += 1
+        elif ch == ">":
+            depth_angle = max(0, depth_angle - 1)
+        elif ch == "{":
+            depth_curly += 1
+        elif ch == "}":
+            depth_curly = max(0, depth_curly - 1)
+        if ch == "," and depth_round == depth_square == depth_angle == depth_curly == 0:
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _parse_account_attr_args(attr_text: str) -> Dict[str, Any]:
+    """Parse inside of #[account(...)] into flags and key=value pairs (raw strings)."""
+    # attr_text is content inside parens
+    items = _split_top_level_commas(attr_text)
+    flags: List[str] = []
+    kv: Dict[str, str] = {}
+    for it in items:
+        if not it:
+            continue
+        m = re.match(r'^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*=\s*(.*)$', it, re.S)
+        if m:
+            kv[m.group(1)] = m.group(2).strip()
+        else:
+            flags.append(it.strip())
+    return {"flags": flags, "kv": kv, "raw": attr_text.strip()}
+
+
+def extract_accounts_structs(source: str) -> List[Dict[str, Any]]:
+    """Extract Anchor #[derive(Accounts)] structs with parsed fields and attrs."""
+    clean = strip_comments_and_strings(source)
+    no_comments = strip_comments_and_strings(source, keep_strings=True)
+    raw_lines = source.splitlines()
+    starts = _line_starts(clean)
+    structs: List[Dict[str, Any]] = []
+    pos = 0
+    for dm in re.finditer(r"#\[derive\([^]]*\bAccounts\b[^]]*\)\]", clean):
+        if dm.start() < pos:
+            continue
+        cursor = dm.end()
+        # skip whitespace and intervening attributes (e.g. #[instruction(...)])
+        while cursor < len(clean):
+            ws = re.match(r"\s+", clean[cursor:])
+            if ws:
+                cursor += ws.end()
+                continue
+            if clean[cursor : cursor + 2] == "#[":
+                close_b = _find_matching_delim(clean, cursor + 1, "[", "]")
+                if close_b == -1:
+                    break
+                cursor = close_b + 1
+                continue
+            break
+        sm = re.match(r"pub(?:\([^)]*\))?\s+struct\s+(\w+)\s*(?:<[^>{}]*>)?\s*(?:where\s+[^{]+)?\{", clean[cursor:], re.S)
+        if not sm:
+            continue
+        name = sm.group(1)
+        struct_line = _offset_to_line(starts, cursor)
+        open_idx = cursor + sm.end() - 1
+        close_idx = _find_matching_brace(clean, open_idx)
+        if close_idx == -1:
+            continue
+        body_clean = clean[open_idx + 1 : close_idx]
+        body_lit = no_comments[open_idx + 1 : close_idx]
+        body_start_line = _offset_to_line(starts, open_idx + 1)
+        fields = _parse_struct_fields(body_clean, body_lit, body_start_line, raw_lines)
+        structs.append({
+            "name": name,
+            "line": struct_line,
+            "end_line": _offset_to_line(starts, close_idx),
+            "fields": fields,
+        })
+        pos = close_idx + 1
+    return structs
+
+
+def _parse_struct_fields(
+    body: str,
+    body_lit: str,
+    body_start_line: int,
+    raw_lines: List[str],
+) -> List[Dict[str, Any]]:
+    """Parse fields inside a struct body, capturing #[account(...)] attrs (preserving string literals in attrs)."""
+    body_lines = body.splitlines()
+    lit_lines = body_lit.splitlines()
+    fields: List[Dict[str, Any]] = []
+    pending_attrs: List[Dict[str, Any]] = []
+    first_attr_line: int | None = None
+    prev_field_end_idx = -1
+    i = 0
+    while i < len(body_lines):
+        s = body_lines[i].strip()
+        line_no = body_start_line + i
+        if not s:
+            i += 1
+            continue
+        if s.startswith("#["):
+            if first_attr_line is None:
+                first_attr_line = line_no
+            attr_clean_lines = [s]
+            attr_lit_lines = [lit_lines[i].strip() if i < len(lit_lines) else s]
+            bracket_depth = s.count("[") - s.count("]")
+            while bracket_depth > 0 and i + 1 < len(body_lines):
+                i += 1
+                attr_clean_lines.append(body_lines[i].strip())
+                attr_lit_lines.append(lit_lines[i].strip() if i < len(lit_lines) else body_lines[i].strip())
+                bracket_depth += body_lines[i].count("[") - body_lines[i].count("]")
+            attr_block = " ".join(attr_lit_lines).strip()
+            if attr_block.startswith("#[account"):
+                inner = attr_block[len("#[account") :].strip()
+                if inner.startswith("(") and inner.endswith(")]"):
+                    inner = inner[1:-2]
+                elif inner.startswith("(") and inner.endswith(")"):
+                    inner = inner[1:-1]
+                pending_attrs.append(_parse_account_attr_args(inner))
+            i += 1
+            continue
+        if re.match(r"pub(?:\([^)]*\))?\s+\w+\s*:", s):
+            field_line = line_no
+            parts = [s]
+            angle = s.count("<") - s.count(">")
+            round_d = s.count("(") - s.count(")")
+            square = s.count("[") - s.count("]")
+            while (angle > 0 or round_d > 0 or square > 0) and i + 1 < len(body_lines):
+                i += 1
+                nxt_s = body_lines[i].strip()
+                parts.append(nxt_s)
+                angle += nxt_s.count("<") - nxt_s.count(">")
+                round_d += nxt_s.count("(") - nxt_s.count(")")
+                square += nxt_s.count("[") - nxt_s.count("]")
+            joined = " ".join(parts)
+            m = re.match(r"pub(?:\([^)]*\))?\s+(\w+)\s*:\s*(.+?),?\s*$", joined)
+            if m:
+                fname = m.group(1)
+                ftype = m.group(2).strip().rstrip(",")
+                raw_line = raw_lines[field_line - 1] if 0 <= field_line - 1 < len(raw_lines) else s
+                header_start = max(0, body_start_line - 1 + prev_field_end_idx + 1)
+                header_end = max(header_start, field_line - 1)
+                has_check_comment = any(
+                    ln.strip().startswith("///") and ("CHECK:" in ln or "CHECK " in ln)
+                    for ln in raw_lines[header_start:header_end]
+                )
+                fields.append({
+                    "name": fname,
+                    "ty": ftype,
+                    "line": field_line,
+                    "attr_start_line": first_attr_line or field_line,
+                    "has_check_comment": has_check_comment,
+                    "raw": raw_line.strip(),
+                    "attrs": list(pending_attrs),
+                })
+                pending_attrs = []
+                first_attr_line = None
+                prev_field_end_idx = i
+        i += 1
+    return fields
+
+
+def extract_functions(source: str) -> List[Dict[str, Any]]:
+    """Extract pub fn blocks (including generics & nested param parens) with params, body span, and line numbers."""
+    clean = strip_comments_and_strings(source)
+    starts = _line_starts(clean)
+    funcs: List[Dict[str, Any]] = []
+    for m in re.finditer(r"\bpub(?:\([^)]*\))?\s+(?:async\s+)?fn\s+(\w+)\s*(?:<[^>{}]*>)?\s*\(", clean):
+        name = m.group(1)
+        paren_open = m.end() - 1
+        paren_close = _find_matching_delim(clean, paren_open, "(", ")")
+        if paren_close == -1:
+            continue
+        params_raw = clean[paren_open + 1 : paren_close]
+        # scan forward from paren_close + 1 to opening '{' (allowing -> RetType and where clauses, but abort on ';')
+        tail = clean[paren_close + 1 :]
+        tm = re.match(r"\s*(?:->\s*[^{;]+)?(?:\s*where\s+[^{;]+)?\{", tail, re.S)
+        if not tm:
+            continue
+        open_idx = paren_close + 1 + tm.end() - 1
+        close_idx = _find_matching_brace(clean, open_idx)
+        if close_idx == -1:
+            continue
+        body = clean[open_idx + 1 : close_idx]
+        start_line = _offset_to_line(starts, m.start())
+        end_line = _offset_to_line(starts, close_idx)
+        params = _parse_fn_params(params_raw)
+        funcs.append({
+            "name": name,
+            "params": params,
+            "body": body,
+            "start_line": start_line,
+            "end_line": end_line,
+        })
+    return funcs
+
+
+def _parse_fn_params(params_raw: str) -> List[Dict[str, str]]:
+    params: List[Dict[str, str]] = []
+    for part in _split_top_level_commas(params_raw):
+        part = part.strip()
+        if not part:
+            continue
+        # handle patterns like mut ctx: Context<Foo>, amount: u64
+        m = re.match(r"(?:mut\s+)?(\w+)\s*:\s*(.+)", part, re.S)
+        if m:
+            params.append({"name": m.group(1), "ty": m.group(2).strip()})
+        else:
+            params.append({"name": part, "ty": ""})
+    return params
+
+
+def extract_cpi_calls(source: str) -> List[Dict[str, Any]]:
+    """Find CPI/invoke/token call sites with line numbers."""
+    clean = strip_comments_and_strings(source)
+    starts = _line_starts(clean)
+    calls: List[Dict[str, Any]] = []
+    patterns = [
+        ("invoke_signed", r"\binvoke_signed\s*\("),
+        ("invoke", r"\binvoke\s*\("),
+        ("transfer_checked", r"\btransfer_checked\s*\("),
+        ("transfer", r"\b(?:token::transfer|transfer)\s*\("),
+        ("mint_to", r"\bmint_to\s*\("),
+        ("burn", r"\bburn\s*\("),
+        ("set_authority", r"\bset_authority\s*\("),
+        ("set_transfer_hook", r"\b(?:set_transfer_hook|initialize_transfer_hook|initialize_permanent_delegate|mint_to_checked|transfer_checked_with_fee)\s*\("),
+        ("CpiContext::new_with_signer", r"\bCpiContext::new_with_signer\s*\("),
+        ("CpiContext::new", r"\bCpiContext::new\s*\("),
+    ]
+    for kind, pat in patterns:
+        for m in re.finditer(pat, clean):
+            line = _offset_to_line(starts, m.start())
+            # grab a small snippet window
+            snippet = clean[m.start(): m.start() + 220]
+            calls.append({"kind": kind, "line": line, "snippet": snippet})
+    # sort and dedupe by (kind,line)
+    calls.sort(key=lambda x: (x["line"], x["kind"]))
+    uniq = []
+    seen = set()
+    for c in calls:
+        k = (c["kind"], c["line"])
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq.append(c)
+    return uniq
+
+
+def extract_pda_seeds(source: str) -> List[Dict[str, Any]]:
+    """Extract seeds = [...] occurrences (usually in #[account]) with line numbers and preserved literals."""
+    clean = strip_comments_and_strings(source)
+    no_comments = strip_comments_and_strings(source, keep_strings=True)
+    starts = _line_starts(clean)
+    results = []
+    for m in re.finditer(r"\bseeds\s*=\s*\[", clean):
+        # find matching ]
+        end = _find_matching_delim(clean, m.end() - 1, "[", "]")
+        if end == -1:
+            continue
+        seed_text = no_comments[m.end():end].strip()
+        line = _offset_to_line(starts, m.start())
+        window_start = max(0, m.start() - 200)
+        window_end = min(len(clean), end + 200)
+        window = clean[window_start:window_end]
+        has_bump = bool(re.search(r"\bbump\b\s*(=|,|\)|@)", window))
+        results.append({"seeds": seed_text, "line": line, "has_bump": has_bump, "window": window})
+    return results
+
+
+def scan_project_dir(path: str) -> Dict[str, str]:
+    """Recursively read .rs files under path. Returns {relative_path: source}."""
+    files: Dict[str, str] = {}
+    base = os.path.abspath(path)
+    if os.path.isfile(base):
+        with open(base, "r", encoding="utf-8", errors="ignore") as f:
+            return {os.path.basename(base): f.read()}
+    for root, _dirs, filenames in os.walk(base):
+        # skip common build dirs
+        rel_root = os.path.relpath(root, base)
+        parts = set(rel_root.split(os.sep))
+        if parts & {"target", ".git", "node_modules"}:
+            continue
+        for fn in sorted(filenames):
+            if not fn.endswith(".rs"):
+                continue
+            full = os.path.join(root, fn)
+            rel = os.path.relpath(full, base)
+            try:
+                with open(full, "r", encoding="utf-8", errors="ignore") as f:
+                    files[rel] = f.read()
+            except OSError:
+                continue
+    return files
+
+
+def parse_source(source: str, filename: str = "lib.rs") -> Dict[str, Any]:
+    """Parse a single Rust source into structural components."""
+    clean = strip_comments_and_strings(source)
+    return {
+        "filename": filename,
+        "source": source,
+        "clean": clean,
+        "lines": source.splitlines(),
+        "clean_lines": clean.splitlines(),
+        "accounts_structs": extract_accounts_structs(source),
+        "functions": extract_functions(source),
+        "cpi_calls": extract_cpi_calls(source),
+        "pda_seeds": extract_pda_seeds(source),
+    }

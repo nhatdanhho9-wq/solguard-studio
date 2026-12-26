@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2314F195'/><text x='16' y='22' text-anchor='middle' font-size='16' font-weight='900' fill='%2305080D'>SG</text></svg>" />
+<title>SolGuard Studio — Solana Anchor Static Auditor & Live Mainnet Inspector</title>
+<style>
+  :root {
+    --bg: #070B10;
+    --panel: #0E141D;
+    --panel2: #121A26;
+    --border: #1F2B3D;
+    --text: #EDF2F7;
+    --muted: #8FA2B8;
+    --sol: #14F195;
+    --purple: #9945FF;
+    --crit: #FF4D6D;
+    --high: #FF9F1C;
+    --med: #F7D154;
+    --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 16px 32px; border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #090F18 0%, #0D1320 60%, #121024 100%);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .logo {
+    width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px;
+    background: linear-gradient(135deg, var(--sol), var(--purple));
+    display: grid; place-items: center; font-weight: 900; color: #05080D; font-size: 18px;
+  }
+  .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .brand span { font-size: 12px; color: var(--muted); display: block; margin-top: 2px; overflow-wrap: anywhere; }
+  .header-badges { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 100%; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
+    border-radius: 999px; border: 1px solid #1E3A2F; background: #0C1F1A;
+    color: var(--sol); font-size: 12px; font-weight: 600; max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .pill.rules-pill {
+    border-color: #3B2B63; background: #16112B; color: #CBB2FF; cursor: pointer;
+    font-family: var(--mono);
+  }
+  .pill.rules-pill:hover { border-color: var(--purple); color: #fff; }
+  .dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--sol); box-shadow: 0 0 10px var(--sol); }
+  nav {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 32px; border-bottom: 1px solid var(--border); background: #0A0F16;
+  }
+  .tab {
+    background: transparent; border: 1px solid transparent; color: var(--muted);
+    padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px;
+    max-width: 100%;
+  }
+  .tab.active {
+    background: var(--panel2); border-color: #2B3B54; color: var(--text);
+    box-shadow: inset 0 -2px 0 var(--sol);
+  }
+  main { padding: 24px 32px 40px; flex: 1; max-width: 1840px; width: 100%; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; display: flex; flex-direction: column; min-width: 0;
+  }
+  .card-head {
+    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel2);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .card-head h2 { margin: 0; font-size: 15px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+  .card-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 100%; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.btn {
+    border: 1px solid #2A3A52; background: #151F2E; color: var(--text);
+    padding: 8px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  button.btn.primary {
+    background: linear-gradient(135deg, #14F195, #0AC879); color: #04100B; border: none;
+  }
+  button.btn.danger { border-color: #542230; background: #26121A; color: #FF8AA0; }
+  button.btn.accent { border-color: #462D73; background: #1B1330; color: #D4BFFF; }
+  .file-tabs {
+    display: flex; align-items: center; gap: 6px; padding: 8px 14px;
+    border-bottom: 1px solid var(--border); background: #0A0F18; overflow-x: auto;
+  }
+  .file-tab {
+    border: 1px solid var(--border); background: #101723; color: var(--muted);
+    padding: 5px 11px; border-radius: 6px; font-family: var(--mono); font-size: 11.5px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .file-tab.active {
+    border-color: var(--sol); color: var(--sol); background: #0C1F1A;
+  }
+  textarea#code {
+    width: 100%; height: 590px; background: #070B11; color: #DCE7F5; border: none;
+    padding: 18px 20px; font-family: var(--mono); font-size: 13.5px; line-height: 1.55;
+    resize: none; outline: none;
+  }
+  .score-bar {
+    display: grid; grid-template-columns: 140px 1fr; gap: 18px; padding: 18px 20px;
+    border-bottom: 1px solid var(--border); align-items: center;
+  }
+  .score-box {
+    border-radius: 12px; padding: 14px; text-align: center; border: 1px solid var(--border);
+    background: #0A1019;
+  }
+  .score-num { font-size: 38px; font-weight: 900; line-height: 1; font-family: var(--mono); }
+  .score-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 6px; }
+  .stat-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge {
+    padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; font-family: var(--mono);
+  }
+  .b-crit { background: #2D1119; color: var(--crit); border: 1px solid #632235; }
+  .b-high { background: #2B1D0E; color: var(--high); border: 1px solid #664219; }
+  .b-med  { background: #2A250E; color: var(--med);  border: 1px solid #5C501B; }
+  .b-pass { background: #0D291F; color: var(--sol);  border: 1px solid #1C5B43; }
+  .b-file { background: #141B2B; color: #A9C2E0; border: 1px solid #2A3B58; }
+  .findings { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; max-height: 500px; overflow-y: auto; }
+  .finding {
+    border: 1px solid var(--border); border-left: 4px solid var(--crit);
+    background: #0B111A; border-radius: 10px; padding: 12px 14px; min-width: 0;
+  }
+  .finding.HIGH { border-left-color: var(--high); }
+  .finding.MEDIUM { border-left-color: var(--med); }
+  .finding-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .finding-title { font-weight: 700; font-size: 13.5px; overflow-wrap: anywhere; }
+  .finding-meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .finding p { margin: 4px 0; font-size: 12.5px; color: #C5D3E4; line-height: 1.45; overflow-wrap: anywhere; }
+  .fix-box {
+    margin-top: 6px; padding: 7px 10px; border-radius: 6px; background: #0A1D17;
+    border: 1px solid #174434; font-family: var(--mono); font-size: 12px; color: #8EF7CA;
+    overflow-wrap: anywhere;
+  }
+  .rules-drawer {
+    margin-bottom: 20px; background: var(--panel); border: 1px solid #352757; border-radius: 14px;
+    overflow: hidden;
+  }
+  .rules-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px; padding: 14px 18px;
+  }
+  .rule-item {
+    background: #0A1019; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-width: 0;
+  }
+  .rule-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+  .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12.5px; color: var(--sol); overflow-wrap: anywhere; }
+  .rule-desc { font-size: 12px; color: #C5D3E4; line-height: 1.4; overflow-wrap: anywhere; }
+  .rpc-controls { display: flex; gap: 10px; padding: 18px 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  input#rpcAddr {
+    flex: 1; min-width: 0; background: #070B11; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 10px 14px; font-family: var(--mono); font-size: 14px;
+  }
+  .rpc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--border); }
+  .kv { background: #0A1019; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .kv .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .kv .v { font-size: 15px; font-weight: 700; font-family: var(--mono); margin-top: 5px; word-break: break-all; }
+  .hidden { display: none; }
+  pre.term {
+    margin: 0; padding: 20px; background: #06090F; color: #8CF5C6; font-family: var(--mono);
+    font-size: 13.5px; line-height: 1.6; overflow-x: auto; max-width: 100%;
+  }
+  @media (max-width: 960px) {
+    header { padding: 14px 16px; }
+    nav { padding: 10px 16px; }
+    .tab { padding: 8px 12px; font-size: 13px; }
+    main { padding: 16px 14px 28px; }
+    .grid { grid-template-columns: 1fr; gap: 16px; }
+    .score-bar { grid-template-columns: 1fr; gap: 12px; padding: 14px 16px; }
+    .card-head { padding: 12px 14px; }
+    .findings { padding: 12px 14px; }
+    .rules-grid { grid-template-columns: 1fr; padding: 12px 14px; }
+    .rpc-controls { flex-direction: column; padding: 14px; }
+    input#rpcAddr { width: 100%; }
+    .rpc-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 14px; }
+    textarea#code { height: 320px; padding: 12px 14px; font-size: 12.5px; }
+  }
+  @media (max-width: 480px) {
+    .brand h1 { font-size: 16px; }
+    .pill { font-size: 11px; padding: 6px 10px; }
+    .rpc-grid { grid-template-columns: 1fr; }
+    button.btn { padding: 7px 10px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">SG</div>
+    <div>
+      <h1>SolGuard Studio — Solana Anchor &amp; Mainnet Security Inspector</h1>
+      <span>Built for Superteam Vietnam Build Station · Winter Challenge #RaceUpdates</span>
+    </div>
+  </div>
+  <div class="header-badges">
+    <button type="button" class="pill rules-pill" id="rulesCatalogBadge" onclick="toggleRulesDrawer()">10 RULES · SOL-001..010</button>
+    <div class="pill"><span class="dot"></span> LIVE SOLANA MAINNET RPC + ZERO-MOCK ANCHOR AUDITOR</div>
+  </div>
+</header>
+
+<nav>
+  <button class="tab active" id="tabBtnAudit" onclick="showTab('audit')">1. Anchor Static Auditor (10 Security Rules)</button>
+  <button class="tab" id="tabBtnRpc" onclick="showTab('rpc')">2. Live Solana Mainnet RPC Inspector</button>
+  <button class="tab" id="tabBtnTests" onclick="showTab('tests')">3. Automated Tests &amp; Builder Notes</button>
+</nav>
+
+<main>
+  <!-- COLLAPSIBLE 10-RULE CATALOG DRAWER -->
+  <section id="rulesDrawer" class="rules-drawer hidden">
+    <div class="card-head">
+      <h2>SolGuard Rule Catalog (<span id="rulesCountLabel">10</span> Deterministic Anchor Rules)</h2>
+      <button class="btn" onclick="toggleRulesDrawer()">Close Catalog</button>
+    </div>
+    <div class="rules-grid" id="rulesCatalogGrid"></div>
+  </section>
+
+  <!-- TAB 1: ANCHOR STATIC AUDITOR -->
+  <section id="panel-audit" class="grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>Anchor Source (<span id="fname">vulnerable_vault.rs</span>)</h2>
+        <div class="btn-row">
+          <button class="btn danger" id="btnLoadVuln" onclick="loadSample('vulnerable')">Vulnerable Vault</button>
+          <button class="btn" id="btnLoadSec" onclick="loadSample('secure')">Hardened Vault</button>
+          <button class="btn accent" id="btnLoadToken2022" onclick="loadSample('token2022')">Token-2022 Vuln</button>
+          <button class="btn accent" id="btnLoadMultiFile" onclick="loadMultiFileSample()">Multi-File Project</button>
+          <button class="btn primary" id="btnRunAudit" onclick="runAudit()">Run Static Audit</button>
+        </div>
+      </div>
+      <div id="fileTabsBar" class="file-tabs hidden"></div>
+      <textarea id="code" spellcheck="false" oninput="syncCurrentFileSource()"></textarea>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Deterministic Audit Report</h2>
+        <div class="card-head-actions">
+          <span id="auditMeta" style="font-family:var(--mono);font-size:12px;color:var(--muted)">Ready</span>
+          <button type="button" class="btn accent" id="btnExportMarkdown" onclick="exportMarkdownReport()">Export Markdown Report</button>
+        </div>
+      </div>
+      <div class="score-bar">
+        <div class="score-box">
+          <div class="score-num" id="scoreNum" style="color:var(--crit)">--</div>
+          <div class="score-lbl" id="scoreGrade">Grade --</div>
+        </div>
+        <div>
+          <div style="font-size:13px;color:var(--muted);margin-bottom:10px">AST-aware multi-file checks: Signer, has_one, Arithmetic, CPI, PDA, Account Revival, Token-2022 Extensions, CPI Signer, PDA Collisions</div>
+          <div class="stat-row" id="sevCounts"></div>
+        </div>
+      </div>
+      <div class="findings" id="findingsList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: LIVE MAINNET RPC INSPECTOR -->
+  <section id="panel-rpc" class="hidden">
+    <div class="card">
+      <div class="card-head">
+        <h2>Live Solana Mainnet-Beta Account / Mint / Upgradeable Program Inspector</h2>
+        <div class="btn-row" id="presetBtns"></div>
+      </div>
+      <div class="rpc-controls">
+        <input id="rpcAddr" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Enter Solana Mint or Program Address..." />
+        <button class="btn primary" id="btnInspectRpc" onclick="runRpcInspect()">Query Live Mainnet RPC</button>
+      </div>
+      <div class="rpc-grid" id="rpcSummary"></div>
+      <div class="findings" id="rpcChecks"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: TESTS & LESSONS -->
+  <section id="panel-tests" class="hidden grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>Live Python Unittest Verification (`test_solguard.py`)</h2>
+        <button class="btn primary" id="btnRunTests" onclick="runTests()">Re-Run Tests</button>
+      </div>
+      <pre class="term" id="testOutput">Click Re-Run Tests...</pre>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Winter Challenge — Honest Builder Reflections</h2></div>
+      <div class="findings">
+        <div class="finding MEDIUM" style="border-left-color:var(--sol)">
+          <div class="finding-title">1. Why we built SolGuard</div>
+          <p>Auditing real DeFi repos taught us most critical Anchor exploits repeat mechanical mistakes (missing Signer, missing has_one, unchecked arithmetic, arbitrary CPI, manual lamport close, Token-2022 hooks, unsafe CPI signers, PDA collisions). Catching them locally in &lt;5ms before audit saves founders weeks.</p>
+        </div>
+        <div class="finding MEDIUM" style="border-left-color:var(--purple)">
+          <div class="finding-title">2. Where we got stuck &amp; how we fixed it</div>
+          <p>Naive regex missed multi-line #[account(...)] macro blocks and triggered false positives on comments or TokenAccount fields. Rewriting the parser with a comment/string-stripped Rust lexer and cross-file brace-balanced struct tracking eliminated false alarms cleanly.</p>
+        </div>
+        <div class="finding MEDIUM" style="border-left-color:var(--high)">
+          <div class="finding-title">3. Live Mainnet RPC Verification</div>
+          <p>Instead of mocking on-chain data, SolGuard queries live Solana Mainnet-Beta JSON-RPC directly — inspecting real Mint/Freeze authorities (BONK vs USDC) and BPF Loader v3 ProgramData upgrade authorities (Jupiter v6).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+let SAMPLES = {};
+let RULES = [];
+let PROJECT_FILES = [];
+let ACTIVE_FILE_IDX = 0;
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function init() {
+  const [samplesRes, rulesRes] = await Promise.all([
+    fetch('/api/samples'),
+    fetch('/api/rules'),
+  ]);
+  SAMPLES = await samplesRes.json();
+  const rulesData = await rulesRes.json();
+  RULES = rulesData.rules || [];
+  renderRulesCatalog();
+  loadSample('vulnerable');
+  const pb = document.getElementById('presetBtns');
+  pb.innerHTML = '';
+  (SAMPLES.presets || []).forEach((p, idx) => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.id = 'preset_' + idx;
+    b.textContent = p.label;
+    b.onclick = () => { document.getElementById('rpcAddr').value = p.address; runRpcInspect(); };
+    pb.appendChild(b);
+  });
+}
+
+function renderRulesCatalog() {
+  const count = RULES.length || 10;
+  document.getElementById('rulesCatalogBadge').textContent = `${count} RULES · SOL-001..${String(count).padStart(3, '0')}`;
+  document.getElementById('rulesCountLabel').textContent = String(count);
+  document.getElementById('tabBtnAudit').textContent = `1. Anchor Static Auditor (${count} Security Rules)`;
+  const grid = document.getElementById('rulesCatalogGrid');
+  grid.innerHTML = RULES.map(r => {
+    const sevClass = r.severity === 'CRITICAL' ? 'b-crit' : (r.severity === 'HIGH' ? 'b-high' : 'b-med');
+    return `
+      <div class="rule-item">
+        <div class="rule-item-head">
+          <span class="rule-id">${escapeHtml(r.id)} · ${escapeHtml(r.name)}</span>
+          <span class="badge ${sevClass}" style="padding:2px 7px;font-size:10.5px">${escapeHtml(r.severity)}</span>
+        </div>
+        <div class="rule-desc">${escapeHtml(r.short_description)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleRulesDrawer() {
+  document.getElementById('rulesDrawer').classList.toggle('hidden');
+}
+
+function showTab(name) {
+  ['audit','rpc','tests'].forEach(t => {
+    document.getElementById('panel-' + t).classList.toggle('hidden', t !== name);
+  });
+  document.getElementById('tabBtnAudit').classList.toggle('active', name === 'audit');
+  document.getElementById('tabBtnRpc').classList.toggle('active', name === 'rpc');
+  document.getElementById('tabBtnTests').classList.toggle('active', name === 'tests');
+  if (name === 'rpc' && !document.getElementById('rpcSummary').innerHTML) runRpcInspect();
+  if (name === 'tests') runTests();
+}
+
+function renderFileTabs() {
+  const bar = document.getElementById('fileTabsBar');
+  if (PROJECT_FILES.length <= 1) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.remove('hidden');
+  bar.innerHTML = PROJECT_FILES.map((f, idx) => `
+    <button type="button" class="file-tab ${idx === ACTIVE_FILE_IDX ? 'active' : ''}" onclick="selectProjectFile(${idx})">
+      ${escapeHtml(f.filename)}
+    </button>
+  `).join('');
+}
+
+function selectProjectFile(idx) {
+  syncCurrentFileSource();
+  ACTIVE_FILE_IDX = idx;
+  const cur = PROJECT_FILES[ACTIVE_FILE_IDX];
+  document.getElementById('code').value = cur.source;
+  document.getElementById('fname').textContent = `${cur.filename} (${PROJECT_FILES.length} files)`;
+  renderFileTabs();
+}
+
+function syncCurrentFileSource() {
+  if (PROJECT_FILES.length > 0 && PROJECT_FILES[ACTIVE_FILE_IDX]) {
+    PROJECT_FILES[ACTIVE_FILE_IDX].source = document.getElementById('code').value;
+  }
+}
+
+function loadSample(which) {
+  const fnameMap = {
+    vulnerable: 'vulnerable_vault.rs',
+    secure: 'secure_vault.rs',
+    token2022: 'token2022_hook_vault.rs',
+  };
+  const fn = fnameMap[which] || 'lib.rs';
+  const src = SAMPLES[which] || '';
+  PROJECT_FILES = [{ filename: fn, source: src }];
+  ACTIVE_FILE_IDX = 0;
+  document.getElementById('code').value = src;
+  document.getElementById('fname').textContent = fn;
+  renderFileTabs();
+  runAudit();
+}
+
+function loadMultiFileSample() {
+  const mf = SAMPLES.multifile || [];
+  if (!mf.length) return;
+  PROJECT_FILES = mf.map(f => ({ filename: f.filename, source: f.source }));
+  ACTIVE_FILE_IDX = 0;
+  document.getElementById('code').value = PROJECT_FILES[0].source;
+  document.getElementById('fname').textContent = `${PROJECT_FILES[0].filename} (${PROJECT_FILES.length} files)`;
+  renderFileTabs();
+  runAudit();
+}
+
+async function runAudit() {
+  syncCurrentFileSource();
+  let r;
+  if (PROJECT_FILES.length > 1) {
+    r = await fetch('/api/audit-project', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({files: PROJECT_FILES}),
+    });
+  } else {
+    const src = document.getElementById('code').value;
+    const fn = PROJECT_FILES[0] ? PROJECT_FILES[0].filename : document.getElementById('fname').textContent;
+    r = await fetch('/api/audit', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({source: src, filename: fn}),
+    });
+  }
+  const d = await r.json();
+  const sEl = document.getElementById('scoreNum');
+  sEl.textContent = d.security_score;
+  sEl.style.color = d.security_score >= 85 ? 'var(--sol)' : (d.security_score >= 50 ? 'var(--high)' : 'var(--crit)');
+  document.getElementById('scoreGrade').textContent = 'Grade ' + d.grade;
+  const scannedCount = (d.files_scanned && d.files_scanned.length) ? d.files_scanned.length : 1;
+  document.getElementById('auditMeta').textContent = `${scannedCount} file(s) · ${d.lines_scanned} LOC scanned · ${d.total_findings} finding(s)`;
+  const ruleTotal = RULES.length || 10;
+  document.getElementById('sevCounts').innerHTML = `
+    <span class="badge b-crit">CRITICAL: ${d.counts.CRITICAL}</span>
+    <span class="badge b-high">HIGH: ${d.counts.HIGH}</span>
+    <span class="badge b-med">MEDIUM: ${d.counts.MEDIUM}</span>
+    ${scannedCount > 1 ? `<span class="badge b-file">MULTI-FILE: ${scannedCount} FILES</span>` : ''}
+    ${d.total_findings === 0 ? `<span class="badge b-pass">ALL ${ruleTotal} ANCHOR GATES PASSED</span>` : ''}
+  `;
+  const fl = document.getElementById('findingsList');
+  if (!d.findings.length) {
+    fl.innerHTML = `<div class="finding" style="border-left-color:var(--sol)">
+      <div class="finding-title" style="color:var(--sol)">Zero Critical / High / Medium Issues Detected</div>
+      <p>Verified Signer constraints, PDA seeds + canonical bump, has_one ownership, checked arithmetic, typed Program&lt;'info, Token&gt; CPI, Token-2022 guards, CPI signer seeds, and Anchor declarative close.</p>
+    </div>`;
+    return;
+  }
+  fl.innerHTML = d.findings.map(f => {
+    const fileLabel = f.file || d.filename || 'lib.rs';
+    return `
+      <div class="finding ${escapeHtml(f.severity)}">
+        <div class="finding-top">
+          <span class="finding-title">[${escapeHtml(f.rule_id)}] ${escapeHtml(f.title)}</span>
+          <span class="finding-meta">${escapeHtml(f.severity)} · ${escapeHtml(fileLabel)}:${escapeHtml(f.line)}</span>
+        </div>
+        <p>${escapeHtml(f.root_cause)}</p>
+        <div class="fix-box">Fix: ${escapeHtml(f.fix)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function exportMarkdownReport() {
+  syncCurrentFileSource();
+  const payload = PROJECT_FILES.length > 1
+    ? { files: PROJECT_FILES }
+    : {
+        source: document.getElementById('code').value,
+        filename: PROJECT_FILES[0] ? PROJECT_FILES[0].filename : document.getElementById('fname').textContent,
+      };
+  const btn = document.getElementById('btnExportMarkdown');
+  const prevLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Exporting...';
+  try {
+    const r = await fetch('/api/export-markdown', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    if (!r.ok) {
+      throw new Error('Export failed with HTTP ' + r.status);
+    }
+    const mdText = await r.text();
+    const disp = r.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/);
+    const dlName = match ? match[1] : 'solguard-audit-report.md';
+    const blob = new Blob([mdText], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = dlName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    btn.dataset.lastExport = dlName;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevLabel;
+  }
+}
+
+async function runRpcInspect() {
+  const addr = document.getElementById('rpcAddr').value.trim();
+  document.getElementById('rpcSummary').innerHTML = '<div class="kv"><div class="k">Status</div><div class="v">Querying Solana Mainnet-Beta...</div></div>';
+  const r = await fetch('/api/inspect-rpc', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({address: addr, network: 'mainnet'})
+  });
+  const d = await r.json();
+  if (!d.ok) {
+    document.getElementById('rpcSummary').innerHTML = `<div class="kv"><div class="k">Error</div><div class="v" style="color:var(--crit)">${escapeHtml(d.error)}</div></div>`;
+    return;
+  }
+  const color = d.security_score >= 90 ? 'var(--sol)' : (d.security_score >= 70 ? 'var(--high)' : 'var(--crit)');
+  document.getElementById('rpcSummary').innerHTML = `
+    <div class="kv"><div class="k">On-Chain Grade</div><div class="v" style="color:${color}">${escapeHtml(d.grade)} (${escapeHtml(d.security_score)}/100)</div></div>
+    <div class="kv"><div class="k">Account Type</div><div class="v">${escapeHtml(d.kind)}</div></div>
+    <div class="kv"><div class="k">Live Mainnet Slot</div><div class="v">#${Number(d.slot).toLocaleString()} (${escapeHtml(d.latency_ms)}ms)</div></div>
+    <div class="kv"><div class="k">${d.supply_formatted ? 'Live Supply' : 'Upgrade Authority'}</div><div class="v">${escapeHtml(d.supply_formatted || d.upgrade_authority || 'Immutable / N/A')}</div></div>
+  `;
+  document.getElementById('rpcChecks').innerHTML = (d.checks || []).map(c => `
+    <div class="finding" style="border-left-color:${c.status==='PASS'?'var(--sol)':(c.status==='WARN'?'var(--high)':'var(--purple)')}">
+      <div class="finding-top">
+        <span class="finding-title">[${escapeHtml(c.status)}] ${escapeHtml(c.title)}</span>
+        <span class="finding-meta">Solana Mainnet-Beta</span>
+      </div>
+      <p>${escapeHtml(c.detail)}</p>
+    </div>
+  `).join('');
+}
+
+async function runTests() {
+  document.getElementById('testOutput').textContent = 'Running python3 -m unittest -v test_solguard.py ...';
+  const r = await fetch('/api/tests');
+  const d = await r.json();
+  document.getElementById('testOutput').textContent = d.output;
+}
+
+init();
+</script>
+</body>
+</html>

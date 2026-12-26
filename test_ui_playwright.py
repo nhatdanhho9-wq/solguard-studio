@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Real headless Chromium Playwright UI E2E & Markdown Export verification for SolGuard Studio."""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import shutil
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAS_PLAYWRIGHT = True
+except ImportError:
+    sync_playwright = None
+    HAS_PLAYWRIGHT = False
+
+from auditor import SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
+from server import SAMPLE_TOKEN2022_MULTIFILE, SolGuardHandler
+
+
+def _clean_browser_env() -> dict[str, str]:
+    """Return a clean environment dict that avoids invalid DBus addresses in headless runners."""
+    env = dict(os.environ)
+    dbus_addr = env.get("DBUS_SESSION_BUS_ADDRESS", "")
+    if dbus_addr:
+        if dbus_addr.startswith("unix:path="):
+            sock_path = dbus_addr.split("unix:path=", 1)[1].split(",", 1)[0]
+            if not sock_path or not os.path.exists(sock_path):
+                env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        elif not dbus_addr.startswith(("unix:", "tcp:")):
+            env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    return env
+
+
+def _launch_chromium(pw):
+    """Launch real headless Chromium using Playwright binary or system Chromium fallback.
+
+    Avoids --single-process / --no-zygote which cause Chromium 158+ to crash with
+    SIGTRAP under clean/systemd environments without an active D-Bus session.
+    """
+    safe_args = [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--disable-background-networking",
+        "--disable-extensions",
+        "--no-first-run",
+    ]
+    launch_env = _clean_browser_env()
+    errors: list[str] = []
+
+    candidates: list[tuple[str, dict]] = [
+        ("playwright-bundled", {"headless": True, "args": safe_args, "env": launch_env}),
+    ]
+    seen_bins: set[str] = set()
+    for name in ("chromium", "chromium-browser", "google-chrome"):
+        exe = shutil.which(name)
+        if exe and exe not in seen_bins:
+            seen_bins.add(exe)
+            candidates.append(
+                (
+                    f"system:{exe}",
+                    {
+                        "headless": True,
+                        "executable_path": exe,
+                        "args": safe_args,
+                        "env": launch_env,
+                    },
+                )
+            )
+
+    for label, kwargs in candidates:
+        try:
+            browser = pw.chromium.launch(**kwargs)
+            if browser.is_connected():
+                return browser
+            browser.close()
+        except Exception as exc:
+            errors.append(f"{label}: {exc}")
+
+    raise RuntimeError(
+        "Failed to launch headless Chromium across all candidates:\n" + "\n".join(errors)
+    )
+
+
+@unittest.skipUnless(HAS_PLAYWRIGHT, 'optional playwright not installed')
+class TestSolGuardPlaywrightUI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), SolGuardHandler)
+        cls.port = cls.httpd.server_address[1]
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+
+        cls.pw = sync_playwright().start()
+        cls.browser = _launch_chromium(cls.pw)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.browser.close()
+        cls.pw.stop()
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.thread.join(timeout=3)
+
+    def _new_tracked_page(self, width: int, height: int):
+        context = self.browser.new_context(
+            viewport={"width": width, "height": height},
+            accept_downloads=True,
+        )
+        page = context.new_page()
+        console_errors: list[str] = []
+        page_errors: list[str] = []
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+        )
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        return context, page, console_errors, page_errors
+
+    def _assert_no_horizontal_overflow(self, page, label: str) -> None:
+        metrics = page.evaluate(
+            "() => ({ scrollWidth: document.documentElement.scrollWidth, "
+            "clientWidth: document.documentElement.clientWidth, innerWidth: window.innerWidth })"
+        )
+        self.assertLessEqual(
+            metrics["scrollWidth"],
+            metrics["innerWidth"],
+            f"Horizontal overflow detected on {label}: {metrics}",
+        )
+
+    def _post_markdown(self, payload: dict):
+        req = urllib.request.Request(
+            f"{self.base_url}/api/export-markdown",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, dict(resp.headers), resp.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, dict(e.headers), e.read().decode("utf-8")
+
+    def test_export_markdown_api_single_multifile_and_validation(self):
+        status, headers, md = self._post_markdown(
+            {"filename": "vulnerable_vault.rs", "source": SAMPLE_VULNERABLE_VAULT}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            headers.get("Content-Type"), "text/markdown; charset=utf-8"
+        )
+        self.assertIn("vulnerable_vault-audit-report.md", headers.get("Content-Disposition", ""))
+        self.assertIn("# SolGuard Security Audit Report", md)
+        self.assertIn("## Rule Summary Table", md)
+        self.assertIn("## Line-by-Line Remediation", md)
+        self.assertIn("SOL-001", md)
+        self.assertIn("SOL-006", md)
+        self.assertIn("vulnerable_vault.rs:", md)
+
+        status_mf, headers_mf, md_mf = self._post_markdown({"files": SAMPLE_TOKEN2022_MULTIFILE})
+        self.assertEqual(status_mf, 200)
+        self.assertEqual(
+            headers_mf.get("Content-Type"), "text/markdown; charset=utf-8"
+        )
+        self.assertIn("programs/t2022_vault/src/accounts.rs", md_mf)
+        self.assertIn("programs/t2022_vault/src/instructions.rs", md_mf)
+        self.assertIn("SOL-008", md_mf)
+        self.assertIn("SOL-009", md_mf)
+        self.assertIn("SOL-010", md_mf)
+
+        status_sec, _, md_sec = self._post_markdown(
+            {"filename": "secure_vault.rs", "source": SAMPLE_SECURE_VAULT}
+        )
+        self.assertEqual(status_sec, 200)
+        self.assertIn("**100/100**", md_sec)
+        self.assertIn("**A+**", md_sec)
+        self.assertIn("0 findings", md_sec)
+
+        status_bad, _, body_bad = self._post_markdown({})
+        self.assertEqual(status_bad, 400)
+        self.assertFalse(json.loads(body_bad)["ok"])
+
+        status_empty_files, _, _ = self._post_markdown({"files": []})
+        self.assertEqual(status_empty_files, 400)
+
+    def test_desktop_1440x900_samples_audit_markdown_export_and_tabs(self):
+        context, page, console_errors, page_errors = self._new_tracked_page(1440, 900)
+        try:
+            page.goto(self.base_url, wait_until="networkidle")
+            page.wait_for_selector("#findingsList .finding")
+
+            # Initial Vulnerable Vault state
+            score_text = page.locator("#scoreNum").inner_text().strip()
+            self.assertLess(int(score_text), 50)
+            findings_text = page.locator("#findingsList").inner_text()
+            for rid in ("SOL-001", "SOL-002", "SOL-003", "SOL-004", "SOL-006"):
+                self.assertIn(rid, findings_text)
+            self._assert_no_horizontal_overflow(page, "1440x900 vulnerable")
+
+            # Click Token-2022 Vuln sample & trigger Markdown export download
+            page.click("#btnLoadToken2022")
+            page.wait_for_function(
+                "() => document.getElementById('findingsList').innerText.includes('SOL-008')"
+            )
+            t22_text = page.locator("#findingsList").inner_text()
+            for rid in ("SOL-008", "SOL-009", "SOL-010"):
+                self.assertIn(rid, t22_text)
+
+            with tempfile.TemporaryDirectory() as tmpdir:
+                with page.expect_download() as dl_info:
+                    page.click("#btnExportMarkdown")
+                dl = dl_info.value
+                self.assertTrue(dl.suggested_filename.endswith(".md"))
+                out_path = pathlib.Path(tmpdir) / dl.suggested_filename
+                dl.save_as(str(out_path))
+                md_body = out_path.read_text(encoding="utf-8")
+                self.assertIn("# SolGuard Security Audit Report", md_body)
+                self.assertIn("## Rule Summary Table", md_body)
+                self.assertIn("## Line-by-Line Remediation", md_body)
+                self.assertIn("SOL-008", md_body)
+                self.assertIn("SOL-009", md_body)
+                self.assertIn("SOL-010", md_body)
+
+                # Multi-File Project sample + Markdown export
+                page.click("#btnLoadMultiFile")
+                page.wait_for_selector("#fileTabsBar .file-tab")
+                page.wait_for_function(
+                    "() => document.getElementById('sevCounts').innerText.includes('MULTI-FILE: 2 FILES')"
+                )
+                with page.expect_download() as dl_mf_info:
+                    page.click("#btnExportMarkdown")
+                dl_mf = dl_mf_info.value
+                mf_path = pathlib.Path(tmpdir) / dl_mf.suggested_filename
+                dl_mf.save_as(str(mf_path))
+                mf_md = mf_path.read_text(encoding="utf-8")
+                self.assertIn("programs/t2022_vault/src/accounts.rs", mf_md)
+                self.assertIn("programs/t2022_vault/src/instructions.rs", mf_md)
+
+                # Hardened Vault sample -> 100/100 Grade A+ + Markdown export
+                page.click("#btnLoadSec")
+                page.wait_for_function(
+                    "() => document.getElementById('scoreNum').innerText.trim() === '100'"
+                )
+                self.assertIn("GRADE A+", page.locator("#scoreGrade").inner_text().upper())
+                self.assertIn("ALL 10 ANCHOR GATES PASSED", page.locator("#sevCounts").inner_text())
+                with page.expect_download() as dl_sec_info:
+                    page.click("#btnExportMarkdown")
+                dl_sec = dl_sec_info.value
+                sec_path = pathlib.Path(tmpdir) / dl_sec.suggested_filename
+                dl_sec.save_as(str(sec_path))
+                sec_md = sec_path.read_text(encoding="utf-8")
+                self.assertIn("**100/100**", sec_md)
+                self.assertIn("**A+**", sec_md)
+
+            # Re-click Vulnerable Vault + explicit Run Static Audit button
+            page.click("#btnLoadVuln")
+            page.click("#btnRunAudit")
+            page.wait_for_function(
+                "() => document.getElementById('findingsList').innerText.includes('SOL-001')"
+            )
+            self._assert_no_horizontal_overflow(page, "1440x900 post-audit")
+
+            # Verify Tab 2 (Live RPC Inspector) mounts cleanly without breaking layout or DOM
+            page.click("#tabBtnRpc")
+            page.wait_for_selector("#panel-rpc:not(.hidden)")
+            page.wait_for_selector("#rpcAddr")
+            page.wait_for_selector("#btnInspectRpc")
+            page.wait_for_selector("#presetBtns button")
+            page.wait_for_function(
+                "() => { const t = document.getElementById('rpcSummary').innerText.trim(); "
+                "return t.length > 0 && !t.includes('Querying Solana Mainnet-Beta'); }",
+                timeout=15000,
+            )
+            self._assert_no_horizontal_overflow(page, "1440x900 tab-rpc")
+            page.click("#tabBtnAudit")
+            page.wait_for_selector("#panel-audit:not(.hidden)")
+
+            self.assertEqual(console_errors, [], f"Console errors: {console_errors}")
+            self.assertEqual(page_errors, [], f"Uncaught page errors: {page_errors}")
+        finally:
+            context.close()
+
+    def test_mobile_390x844_zero_horizontal_overflow_and_findings(self):
+        context, page, console_errors, page_errors = self._new_tracked_page(390, 844)
+        try:
+            page.goto(self.base_url, wait_until="networkidle")
+            page.wait_for_selector("#findingsList .finding")
+            self._assert_no_horizontal_overflow(page, "390x844 initial vulnerable")
+
+            # Open 10-rule catalog drawer on mobile and check overflow
+            page.click("#rulesCatalogBadge")
+            page.wait_for_selector("#rulesDrawer:not(.hidden)")
+            self._assert_no_horizontal_overflow(page, "390x844 rules-drawer-open")
+            page.click("#rulesCatalogBadge")
+
+            # Cycle Token-2022 -> Hardened Vault -> Vulnerable Vault on mobile
+            page.click("#btnLoadToken2022")
+            page.wait_for_function(
+                "() => document.getElementById('findingsList').innerText.includes('SOL-008')"
+            )
+            self._assert_no_horizontal_overflow(page, "390x844 token2022")
+
+            page.click("#btnLoadSec")
+            page.wait_for_function(
+                "() => document.getElementById('scoreNum').innerText.trim() === '100'"
+            )
+            self._assert_no_horizontal_overflow(page, "390x844 hardened")
+
+            page.click("#btnLoadVuln")
+            page.wait_for_function(
+                "() => document.getElementById('findingsList').innerText.includes('SOL-001')"
+            )
+            self._assert_no_horizontal_overflow(page, "390x844 vulnerable-reloaded")
+
+            self.assertEqual(console_errors, [], f"Console errors: {console_errors}")
+            self.assertEqual(page_errors, [], f"Uncaught page errors: {page_errors}")
+        finally:
+            context.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

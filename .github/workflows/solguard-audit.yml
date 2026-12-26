@@ -1,0 +1,100 @@
+name: SolGuard Anchor Security Audit
+
+on:
+  pull_request:
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "**/Anchor.toml"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target_path:
+        description: "Directory or file to scan"
+        required: false
+        default: "programs"
+        type: string
+      fail_on:
+        description: "Minimum severity threshold to fail the check (critical|high|medium|none)"
+        required: false
+        default: "high"
+        type: string
+      sarif_file:
+        description: "Output SARIF 2.1.0 filename"
+        required: false
+        default: "solguard-results.sarif"
+        type: string
+  workflow_call:
+    inputs:
+      target_path:
+        description: "Directory or file to scan"
+        required: false
+        default: "programs"
+        type: string
+      fail_on:
+        description: "Minimum severity threshold to fail the check (critical|high|medium|none)"
+        required: false
+        default: "high"
+        type: string
+      sarif_file:
+        description: "Output SARIF 2.1.0 filename"
+        required: false
+        default: "solguard-results.sarif"
+        type: string
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  solguard-audit:
+    name: SolGuard Static Audit (SARIF)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run SolGuard Anchor Security Audit
+        id: solguard
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.target_path || 'programs' }}
+          FAIL_ON: ${{ inputs.fail_on || 'high' }}
+          SARIF_FILE: ${{ inputs.sarif_file || 'solguard-results.sarif' }}
+        run: |
+          if [ ! -e "$TARGET_PATH" ]; then
+            echo "Target '$TARGET_PATH' not found; falling back to repository root '.'"
+            TARGET_PATH="."
+          fi
+          set +e
+          python3 solguard_cli.py scan "$TARGET_PATH" --format sarif --fail-on "$FAIL_ON" --output "$SARIF_FILE"
+          EXIT_CODE=$?
+          set -e
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          echo "sarif_file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
+          python3 solguard_cli.py scan "$TARGET_PATH" --format text --fail-on none
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always() && steps.solguard.outputs.sarif_file != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.solguard.outputs.sarif_file }}
+          category: solguard-anchor-audit
+
+      - name: Enforce Severity Threshold
+        if: steps.solguard.outputs.exit_code != '0'
+        shell: bash
+        env:
+          FAIL_ON: ${{ inputs.fail_on || 'high' }}
+          EXIT_CODE: ${{ steps.solguard.outputs.exit_code }}
+        run: |
+          echo "SolGuard found vulnerabilities meeting or exceeding --fail-on=${FAIL_ON}."
+          exit "$EXIT_CODE"
