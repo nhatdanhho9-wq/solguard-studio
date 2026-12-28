@@ -1,0 +1,11 @@
+{
+  "case_id": "2-owner-checks__recommended",
+  "suite": "sealevel_attacks",
+  "category": "2-owner-checks",
+  "variant": "recommended",
+  "vuln_class": "Missing Owner Check on AccountInfo",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

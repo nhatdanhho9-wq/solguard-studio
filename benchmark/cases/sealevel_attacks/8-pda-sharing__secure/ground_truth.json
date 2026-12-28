@@ -1,0 +1,11 @@
+{
+  "case_id": "8-pda-sharing__secure",
+  "suite": "sealevel_attacks",
+  "category": "8-pda-sharing",
+  "variant": "secure",
+  "vuln_class": "Shared / Under-Scoped PDA Authority",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

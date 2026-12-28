@@ -1,0 +1,11 @@
+{
+  "case_id": "5-arbitrary-cpi__recommended",
+  "suite": "sealevel_attacks",
+  "category": "5-arbitrary-cpi",
+  "variant": "recommended",
+  "vuln_class": "Arbitrary CPI Program Spoofing",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

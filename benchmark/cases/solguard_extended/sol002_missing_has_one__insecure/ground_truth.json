@@ -1,0 +1,13 @@
+{
+  "case_id": "sol002_missing_has_one__insecure",
+  "suite": "solguard_extended",
+  "category": "sol002_missing_has_one",
+  "variant": "insecure",
+  "vuln_class": "Missing Ownership / has_one on Mutable Account",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-002"
+  ],
+  "source_repo": "solguard-studio"
+}

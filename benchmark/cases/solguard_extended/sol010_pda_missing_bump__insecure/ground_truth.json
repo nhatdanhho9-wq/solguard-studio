@@ -1,0 +1,13 @@
+{
+  "case_id": "sol010_pda_missing_bump__insecure",
+  "suite": "solguard_extended",
+  "category": "sol010_pda_missing_bump",
+  "variant": "insecure",
+  "vuln_class": "PDA Seed Missing Canonical Bump Constraint",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-010"
+  ],
+  "source_repo": "solguard-studio"
+}

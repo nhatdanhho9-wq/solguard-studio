@@ -1,0 +1,13 @@
+{
+  "case_id": "1-account-data-matching__insecure",
+  "suite": "sealevel_attacks",
+  "category": "1-account-data-matching",
+  "variant": "insecure",
+  "vuln_class": "Unvalidated Account Data / Raw AccountInfo",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-007"
+  ],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "6-duplicate-mutable-accounts__insecure",
+  "suite": "sealevel_attacks",
+  "category": "6-duplicate-mutable-accounts",
+  "variant": "insecure",
+  "vuln_class": "Duplicate Mutable Accounts (Out of v1.0 Rule Scope)",
+  "is_vulnerable": true,
+  "in_scope": false,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

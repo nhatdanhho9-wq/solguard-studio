@@ -1,0 +1,11 @@
+{
+  "case_id": "sol003_unchecked_arithmetic__secure",
+  "suite": "solguard_extended",
+  "category": "sol003_unchecked_arithmetic",
+  "variant": "secure",
+  "vuln_class": "Unchecked Financial Arithmetic",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio"
+}

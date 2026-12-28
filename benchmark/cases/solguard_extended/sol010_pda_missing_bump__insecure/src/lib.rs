@@ -1,0 +1,17 @@
+use anchor_lang::prelude::*;
+#[program]
+pub mod pda_nobump_insecure {
+    use super::*;
+    pub fn touch(ctx: Context<TouchPda>) -> Result<()> {
+        let _ = &ctx.accounts.vault;
+        Ok(())
+    }
+}
+#[derive(Accounts)]
+pub struct TouchPda<'info> {
+    #[account(mut, seeds = [b"vault", authority.key().as_ref()])]
+    pub vault: Account<'info, VaultState>,
+    pub authority: Signer<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey }

@@ -354,7 +354,7 @@ def _parse_struct_fields(
                 pending_attrs.append(_parse_account_attr_args(inner))
             i += 1
             continue
-        if re.match(r"pub(?:\([^)]*\))?\s+\w+\s*:", s):
+        if re.match(r"(?:pub(?:\([^)]*\))?\s+)?[A-Za-z_]\w*\s*:", s):
             field_line = line_no
             parts = [s]
             angle = s.count("<") - s.count(">")
@@ -368,7 +368,7 @@ def _parse_struct_fields(
                 round_d += nxt_s.count("(") - nxt_s.count(")")
                 square += nxt_s.count("[") - nxt_s.count("]")
             joined = " ".join(parts)
-            m = re.match(r"pub(?:\([^)]*\))?\s+(\w+)\s*:\s*(.+?),?\s*$", joined)
+            m = re.match(r"(?:pub(?:\([^)]*\))?\s+)?([A-Za-z_]\w*)\s*:\s*(.+?),?\s*$", joined)
             if m:
                 fname = m.group(1)
                 ftype = m.group(2).strip().rstrip(",")

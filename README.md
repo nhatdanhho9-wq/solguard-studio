@@ -1,9 +1,5 @@
 # SolGuard Studio
 
-> **Live Demo (HTTPS):** https://act-wav-signatures-peoples.trycloudflare.com  
-> **Benchmark Report (111 real Solana `.rs` files, 97.83% FP reduction):** [BENCHMARK_REPORT.md](./BENCHMARK_REPORT.md)
-
-
 **Zero-dependency deterministic static security auditor for Solana Anchor (Rust) programs + live Solana Mainnet Beta RPC inspector.**
 
 Built for Solana builders who want fast, install-free PR security checks (`<5ms` per file), SARIF 2.1.0 integration with GitHub Code Scanning, and a local Web Studio — powered strictly by **Python 3.11 standard library** (zero `pip install`, zero external binaries).
@@ -129,3 +125,12 @@ Runs `py_compile` across all modules and executes the full `unittest` suite (`te
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Labeled Accuracy Benchmark (`benchmark/RESULTS.md`)
+
+- **Live HTTPS Demo:** https://solguard.dtmino.com
+- **Labeled Suite:** `44` paired insecure/secure Anchor programs (`coral-xyz/sealevel-attacks` + `solguard_extended`) scanned in `112.6 ms`.
+- **In-Scope Rules (`SOL-001..SOL-010`, Anchor Idiomatic):** Precision **`92.3%`** | Recall **`80.0%`** | F1 **`85.7%`** (`TP=12, FP=1, FN=3, TN=11`).
+- **Full `coral-xyz/sealevel-attacks` (All 11 Attack Classes / 35 Programs):** Transparently includes both in-scope catches and honest out-of-scope / manual-native FP/FN breakdown in [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
+- **Production Real Corpus (`111` real Anchor `.rs` files):** Only `3` total advisories (`0` spurious noise on idiomatic Anchor).
+- **Reproduce locally:** `python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown`

@@ -1,0 +1,13 @@
+{
+  "case_id": "sol009_cpi_signer_propagation__insecure",
+  "suite": "solguard_extended",
+  "category": "sol009_cpi_signer_propagation",
+  "variant": "insecure",
+  "vuln_class": "Unsafe CPI Signer Propagation",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-009"
+  ],
+  "source_repo": "solguard-studio"
+}

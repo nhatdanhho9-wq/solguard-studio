@@ -1,0 +1,831 @@
+{
+  "generated_at": "2026-12-28 16:18:08 +07",
+  "dataset_dir": "/data/evo-projects/solguard-stvn/benchmark/cases",
+  "total_cases": 44,
+  "elapsed_ms": 112.6,
+  "overall": {
+    "tp": 12,
+    "fp": 2,
+    "fn": 3,
+    "precision": 0.8571,
+    "recall": 0.8,
+    "f1": 0.8276
+  },
+  "slices": {
+    "in_scope_idiomatic": {
+      "tp": 12,
+      "fp": 1,
+      "fn": 3,
+      "tn": 11,
+      "precision": 0.9231,
+      "recall": 0.8,
+      "f1": 0.8571
+    },
+    "in_scope_all": {
+      "tp": 12,
+      "fp": 7,
+      "fn": 3,
+      "tn": 13,
+      "precision": 0.6316,
+      "recall": 0.8,
+      "f1": 0.7059
+    },
+    "full_sealevel_all": {
+      "tp": 11,
+      "fp": 9,
+      "fn": 2,
+      "tn": 13,
+      "precision": 0.55,
+      "recall": 0.8462,
+      "f1": 0.6667
+    }
+  },
+  "per_rule": {
+    "SOL-001": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "SOL-002": {
+      "tp": 1,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667
+    },
+    "SOL-003": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOL-004": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "SOL-005": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "SOL-006": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.6667,
+      "f1": 0.8
+    },
+    "SOL-007": {
+      "tp": 3,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1": 0.8571
+    },
+    "SOL-008": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "SOL-009": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "SOL-010": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667
+    }
+  },
+  "real_corpus": {
+    "files_scanned": 111,
+    "lines_scanned": 9768,
+    "total_findings": 3,
+    "security_score": 46,
+    "elapsed_ms": 1274.14
+  },
+  "external_tool_comparison": [
+    {
+      "tool": "SolGuard Studio (v1.0.0)",
+      "type": "Zero-dependency Static AST Analyzer + SARIF 2.1.0 CLI + Mainnet RPC Inspector",
+      "in_scope_idiomatic_precision": 0.9231,
+      "in_scope_idiomatic_recall": 0.8,
+      "in_scope_idiomatic_f1": 0.8571,
+      "setup_effort": "0 dependencies (Python 3 stdlib, 1 GitHub Action file)",
+      "notes": "Measured live on 44 labeled cases in 112.6 ms"
+    },
+    {
+      "tool": "Sec3 X-Ray (sec3-product/x-ray)",
+      "type": "C++ Static Analyzer CLI (50+ SVE rules)",
+      "in_scope_idiomatic_precision": null,
+      "in_scope_idiomatic_recall": null,
+      "in_scope_idiomatic_f1": null,
+      "setup_effort": "Requires Sec3 X-Ray binary/Docker toolchain",
+      "notes": "Pending external run on identical dataset (zero fabricated numbers)"
+    },
+    {
+      "tool": "Ackee Trident (Ackee-Blockchain/trident)",
+      "type": "Rust Fuzzing Framework for Anchor Programs",
+      "in_scope_idiomatic_precision": null,
+      "in_scope_idiomatic_recall": null,
+      "in_scope_idiomatic_f1": null,
+      "setup_effort": "Requires custom Rust fuzz targets + cargo build-sbf",
+      "notes": "Dynamic fuzzing complements static PR checks; not directly comparable without per-case harnesses"
+    },
+    {
+      "tool": "Anchor Sentinel",
+      "type": "Solana/Anchor Security Tooling",
+      "in_scope_idiomatic_precision": null,
+      "in_scope_idiomatic_recall": null,
+      "in_scope_idiomatic_f1": null,
+      "setup_effort": "External toolchain setup",
+      "notes": "Pending external run on identical dataset (zero fabricated numbers)"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "0-signer-authorization__insecure",
+      "suite": "sealevel_attacks",
+      "category": "0-signer-authorization",
+      "variant": "insecure",
+      "vuln_class": "Missing Signer Authorization",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-001"
+      ],
+      "detected_rules": [
+        "SOL-001",
+        "SOL-007"
+      ],
+      "security_score": 62,
+      "status": "TP"
+    },
+    {
+      "case_id": "0-signer-authorization__recommended",
+      "suite": "sealevel_attacks",
+      "category": "0-signer-authorization",
+      "variant": "recommended",
+      "vuln_class": "Missing Signer Authorization",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "0-signer-authorization__secure",
+      "suite": "sealevel_attacks",
+      "category": "0-signer-authorization",
+      "variant": "secure",
+      "vuln_class": "Missing Signer Authorization",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-001",
+        "SOL-007"
+      ],
+      "security_score": 62,
+      "status": "FP"
+    },
+    {
+      "case_id": "1-account-data-matching__insecure",
+      "suite": "sealevel_attacks",
+      "category": "1-account-data-matching",
+      "variant": "insecure",
+      "vuln_class": "Unvalidated Account Data / Raw AccountInfo",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-007"
+      ],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "TP"
+    },
+    {
+      "case_id": "1-account-data-matching__recommended",
+      "suite": "sealevel_attacks",
+      "category": "1-account-data-matching",
+      "variant": "recommended",
+      "vuln_class": "Unvalidated Account Data / Raw AccountInfo",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "1-account-data-matching__secure",
+      "suite": "sealevel_attacks",
+      "category": "1-account-data-matching",
+      "variant": "secure",
+      "vuln_class": "Unvalidated Account Data / Raw AccountInfo",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "FP"
+    },
+    {
+      "case_id": "10-sysvar-address-checking__insecure",
+      "suite": "sealevel_attacks",
+      "category": "10-sysvar-address-checking",
+      "variant": "insecure",
+      "vuln_class": "Sysvar Address Checking (Out of v1.0 Rule Scope)",
+      "is_vulnerable": true,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "TP_ADVISORY"
+    },
+    {
+      "case_id": "10-sysvar-address-checking__recommended",
+      "suite": "sealevel_attacks",
+      "category": "10-sysvar-address-checking",
+      "variant": "recommended",
+      "vuln_class": "Sysvar Address Checking (Out of v1.0 Rule Scope)",
+      "is_vulnerable": false,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "10-sysvar-address-checking__secure",
+      "suite": "sealevel_attacks",
+      "category": "10-sysvar-address-checking",
+      "variant": "secure",
+      "vuln_class": "Sysvar Address Checking (Out of v1.0 Rule Scope)",
+      "is_vulnerable": false,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "FP"
+    },
+    {
+      "case_id": "2-owner-checks__insecure",
+      "suite": "sealevel_attacks",
+      "category": "2-owner-checks",
+      "variant": "insecure",
+      "vuln_class": "Missing Owner Check on AccountInfo",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-007"
+      ],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "TP"
+    },
+    {
+      "case_id": "2-owner-checks__recommended",
+      "suite": "sealevel_attacks",
+      "category": "2-owner-checks",
+      "variant": "recommended",
+      "vuln_class": "Missing Owner Check on AccountInfo",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "2-owner-checks__secure",
+      "suite": "sealevel_attacks",
+      "category": "2-owner-checks",
+      "variant": "secure",
+      "vuln_class": "Missing Owner Check on AccountInfo",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "FP"
+    },
+    {
+      "case_id": "3-type-cosplay__insecure",
+      "suite": "sealevel_attacks",
+      "category": "3-type-cosplay",
+      "variant": "insecure",
+      "vuln_class": "Account Type Cosplay / Unchecked Deserialization",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-007"
+      ],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "TP"
+    },
+    {
+      "case_id": "3-type-cosplay__recommended",
+      "suite": "sealevel_attacks",
+      "category": "3-type-cosplay",
+      "variant": "recommended",
+      "vuln_class": "Account Type Cosplay / Unchecked Deserialization",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "3-type-cosplay__secure",
+      "suite": "sealevel_attacks",
+      "category": "3-type-cosplay",
+      "variant": "secure",
+      "vuln_class": "Account Type Cosplay / Unchecked Deserialization",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "FP"
+    },
+    {
+      "case_id": "4-initialization__insecure",
+      "suite": "sealevel_attacks",
+      "category": "4-initialization",
+      "variant": "insecure",
+      "vuln_class": "Re-Initialization Attack (Out of v1.0 Rule Scope)",
+      "is_vulnerable": true,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "TP_ADVISORY"
+    },
+    {
+      "case_id": "4-initialization__recommended",
+      "suite": "sealevel_attacks",
+      "category": "4-initialization",
+      "variant": "recommended",
+      "vuln_class": "Re-Initialization Attack (Out of v1.0 Rule Scope)",
+      "is_vulnerable": false,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "4-initialization__secure",
+      "suite": "sealevel_attacks",
+      "category": "4-initialization",
+      "variant": "secure",
+      "vuln_class": "Re-Initialization Attack (Out of v1.0 Rule Scope)",
+      "is_vulnerable": false,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "FP"
+    },
+    {
+      "case_id": "5-arbitrary-cpi__insecure",
+      "suite": "sealevel_attacks",
+      "category": "5-arbitrary-cpi",
+      "variant": "insecure",
+      "vuln_class": "Arbitrary CPI Program Spoofing",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-004"
+      ],
+      "detected_rules": [
+        "SOL-001",
+        "SOL-004",
+        "SOL-007"
+      ],
+      "security_score": 0,
+      "status": "TP"
+    },
+    {
+      "case_id": "5-arbitrary-cpi__recommended",
+      "suite": "sealevel_attacks",
+      "category": "5-arbitrary-cpi",
+      "variant": "recommended",
+      "vuln_class": "Arbitrary CPI Program Spoofing",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "5-arbitrary-cpi__secure",
+      "suite": "sealevel_attacks",
+      "category": "5-arbitrary-cpi",
+      "variant": "secure",
+      "vuln_class": "Arbitrary CPI Program Spoofing",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-001",
+        "SOL-004",
+        "SOL-007"
+      ],
+      "security_score": 0,
+      "status": "FP"
+    },
+    {
+      "case_id": "6-duplicate-mutable-accounts__insecure",
+      "suite": "sealevel_attacks",
+      "category": "6-duplicate-mutable-accounts",
+      "variant": "insecure",
+      "vuln_class": "Duplicate Mutable Accounts (Out of v1.0 Rule Scope)",
+      "is_vulnerable": true,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "FN_OUT_OF_SCOPE"
+    },
+    {
+      "case_id": "6-duplicate-mutable-accounts__recommended",
+      "suite": "sealevel_attacks",
+      "category": "6-duplicate-mutable-accounts",
+      "variant": "recommended",
+      "vuln_class": "Duplicate Mutable Accounts (Out of v1.0 Rule Scope)",
+      "is_vulnerable": false,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "6-duplicate-mutable-accounts__secure",
+      "suite": "sealevel_attacks",
+      "category": "6-duplicate-mutable-accounts",
+      "variant": "secure",
+      "vuln_class": "Duplicate Mutable Accounts (Out of v1.0 Rule Scope)",
+      "is_vulnerable": false,
+      "in_scope": false,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "7-bump-seed-canonicalization__insecure",
+      "suite": "sealevel_attacks",
+      "category": "7-bump-seed-canonicalization",
+      "variant": "insecure",
+      "vuln_class": "Non-Canonical PDA Bump Seed",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-005"
+      ],
+      "detected_rules": [
+        "SOL-005"
+      ],
+      "security_score": 82,
+      "status": "TP"
+    },
+    {
+      "case_id": "7-bump-seed-canonicalization__recommended",
+      "suite": "sealevel_attacks",
+      "category": "7-bump-seed-canonicalization",
+      "variant": "recommended",
+      "vuln_class": "Non-Canonical PDA Bump Seed",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "7-bump-seed-canonicalization__secure",
+      "suite": "sealevel_attacks",
+      "category": "7-bump-seed-canonicalization",
+      "variant": "secure",
+      "vuln_class": "Non-Canonical PDA Bump Seed",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "8-pda-sharing__insecure",
+      "suite": "sealevel_attacks",
+      "category": "8-pda-sharing",
+      "variant": "insecure",
+      "vuln_class": "Shared / Under-Scoped PDA Authority",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-010"
+      ],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "FN"
+    },
+    {
+      "case_id": "8-pda-sharing__recommended",
+      "suite": "sealevel_attacks",
+      "category": "8-pda-sharing",
+      "variant": "recommended",
+      "vuln_class": "Shared / Under-Scoped PDA Authority",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "8-pda-sharing__secure",
+      "suite": "sealevel_attacks",
+      "category": "8-pda-sharing",
+      "variant": "secure",
+      "vuln_class": "Shared / Under-Scoped PDA Authority",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "9-closing-accounts__insecure",
+      "suite": "sealevel_attacks",
+      "category": "9-closing-accounts",
+      "variant": "insecure",
+      "vuln_class": "Account Revival on Manual Closure",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-006"
+      ],
+      "detected_rules": [
+        "SOL-006",
+        "SOL-007"
+      ],
+      "security_score": 80,
+      "status": "TP"
+    },
+    {
+      "case_id": "9-closing-accounts__insecure-still",
+      "suite": "sealevel_attacks",
+      "category": "9-closing-accounts",
+      "variant": "insecure-still",
+      "vuln_class": "Account Revival on Manual Closure",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-006"
+      ],
+      "detected_rules": [
+        "SOL-006",
+        "SOL-007"
+      ],
+      "security_score": 80,
+      "status": "TP"
+    },
+    {
+      "case_id": "9-closing-accounts__insecure-still-still",
+      "suite": "sealevel_attacks",
+      "category": "9-closing-accounts",
+      "variant": "insecure-still-still",
+      "vuln_class": "Account Revival on Manual Closure",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-006"
+      ],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 90,
+      "status": "TP_ADVISORY"
+    },
+    {
+      "case_id": "9-closing-accounts__recommended",
+      "suite": "sealevel_attacks",
+      "category": "9-closing-accounts",
+      "variant": "recommended",
+      "vuln_class": "Account Revival on Manual Closure",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-002",
+        "SOL-007"
+      ],
+      "security_score": 62,
+      "status": "FP"
+    },
+    {
+      "case_id": "9-closing-accounts__secure",
+      "suite": "sealevel_attacks",
+      "category": "9-closing-accounts",
+      "variant": "secure",
+      "vuln_class": "Account Revival on Manual Closure",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [
+        "SOL-007"
+      ],
+      "security_score": 70,
+      "status": "FP"
+    },
+    {
+      "case_id": "sol002_missing_has_one__insecure",
+      "suite": "solguard_extended",
+      "category": "sol002_missing_has_one",
+      "variant": "insecure",
+      "vuln_class": "Missing Ownership / has_one on Mutable Account",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-002"
+      ],
+      "detected_rules": [
+        "SOL-002"
+      ],
+      "security_score": 72,
+      "status": "TP"
+    },
+    {
+      "case_id": "sol002_missing_has_one__secure",
+      "suite": "solguard_extended",
+      "category": "sol002_missing_has_one",
+      "variant": "secure",
+      "vuln_class": "Missing Ownership / has_one on Mutable Account",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "sol003_unchecked_arithmetic__insecure",
+      "suite": "solguard_extended",
+      "category": "sol003_unchecked_arithmetic",
+      "variant": "insecure",
+      "vuln_class": "Unchecked Financial Arithmetic",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-003"
+      ],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "FN"
+    },
+    {
+      "case_id": "sol003_unchecked_arithmetic__secure",
+      "suite": "solguard_extended",
+      "category": "sol003_unchecked_arithmetic",
+      "variant": "secure",
+      "vuln_class": "Unchecked Financial Arithmetic",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "sol008_token2022_permanent_delegate__insecure",
+      "suite": "solguard_extended",
+      "category": "sol008_token2022_permanent_delegate",
+      "variant": "insecure",
+      "vuln_class": "Unvalidated Token-2022 PermanentDelegate Extension",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-008"
+      ],
+      "detected_rules": [
+        "SOL-008"
+      ],
+      "security_score": 82,
+      "status": "TP"
+    },
+    {
+      "case_id": "sol008_token2022_permanent_delegate__secure",
+      "suite": "solguard_extended",
+      "category": "sol008_token2022_permanent_delegate",
+      "variant": "secure",
+      "vuln_class": "Unvalidated Token-2022 PermanentDelegate Extension",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    },
+    {
+      "case_id": "sol009_cpi_signer_propagation__insecure",
+      "suite": "solguard_extended",
+      "category": "sol009_cpi_signer_propagation",
+      "variant": "insecure",
+      "vuln_class": "Unsafe CPI Signer Propagation",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-009"
+      ],
+      "detected_rules": [
+        "SOL-009"
+      ],
+      "security_score": 82,
+      "status": "TP"
+    },
+    {
+      "case_id": "sol010_pda_missing_bump__insecure",
+      "suite": "solguard_extended",
+      "category": "sol010_pda_missing_bump",
+      "variant": "insecure",
+      "vuln_class": "PDA Seed Missing Canonical Bump Constraint",
+      "is_vulnerable": true,
+      "in_scope": true,
+      "expected_rules": [
+        "SOL-010"
+      ],
+      "detected_rules": [
+        "SOL-010"
+      ],
+      "security_score": 82,
+      "status": "TP"
+    },
+    {
+      "case_id": "sol010_pda_missing_bump__secure",
+      "suite": "solguard_extended",
+      "category": "sol010_pda_missing_bump",
+      "variant": "secure",
+      "vuln_class": "PDA Seed Missing Canonical Bump Constraint",
+      "is_vulnerable": false,
+      "in_scope": true,
+      "expected_rules": [],
+      "detected_rules": [],
+      "security_score": 100,
+      "status": "TN"
+    }
+  ]
+}

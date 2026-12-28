@@ -1,0 +1,11 @@
+{
+  "case_id": "9-closing-accounts__recommended",
+  "suite": "sealevel_attacks",
+  "category": "9-closing-accounts",
+  "variant": "recommended",
+  "vuln_class": "Account Revival on Manual Closure",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

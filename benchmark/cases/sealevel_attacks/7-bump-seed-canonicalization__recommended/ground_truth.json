@@ -1,0 +1,11 @@
+{
+  "case_id": "7-bump-seed-canonicalization__recommended",
+  "suite": "sealevel_attacks",
+  "category": "7-bump-seed-canonicalization",
+  "variant": "recommended",
+  "vuln_class": "Non-Canonical PDA Bump Seed",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

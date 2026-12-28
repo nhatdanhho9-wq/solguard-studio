@@ -1,0 +1,11 @@
+{
+  "case_id": "0-signer-authorization__secure",
+  "suite": "sealevel_attacks",
+  "category": "0-signer-authorization",
+  "variant": "secure",
+  "vuln_class": "Missing Signer Authorization",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

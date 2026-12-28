@@ -1,0 +1,13 @@
+{
+  "case_id": "9-closing-accounts__insecure-still",
+  "suite": "sealevel_attacks",
+  "category": "9-closing-accounts",
+  "variant": "insecure-still",
+  "vuln_class": "Account Revival on Manual Closure",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-006"
+  ],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

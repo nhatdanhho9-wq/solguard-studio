@@ -1,0 +1,11 @@
+{
+  "case_id": "3-type-cosplay__secure",
+  "suite": "sealevel_attacks",
+  "category": "3-type-cosplay",
+  "variant": "secure",
+  "vuln_class": "Account Type Cosplay / Unchecked Deserialization",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "coral-xyz/sealevel-attacks"
+}

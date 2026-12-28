@@ -1,0 +1,13 @@
+{
+  "case_id": "sol008_token2022_permanent_delegate__insecure",
+  "suite": "solguard_extended",
+  "category": "sol008_token2022_permanent_delegate",
+  "variant": "insecure",
+  "vuln_class": "Unvalidated Token-2022 PermanentDelegate Extension",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-008"
+  ],
+  "source_repo": "solguard-studio"
+}
