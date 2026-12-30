@@ -51,7 +51,7 @@ from solguard_cli import RULES_CATALOG, TOOL_VERSION
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB guard
 EXT_BENCH_JSON = ROOT / "benchmark" / "external" / "external_comparison.json"
 LABELED_BENCH_JSON = ROOT / "benchmark" / "results.json"
-REAL_WORLD_JSON = WORKSPACE_ROOT / "demo_submission" / "real_world_audit_results.json"
+REAL_WORLD_JSON = (ROOT / "demo_submission" / "real_world_audit_results.json") if (ROOT / "demo_submission" / "real_world_audit_results.json").is_file() else (WORKSPACE_ROOT / "demo_submission" / "real_world_audit_results.json")
 VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
 
 _GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
