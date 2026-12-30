@@ -1,0 +1,95 @@
+{
+  "elapsed_ms": 5.04,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 18,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-009",
+        "severity": "HIGH",
+        "title": "Unsafe CPI Signer Propagation",
+        "line": 8,
+        "col": 23,
+        "end_line": 8,
+        "file": "src/lib.rs",
+        "snippet": "let cpi_ctx = CpiContext::new_with_signer(ctx.accounts.target_prog.to_account_info(), (), signer_seeds);",
+        "root_cause": "`CpiContext::new_with_signer` uses unchecked target program account `target_prog` and user-controlled signer seed parameter `seed_arg`, enabling CPI authority spoofing or arbitrary PDA signer derivation.",
+        "fix": "Use a typed `Program<'info, T>` target and canonical PDA seeds bound by `#[account(seeds = [...], bump = account.bump)]`, never caller-supplied bump/seed parameters.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -8,1 +8,2 @@\n-let cpi_ctx = CpiContext::new_with_signer(ctx.accounts.target_prog.to_account_info(), (), signer_seeds);\n+// Use typed Program<'info, T> and stored canonical `account.bump` in signer seeds\n+let cpi_ctx = CpiContext::new_with_signer(ctx.accounts.target_prog.to_account_info(), (), signer_seeds);\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "forward_transfer",
+          "accounts_struct": "Forward",
+          "vulnerable_field": "target_prog",
+          "missing_constraint": "Typed Program<'info, T> + canonical stored bump",
+          "exploit_steps": [
+            "`forward_transfer` propagates PDA signer authority via `CpiContext::new_with_signer`.",
+            "Vulnerability: unchecked target program account `target_prog`; user-controlled signer seed parameter `seed_arg`.",
+            "Attacker redirects signed CPI or signs on behalf of an unintended PDA."
+          ],
+          "impact": "Hijacked PDA signature authorizing unauthorized CPI transfers."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Forward",
+          "file": "src/lib.rs",
+          "line": 14,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 15,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "target_prog",
+              "ty": "UncheckedAccount<'info>",
+              "line": 17,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "forward_transfer",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 11,
+          "context_struct": "Forward",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "CpiContext::new_with_signer"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

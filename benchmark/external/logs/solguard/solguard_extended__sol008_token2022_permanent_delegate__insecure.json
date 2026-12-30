@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 3.49,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 15,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-008",
+        "severity": "HIGH",
+        "title": "Unvalidated Token-2022 `PermanentDelegate` Extension Authority",
+        "line": 6,
+        "file": "src/lib.rs",
+        "snippet": "let _ext = spl_token_2022::extension::permanent_delegate::get_permanent_delegate(&ctx.accounts.mint);",
+        "root_cause": "Token-2022 `PermanentDelegate` grants its configured authority power to block transfers or seize/redelegate tokens from any holder; no validation or whitelist of that authority is enforced.",
+        "fix": "Constrain the extension authority with `#[account(address = trusted_authority::ID)]` and validate config via `require!`/`assert!` before enabling the extension."
+      }
+    ]
+  }
+}

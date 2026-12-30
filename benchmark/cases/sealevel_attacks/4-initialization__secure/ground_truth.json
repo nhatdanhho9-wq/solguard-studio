@@ -3,9 +3,9 @@
   "suite": "sealevel_attacks",
   "category": "4-initialization",
   "variant": "secure",
-  "vuln_class": "Re-Initialization Attack (Out of v1.0 Rule Scope)",
+  "vuln_class": "Re-Initialization Attack",
   "is_vulnerable": false,
-  "in_scope": false,
+  "in_scope": true,
   "expected_rules": [],
   "source_repo": "coral-xyz/sealevel-attacks"
 }

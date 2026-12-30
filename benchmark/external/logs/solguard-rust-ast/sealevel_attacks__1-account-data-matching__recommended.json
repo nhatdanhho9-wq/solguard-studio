@@ -1,0 +1,75 @@
+{
+  "elapsed_ms": 4.66,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 21,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "LogMessage",
+          "file": "src/lib.rs",
+          "line": 17,
+          "fields": [
+            {
+              "name": "token",
+              "ty": "Account<'info, TokenAccount>",
+              "line": 19,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "constraint = authority.key == &token.owner"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 20,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "log_message",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 13,
+          "context_struct": "LogMessage",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "LogMessage",
+          "from_field": "authority",
+          "kind": "eq_constraint",
+          "to_target": "token"
+        }
+      ]
+    }
+  }
+}

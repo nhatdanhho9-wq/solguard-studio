@@ -1,0 +1,271 @@
+{
+  "elapsed_ms": 6.04,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 35,
+    "security_score": 0,
+    "grade": "F",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 2,
+      "LOW": 0,
+      "MEDIUM": 4
+    },
+    "total_findings": 7,
+    "findings": [
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.source` Missing `/// CHECK:` Safety Invariant",
+        "line": 31,
+        "col": 5,
+        "end_line": 31,
+        "file": "src/lib.rs",
+        "snippet": "source: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -31,1 +31,2 @@\n-source: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `source` before use\n+source: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": "source",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `source`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.destination` Missing `/// CHECK:` Safety Invariant",
+        "line": 32,
+        "col": 5,
+        "end_line": 32,
+        "file": "src/lib.rs",
+        "snippet": "destination: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -32,1 +32,2 @@\n-destination: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `destination` before use\n+destination: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": "destination",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `destination`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      },
+      {
+        "rule_id": "SOL-001",
+        "severity": "CRITICAL",
+        "title": "Missing Signer Verification on `Cpi.authority`",
+        "line": 33,
+        "col": 5,
+        "end_line": 33,
+        "file": "src/lib.rs",
+        "snippet": "authority: AccountInfo<'info>,",
+        "root_cause": "`authority` is declared as `AccountInfo<'info>` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
+        "fix": "Replace with `pub authority: Signer<'info>,` to enforce cryptographic Ed25519 signature validation.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -33,1 +33,1 @@\n-authority: AccountInfo<'info>,\n+authority: Signer<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": "authority",
+          "missing_constraint": "Signer<'info> or #[account(signer)]",
+          "exploit_steps": [
+            "Attacker invokes `cpi` passing victim's pubkey as `authority` without signing.",
+            "Anchor skips Ed25519 signature verification because `authority` has raw type `AccountInfo<'info>`.",
+            "Instruction executes privileged action under spoofed authority."
+          ],
+          "impact": "Complete privilege escalation / unauthorized fund drain."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.authority` Missing `/// CHECK:` Safety Invariant",
+        "line": 33,
+        "col": 5,
+        "end_line": 33,
+        "file": "src/lib.rs",
+        "snippet": "authority: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -33,1 +33,2 @@\n-authority: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `authority` before use\n+authority: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": "authority",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `authority`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      },
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Arbitrary CPI Program Spoofing via Untyped `Cpi.token_program`",
+        "line": 34,
+        "col": 5,
+        "end_line": 34,
+        "file": "src/lib.rs",
+        "snippet": "token_program: AccountInfo<'info>,",
+        "root_cause": "`token_program` uses `AccountInfo<'info>` instead of typed `Program<'info, Token>` (or `#[account(address = ...)]`). An attacker can supply a malicious program ID during CPI.",
+        "fix": "Use typed `pub token_program: Program<'info, Token>,` or constrain `#[account(address = expected_program::ID)]`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -34,1 +34,1 @@\n-token_program: AccountInfo<'info>,\n+token_program: Program<'info, Token>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": "token_program",
+          "missing_constraint": "Program<'info, T> or #[account(address = ...)]",
+          "exploit_steps": [
+            "Attacker deploys a fake program and passes its ID as `token_program`.",
+            "Target instruction performs CPI against the attacker-controlled program ID.",
+            "Fake program succeeds without transferring tokens or forwards PDA signer privileges to drain accounts."
+          ],
+          "impact": "Arbitrary CPI redirection / spoofed transfers / PDA signer hijack."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.token_program` Missing `/// CHECK:` Safety Invariant",
+        "line": 34,
+        "col": 5,
+        "end_line": 34,
+        "file": "src/lib.rs",
+        "snippet": "token_program: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -34,1 +34,2 @@\n-token_program: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `token_program` before use\n+token_program: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": "token_program",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `token_program`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      },
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Raw `invoke()` CPI Without Typed `CpiContext` Verification",
+        "line": 11,
+        "col": 9,
+        "end_line": 25,
+        "file": "src/lib.rs",
+        "snippet": "solana_program::program::invoke(",
+        "root_cause": "Raw `solana_program::program::invoke` bypasses Anchor's `Program<'info, T>` program-ID validation, risking arbitrary CPI redirection.",
+        "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -11,1 +11,1 @@\n-solana_program::program::invoke(\n+// Replace raw invoke() with typed Anchor CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "cpi",
+          "accounts_struct": "Cpi",
+          "vulnerable_field": null,
+          "missing_constraint": "CpiContext::new with typed Program<'info, T>",
+          "exploit_steps": [
+            "`cpi` builds an unverified Instruction and calls raw `invoke`.",
+            "Attacker substitutes a malicious program ID into the CPI target account.",
+            "Malicious program executes with caller's signer/PDA authority."
+          ],
+          "impact": "Arbitrary CPI execution and unauthorized asset transfers."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Cpi",
+          "file": "src/lib.rs",
+          "line": 30,
+          "fields": [
+            {
+              "name": "source",
+              "ty": "AccountInfo<'info>",
+              "line": 31,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "destination",
+              "ty": "AccountInfo<'info>",
+              "line": 32,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "authority",
+              "ty": "AccountInfo<'info>",
+              "line": 33,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "AccountInfo<'info>",
+              "line": 34,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "cpi",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 26,
+          "context_struct": "Cpi",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "invoke"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 5.08,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 14,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-005",
+        "severity": "HIGH",
+        "title": "Non-Canonical PDA Derivation (`create_program_address`)",
+        "line": 6,
+        "file": "src/lib.rs",
+        "snippet": "let address = Pubkey::create_program_address(&[b\"data\", &[bump]], ctx.program_id)?;",
+        "root_cause": "`create_program_address` accepts non-canonical bump seeds (< 255), enabling attackers to derive duplicate PDAs for the same logical user/vault.",
+        "fix": "Use Anchor `seeds = [...], bump` constraints or `Pubkey::find_program_address` and store the canonical bump."
+      }
+    ]
+  }
+}

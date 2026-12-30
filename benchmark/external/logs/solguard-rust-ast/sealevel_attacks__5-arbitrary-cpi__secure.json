@@ -1,0 +1,88 @@
+{
+  "elapsed_ms": 6.04,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 38,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Cpi",
+          "file": "src/lib.rs",
+          "line": 33,
+          "fields": [
+            {
+              "name": "source",
+              "ty": "AccountInfo<'info>",
+              "line": 34,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "destination",
+              "ty": "AccountInfo<'info>",
+              "line": 35,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "authority",
+              "ty": "AccountInfo<'info>",
+              "line": 36,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "AccountInfo<'info>",
+              "line": 37,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "cpi_secure",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 29,
+          "context_struct": "Cpi",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "invoke"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

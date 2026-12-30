@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 14.48,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 45,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-010",
+        "severity": "HIGH",
+        "title": "Shared PDA Signer Seeds (Mint-Scoped Authority Collision)",
+        "line": 13,
+        "file": "src/lib.rs",
+        "snippet": "token::transfer(ctx.accounts.transfer_ctx().with_signer(&[seeds]), amount)",
+        "root_cause": "`with_signer` derives its PDA from a shared mint (`.mint.as_ref()`) and no unique authority or withdraw-destination key. Every pool for that mint shares one signer, so one pool can sign transfers for another.",
+        "fix": "Bind the pool with `seeds = [withdraw_destination.key().as_ref()], bump = pool.bump` and sign with that same unique key, not the mint alone."
+      }
+    ]
+  }
+}

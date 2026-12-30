@@ -1,7 +1,13 @@
 __pycache__/
-*.py[cod]
+*.pyc
 .pytest_cache/
-.venv/
-venv/
+.evo-venv/
+video_out/
+group_chat_history.jsonl
+verify/
 *.log
-.DS_Store
+benchmark_sandbox/
+.xray/
+
+target/
+node_modules/

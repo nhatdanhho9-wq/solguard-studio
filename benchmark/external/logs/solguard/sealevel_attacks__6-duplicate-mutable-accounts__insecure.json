@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 9.19,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-011",
+        "severity": "HIGH",
+        "title": "Duplicate Mutable Accounts `user_a` & `user_b` (`User`) in `Update`",
+        "line": 21,
+        "file": "src/lib.rs",
+        "snippet": "user_a: Account<'info, User>,",
+        "root_cause": "Both `user_a` and `user_b` are mutable `Account<'info, User>` fields with no aliasing constraint (`user_a.key() != user_b.key()`). Passing the same account twice causes stale-deserialization overwrite or double-crediting.",
+        "fix": "Add `#[account(constraint = user_a.key() != user_b.key() @ ErrorCode::DuplicateAccount)]` or `require_keys_neq!(user_a.key(), user_b.key())`."
+      }
+    ]
+  }
+}

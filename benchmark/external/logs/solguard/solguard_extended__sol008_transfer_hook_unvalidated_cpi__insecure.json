@@ -1,0 +1,41 @@
+{
+  "elapsed_ms": 9.77,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 40,
+    "security_score": 64,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 2,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-008",
+        "severity": "HIGH",
+        "title": "Unvalidated Token-2022 `TransferHook` Extension Authority",
+        "line": 12,
+        "file": "src/lib.rs",
+        "snippet": "let _hook_cfg = TransferHook::default();",
+        "root_cause": "Token-2022 `TransferHook` grants its configured authority power to block transfers or seize/redelegate tokens from any holder; no validation or whitelist of that authority is enforced.",
+        "fix": "Constrain the extension authority with `#[account(address = trusted_authority::ID)]` and validate config via `require!`/`assert!` before enabling the extension."
+      },
+      {
+        "rule_id": "SOL-008",
+        "severity": "HIGH",
+        "title": "Token-2022 `transfer_checked` CPI With Unvalidated Token Program",
+        "line": 13,
+        "file": "src/lib.rs",
+        "snippet": "token_2022::transfer_checked(",
+        "root_cause": "`transfer_checked` is invoked without a typed `Program<'info, Token2022>` or `Interface<'info, TokenInterface>` / `#[account(address = spl_token_2022::ID)]` constraint; an attacker can substitute a spoofed token program.",
+        "fix": "Declare `pub token_program: Program<'info, Token2022>,` (or `Interface<'info, TokenInterface>`) and pass its `to_account_info()` into `CpiContext::new`."
+      }
+    ]
+  }
+}

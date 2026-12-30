@@ -1,0 +1,66 @@
+{
+  "elapsed_ms": 4.57,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 15,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Touch",
+          "file": "src/lib.rs",
+          "line": 12,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 13,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "Program<'info, Token>",
+              "line": 14,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "touch",
+          "file": "src/lib.rs",
+          "start_line": 6,
+          "end_line": 9,
+          "context_struct": "Touch",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

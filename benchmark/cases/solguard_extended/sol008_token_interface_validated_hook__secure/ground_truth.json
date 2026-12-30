@@ -1,0 +1,11 @@
+{
+  "case_id": "sol008_token_interface_validated_hook__secure",
+  "suite": "solguard_extended",
+  "category": "sol008_token_interface_validated_hook",
+  "variant": "secure",
+  "vuln_class": "Validated Token-2022 TransferHook Authority + Interface<TokenInterface> (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

@@ -1,0 +1,89 @@
+{
+  "elapsed_ms": 5.78,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 41,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "VerifiedMint",
+          "file": "src/lib.rs",
+          "line": 31,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 32,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "minter",
+              "ty": "Account<'info, MinterPda>",
+              "line": 34,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "bump = minter.bump",
+                "seeds = [b\"minter\", authority.key().as_ref()]"
+              ]
+            },
+            {
+              "name": "token_program",
+              "ty": "Interface<'info, TokenInterface>",
+              "line": 35,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "mint_verified",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 27,
+          "context_struct": "VerifiedMint",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "invoke_signed"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "VerifiedMint",
+          "from_field": "minter",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

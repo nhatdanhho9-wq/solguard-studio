@@ -1,0 +1,13 @@
+{
+  "case_id": "sol010_mint_shared_signer__insecure",
+  "suite": "solguard_v2",
+  "category": "sol010_mint_shared_signer",
+  "variant": "insecure",
+  "vuln_class": "Shared / Under-Scoped PDA Authority",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-010"
+  ],
+  "source_repo": "solguard-studio"
+}

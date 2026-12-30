@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 6.51,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-001",
+        "severity": "CRITICAL",
+        "title": "Missing Signer Verification on `SetFeeBps.admin`",
+        "line": 21,
+        "file": "src/lib.rs",
+        "snippet": "pub admin: UncheckedAccount<'info>,",
+        "root_cause": "`admin` is declared as `UncheckedAccount<'info>` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
+        "fix": "Replace with `pub admin: Signer<'info>,` to enforce cryptographic Ed25519 signature validation."
+      }
+    ]
+  }
+}

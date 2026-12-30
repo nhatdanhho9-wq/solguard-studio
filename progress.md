@@ -1,0 +1,8 @@
+# Progress Log — solguard-stvn
+
+- [2026-12-25T14:35:48+07:00] Initialized harness for directive: Execute the next incomplete feature (passes: false) in feature_list.json strictly following AGENTS.md and PROJECT_BRAIN.md. Zero stubs, zero external pip deps, pass verify.sh with real tests and update PROJECT_BRAIN.md.
+- [2026-12-25T15:29:17+07:00] PASS TASK-SOLGUARD-STVN-04-01-Architect-Builder (F01: Multi-file Rust/Anchor AST-aware analyzer (rust_ast.py + auditor.py) with Token-2022, CPI signer, and PDA seed collision rules) | Builder=agy/gemini-4-neon-xhigh | Critic=gemini-4-neon-xhigh score=90
+- [2026-12-25T15:42:31+07:00] PASS TASK-SOLGUARD-STVN-05-01-Architect-Builder (F02: Zero-dependency CLI (solguard_cli.py) with JSON/SARIF 2.1.0 output, GitHub Action CI workflow, and public repo packaging) | Builder=agy/gemini-4-neon-high | Critic=gemini-4-neon-xhigh score=90
+- [2026-12-25T15:54:31+07:00] PASS TASK-SOLGUARD-STVN-06-01-Architect-Builder (F03: Web Studio multi-file audit API, Token-2022 sample preset, rule catalog endpoint, and live HTTP E2E tests) | Builder=agy/gemini-4-neon-high | Critic=claude-opus-5-5-high score=85
+- [2026-12-25T16:35:09+07:00] PASS TASK-SOLGUARD-STVN-07-01-Architect-Builder (F04: Markdown audit report export API + real headless Chromium Playwright UI E2E verification) | Builder=agy/gemini-4-neon-xhigh | Critic=claude-opus-5-5-high score=86
+- [2026-12-25T20:37:26+07:00] PASS TASK-SOLGUARD-STVN-08-01-Architect-Builder (F05: Precision hardening: slash false-positive rate on real Anchor repos (95.83% -> <15%) + Markdown escaping fix) | Builder=agy/gemini-4-neon-xhigh | Critic=claude-opus-5-5-high score=86

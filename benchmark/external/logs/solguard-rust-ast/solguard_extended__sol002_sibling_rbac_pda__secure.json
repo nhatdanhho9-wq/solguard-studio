@@ -1,0 +1,112 @@
+{
+  "elapsed_ms": 5.02,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 43,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "UpdateFeed",
+          "file": "src/lib.rs",
+          "line": 16,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 17,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "feed",
+              "ty": "Account<'info, PriceFeedState>",
+              "line": 19,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "ac_role",
+              "ty": "Account<'info, RoleConfig>",
+              "line": 21,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "address = feed.ac_role"
+              ]
+            },
+            {
+              "name": "authority_role",
+              "ty": "Account<'info, RoleAssignment>",
+              "line": 26,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "bump",
+                "seeds = [b\"role\", ac_role.key().as_ref(), authority.key().as_ref()]"
+              ]
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "update_oracle_feed",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 12,
+          "context_struct": "UpdateFeed",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "UpdateFeed",
+          "from_field": "ac_role",
+          "kind": "address",
+          "to_target": "feed.ac_role"
+        },
+        {
+          "from_struct": "UpdateFeed",
+          "from_field": "authority_role",
+          "kind": "seed_ref",
+          "to_target": "ac_role"
+        },
+        {
+          "from_struct": "UpdateFeed",
+          "from_field": "authority_role",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

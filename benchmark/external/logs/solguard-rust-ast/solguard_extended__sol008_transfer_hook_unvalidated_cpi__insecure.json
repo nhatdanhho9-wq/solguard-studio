@@ -1,0 +1,150 @@
+{
+  "elapsed_ms": 4.64,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 40,
+    "security_score": 64,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 2,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-008",
+        "severity": "HIGH",
+        "title": "Unvalidated Token-2022 `TransferHook` Extension Authority",
+        "line": 12,
+        "col": 25,
+        "end_line": 12,
+        "file": "src/lib.rs",
+        "snippet": "let _hook_cfg = TransferHook::default();",
+        "root_cause": "Token-2022 `TransferHook` grants its configured authority power to block transfers or seize/redelegate tokens from any holder; no validation or whitelist of that authority is enforced.",
+        "fix": "Constrain the extension authority with `#[account(address = trusted_authority::ID)]` and validate config via `require!`/`assert!` before enabling the extension.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -12,1 +12,2 @@\n-let _hook_cfg = TransferHook::default();\n+require_keys_eq!(extension_authority, expected_trusted_authority, ErrorCode::UntrustedExtensionAuthority);\n+let _hook_cfg = TransferHook::default();\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "execute_hook_transfer",
+          "accounts_struct": "HookTransfer",
+          "vulnerable_field": null,
+          "missing_constraint": "require_keys_eq! / extension authority allowlist",
+          "exploit_steps": [
+            "`execute_hook_transfer` configures or modifies Token-2022 `TransferHook` without validating the authority.",
+            "An untrusted PermanentDelegate can burn/transfer any holder's tokens, or a malicious TransferHook can brick all transfers."
+          ],
+          "impact": "Unilateral seizure of user Token-2022 balances or permanent transfer DoS."
+        }
+      },
+      {
+        "rule_id": "SOL-008",
+        "severity": "HIGH",
+        "title": "Token-2022 `transfer_checked` CPI With Unvalidated Token Program",
+        "line": 13,
+        "col": 9,
+        "end_line": 25,
+        "file": "src/lib.rs",
+        "snippet": "token_2022::transfer_checked(",
+        "root_cause": "`transfer_checked` is invoked without a typed `Program<'info, Token2022>` or `Interface<'info, TokenInterface>` / `#[account(address = spl_token_2022::ID)]` constraint; an attacker can substitute a spoofed token program.",
+        "fix": "Declare `pub token_program: Program<'info, Token2022>,` (or `Interface<'info, TokenInterface>`) and pass its `to_account_info()` into `CpiContext::new`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -13,1 +13,2 @@\n-token_2022::transfer_checked(\n+// Ensure `pub token_program: Interface<'info, TokenInterface>,` in Accounts struct\n+token_2022::transfer_checked(\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "execute_hook_transfer",
+          "accounts_struct": "HookTransfer",
+          "vulnerable_field": "token_program",
+          "missing_constraint": "Interface<'info, TokenInterface> or Program<'info, Token2022>",
+          "exploit_steps": [
+            "`execute_hook_transfer` executes Token-2022 CPI `transfer_checked` without a verified Token-2022 program account.",
+            "Attacker passes a spoofed program ID in `token_program`.",
+            "Spoofed CPI returns Ok(()) without moving real funds."
+          ],
+          "impact": "Fake token minting/transfers bypassing Token-2022 extension checks."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "HookTransfer",
+          "file": "src/lib.rs",
+          "line": 31,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 32,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "from",
+              "ty": "AccountInfo<'info>",
+              "line": 34,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            },
+            {
+              "name": "to",
+              "ty": "AccountInfo<'info>",
+              "line": 36,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            },
+            {
+              "name": "mint",
+              "ty": "AccountInfo<'info>",
+              "line": 38,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "Program<'info, Token>",
+              "line": 39,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "execute_hook_transfer",
+          "file": "src/lib.rs",
+          "start_line": 11,
+          "end_line": 27,
+          "context_struct": "HookTransfer",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "transfer_checked"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

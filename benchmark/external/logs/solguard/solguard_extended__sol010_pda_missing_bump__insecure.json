@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 3.34,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-010",
+        "severity": "HIGH",
+        "title": "PDA Seed Missing Canonical `bump` Constraint on `TouchPda.vault`",
+        "line": 13,
+        "file": "src/lib.rs",
+        "snippet": "pub vault: Account<'info, VaultState>,",
+        "root_cause": "`seeds = [b\"vault\", authority.key().as_ref()]` is declared without a `bump` constraint, allowing non-canonical PDA derivation and potential account collision/spoofing.",
+        "fix": "Add `bump = vault.bump` (or `bump`) to the #[account(seeds = ..., bump = ...)] constraint and store the canonical bump."
+      }
+    ]
+  }
+}

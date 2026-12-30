@@ -1,0 +1,13 @@
+{
+  "case_id": "sol006_discriminator_without_defund__insecure",
+  "suite": "solguard_v2",
+  "category": "sol006_discriminator_without_defund",
+  "variant": "insecure",
+  "vuln_class": "Account Revival on Manual Closure",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-006"
+  ],
+  "source_repo": "solguard-studio"
+}

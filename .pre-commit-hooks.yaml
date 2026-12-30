@@ -1,0 +1,8 @@
+- id: solguard-anchor-audit
+  name: SolGuard Anchor Static Security Audit
+  description: Zero-dependency deterministic security audit for Solana Anchor Rust programs with unified fix previews.
+  entry: bash scripts/solguard-pre-commit.sh
+  language: system
+  files: '\.rs$'
+  pass_filenames: true
+  stages: [pre-commit, pre-push]

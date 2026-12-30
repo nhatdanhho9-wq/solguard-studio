@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authority inspector · SolGuard Studio</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--navy:#14283c;--blue:#284dde;--ice:#f4f7fc;--line:#d4dfea;--soft:#53657d;--teal:#087367;--mono:"DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ice);color:var(--navy);font:15px/1.5 "Be Vietnam Pro",Arial,sans-serif}
+header{background:var(--navy);color:white}
+.wrap{width:min(1152px,92%);margin:auto}
+header .wrap,.brand,.row,form,.examples,.heading{display:flex;align-items:center;gap:12px}
+header .wrap,.row,.heading{justify-content:space-between}
+header .wrap{height:68px}
+.brand{font-size:19px;letter-spacing:-.6px;color:white}
+.network{color:#bfe9e2;font-size:14px}
+.network::before{display:inline-block;content:"";border:2px solid #6ad3bd;border-radius:50%;width:7px;height:7px;margin-right:8px}
+main{padding:32px 0}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.15;letter-spacing:-1.6px}
+h2{font-size:21px;letter-spacing:-.5px}
+h3{font-size:16px}
+.subtitle{margin:8px 0 21px;color:var(--soft)}
+form{gap:8px}
+input,button,select{font:inherit;border:1px solid #b8c8db;border-radius:8px;background:white;color:inherit;min-width:0}
+select{max-width:100%;padding:7px 8px;cursor:pointer;font-size:13px;color:var(--navy)}
+.map-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;scroll-margin-top:16px}
+#counts{font-size:13px;color:var(--soft);margin-top:2px}
+input{padding:0 16px;flex:1;font:15px var(--mono);height:51px}
+button{cursor:pointer;transition:background .15s}
+button:hover{background:#e4ebfc}
+:focus-visible{outline:3px solid #8b6ee9;outline-offset:3px}
+form button{height:51px;display:flex;align-items:center;gap:10px;padding:0 26px;background:var(--blue);color:white;border:none;font-weight:bold}
+form button:hover{background:#1e3db9}
+.examples{margin:11px 0 25px;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
+.examples button{padding:6px 12px;border-color:transparent;background:transparent;font-weight:bold}
+.examples button:hover,.examples button[aria-pressed=true]{color:var(--blue);background:#e2eaff}
+#message{color:var(--soft);margin-bottom:16px}
+#message[data-error=true]{color:#a12b3a}
+#message:empty,[hidden]{display:none!important}
+article{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 7px 22px #143c6f06}
+.heading{padding:20px 25px;background:#edf2ff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.heading p{font:13px/1.65 var(--mono);color:var(--soft);margin-top:4px}
+.actions,.identity{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+a,.actions button{font-weight:bold;color:var(--blue);font-size:13px;text-decoration:none}
+a:hover{text-decoration:underline}
+.actions button{padding:8px 12px}
+#copy{background:var(--blue);color:white;border-color:var(--blue);min-width:110px}
+#copy:hover{background:#1e3db9}
+#copyLink{min-width:120px}
+#manual{padding:14px 24px;border-bottom:1px solid var(--line);font-size:14px}
+#manual textarea{display:block;width:100%;margin-top:8px;font:13px/1.5 var(--mono);resize:vertical}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px}
+section,aside{padding:24px 26px;min-width:0}
+aside{border-left:1px solid var(--line);background:#fcfdff}
+code{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.root{display:flex;align-items:center;gap:12px;margin-top:16px}
+.root svg{flex-shrink:0;background:var(--blue);color:white;border-radius:10px;padding:8px}
+.branch{margin-left:19px;padding:16px 0 0 27px;position:relative}
+.branch::before,.branch::after{content:"";position:absolute;top:0;left:0;height:100%;border-left:2px solid #c2d0ec}
+.branch::after{height:37px;border-bottom:2px solid #c2d0ec;width:22px;border-bottom-left-radius:12px}
+.branch:last-child::before{display:none}
+.node{border:1px solid var(--line);border-radius:9px;padding:12px 16px}
+.node a{display:block;font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.roles{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.roles span,.sources dt{padding:3px 8px;border-radius:5px;background:#e4f6f1;color:#066b5c;font-size:12px;overflow-wrap:anywhere}
+.empty .roles span,.empty .sources dt{background:#eef1f6;color:#495c75}
+.empty strong{font-size:14px}
+details{margin-top:10px;font-size:13px;color:var(--soft)}
+summary{cursor:pointer;min-height:24px}
+details[open]+.roles{display:none}
+.sources{container-type:inline-size;margin-top:9px}
+.sources div{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center;border-top:1px solid #e5ebf2;padding:6px 0}
+.sources dt{margin:0;justify-self:start}
+.sources dd{margin:0;color:var(--navy)}
+.sources code{font-size:12px}
+dl{margin:6px 0 0}
+dt{font-size:13px;color:var(--soft);margin-top:16px}
+dd{margin:3px 0;overflow-wrap:anywhere}
+dd code{font-size:12.5px}
+#extensions{margin:22px 0 0;border-top:1px solid var(--line);padding-top:17px}
+#extensions h3{margin-bottom:4px}
+#extensions code{display:block;font-size:12px;color:var(--soft)}
+#extensions button{display:flex;align-items:center;justify-content:space-between;text-align:left;width:calc(100% + 12px);gap:6px;min-height:30px;margin:0 -6px;padding:2px 6px;border:0;border-radius:5px;background:transparent;color:var(--blue)}
+#extensions button code{color:inherit}
+#extensions button span{font-size:12px;white-space:nowrap;color:var(--soft)}
+#extensions button:hover{background:#e4ebfc}
+#extensions button[aria-pressed=true]{background:var(--blue);color:white}
+#extensions button[aria-pressed=true] span{color:inherit}
+#extensions button[aria-pressed=true] span::before{content:'✓ ';font-weight:bold}
+.note{font-size:13px;color:var(--soft);margin-top:16px;max-width:76ch}
+@media(min-width:1150px){
+.node{position:relative}
+.node a{margin-right:134px}
+details{margin-top:0}
+summary{position:absolute;right:16px;top:12px}
+}
+@container(min-width:540px){
+.sources div{grid-template-columns:190px minmax(0,1fr);gap:10px;padding:5px 0}
+}
+@media(min-width:901px) and (max-height:1000px){
+header .wrap{height:58px}
+main{padding:20px 0}
+h1{font-size:36px}
+.subtitle{margin:5px 0 14px}
+.examples{margin:8px 0 15px}
+.heading{padding:13px 25px}
+section,aside{padding:18px 24px}
+.root{margin-top:10px}
+.branch{padding-top:12px}
+dt{margin-top:8px}
+dd{margin-top:1px}
+#extensions{margin-top:12px;padding-top:8px}
+#extensions button{min-height:24px}
+}
+@media(max-width:900px){
+.layout{grid-template-columns:1fr}aside{border:0;border-top:1px solid var(--line)}
+#extensions button{min-height:44px;border-bottom:1px solid var(--line)}
+}
+@media(max-width:600px){
+body{font-size:14px}header .wrap{height:56px}.brand{font-size:16px;gap:7px}.brand svg{width:26px}
+.network{font-size:12px}.wrap{width:calc(100% - 28px)}main{padding:22px 0}
+.subtitle{margin:7px 0 14px}input{font-size:13px;padding:0 10px;height:46px}form button{padding:0 15px;height:46px}form button svg{display:none}
+.examples{gap:2px;justify-content:space-between;margin:7px 0 16px}.examples button{padding:9px 6px;font-size:12px}.examples span{display:none}
+.heading,section,aside{padding:16px}.heading p{font-size:12px}.heading{gap:8px}h2{font-size:18px}
+.identity{gap:4px 10px}.identity a{font-size:12px}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+.actions button{min-height:44px;padding:8px 4px;font-size:12px}#copy,#copyLink{min-width:0}
+#manual{padding:12px 16px}
+.map-head select{width:100%;min-height:40px}
+.root{gap:9px;margin-top:10px}.root code,.node a{font-size:12px}.node{padding:11px}
+.branch{padding-left:16px;margin-left:14px}.branch::after{width:14px}
+.roles span{font-size:11.5px;padding:4px 6px}.root svg{width:30px;height:30px;padding:5px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="/"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path d="M18 2 32 7v10q-1 10-14 17Q5 27 4 17V7Z" fill="#678aff"/><path d="M11 11h15l-3 4H8zm1 7h15l-3 4H9z" fill="white"/></svg>SolGuard Studio</a>
+  <span class="network">Solana Mainnet</span>
+</div></header>
+<main class="wrap">
+  <h1>Authority inspector</h1>
+  <p class="subtitle">Look up a mint or program to see which addresses hold each role.</p>
+  <form id="lookup">
+    <input id="rpcAddr" aria-label="Solana account address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Mint or program address" required>
+    <button id="btnInspectRpc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Inspect</button>
+  </form>
+  <div class="examples" id="presets"><span>Examples</span></div>
+  <p id="message" role="status"></p>
+  <article id="report" hidden>
+    <div class="heading">
+      <div>
+        <div class="identity">
+          <h2 id="title" aria-live="polite"></h2>
+          <a id="explorer" target="_blank" rel="noopener noreferrer" aria-label="Open account in Solana Explorer">Explorer ↗</a>
+        </div>
+        <p id="timing"></p>
+      </div>
+      <div class="actions">
+        <button id="copy" aria-live="polite" title="Copy visible fields as Markdown for a pull request">Copy for PR</button>
+        <button id="copyLink" aria-live="polite" title="Copy a link that reads this account again with the same filter">Copy live link</button>
+        <button id="markdown" title="Save visible fields for a pull request">Save Markdown</button>
+        <button id="download" title="Save the complete account snapshot">Save JSON</button>
+      </div>
+    </div>
+    <div id="manual" hidden>
+      <label for="prText" id="copyHelp"></label>
+      <textarea id="prText" readonly rows="5" spellcheck="false"></textarea>
+    </div>
+    <div class="layout">
+      <section>
+        <div class="map-head">
+          <div><h3>Authority map</h3><p id="counts" aria-live="polite"></p></div>
+          <select id="scope" aria-label="Filter authority fields" aria-controls="branches" hidden></select>
+        </div>
+        <div class="root"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 2 10 5v10l-10 5-10-5V7zm0 10L2 7m10 5 10-5m-10 5v10M7 5l10 5"/></svg><code id="account"></code></div>
+        <div id="branches"></div>
+        <p class="note" id="note"></p>
+      </section>
+      <aside><h3>Account details</h3><dl id="facts"></dl><div id="extensions"></div></aside>
+    </div>
+  </article>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const explorer = key => 'https://explorer.solana.com/address/' + encodeURIComponent(key);
+const input = el('rpcAddr');
+let request, presets = [];
+function add(parent, tag, text, css) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (css) node.className = css;
+  parent.append(node);
+  return node;
+}
+function fact(label, value, linkAccount = false) {
+  if (value == null) return;
+  add(el('facts'), 'dt', label);
+  const detail = add(el('facts'), 'dd');
+  if (linkAccount) {
+    add(accountLink(detail, value), 'code', value);
+  } else {
+    add(detail, 'code', value);
+  }
+}
+function accountLink(parent, key) {
+  const link = add(parent, 'a');
+  link.href = explorer(key);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+const rolePrefix = 'address-';
+function visibleFields(data, scope) {
+  if (!scope) return data.authorities;
+  if (scope.startsWith(rolePrefix)) {
+    const address = scope.slice(rolePrefix.length);
+    return data.authorities.filter(role => role.address === address);
+  }
+  return data.authorities.filter(role => role.group === scope);
+}
+function saveFile(data, extension, mime, contents, scope = '') {
+  const url = URL.createObjectURL(new Blob([contents], {type:mime + ';charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  const suffix = scope ? '-' + scope.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) : '';
+  link.download = 'solguard-' + data.address + '-' + data.slot + suffix + '.' + extension;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function snapshotMarkdown(data, scope) {
+  const fields = visibleFields(data, scope);
+  const escape = value => String(value).replace(/[\r\n]+/g, ' ')
+    .replace(/[&<>]/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;'}[ch]))
+    .replace(/[\\`*_{}[\]()|~!#@]/g, ch => '\\' + ch);
+  const addressLink = key => '[' + key + '](' + explorer(key) + ')';
+  const lines = [
+    '## Solana Mainnet · ' + escape(data.kind),
+    '',
+    '- Account ' + addressLink(data.address),
+    '- Finalized slot ' + data.slot,
+  ];
+  if (data.program_data) lines.push('- ProgramData ' + addressLink(data.program_data));
+  if (data.program_data_slot != null) lines.push('- ProgramData read slot ' + data.program_data_slot);
+  if (data.program_data_retries) lines.push('- Retried the ProgramData read once with the same minimum slot.');
+  if (data.deployment_slot != null) lines.push('- Last modified slot ' + data.deployment_slot);
+  if (data.program_data_error) lines.push('- ' + escape(data.program_data_error));
+  if (data.extensions_available === false) lines.push('- RPC extension details are incomplete.');
+  if (scope.startsWith(rolePrefix)) lines.push('- Filtered by address ' + addressLink(scope.slice(rolePrefix.length)));
+  if (fields.length) {
+    lines.push('- Included fields ' + fields.length + ' of ' + data.authorities.length, '',
+      '| Role | RPC field | Address or state |', '| --- | --- | --- |');
+    for (const role of fields) {
+      const value = role.address ? addressLink(role.address) : escape(role.state);
+      lines.push('| ' + escape(role.label) + ' | ' + escape(role.group + '.' + role.field) + ' | ' + value + ' |');
+    }
+  } else {
+    lines.push('', 'The RPC response has no supported mint or Loader v3 authority fields for this account.');
+  }
+  lines.push('', 'Recorded by SolGuard Studio. Explorer links open the current account view.', '');
+  return lines.join('\n');
+}
+let copyTimer, copyAttempt = 0;
+function clearCopy() {
+  ++copyAttempt;
+  clearTimeout(copyTimer);
+  el('copy').textContent = 'Copy for PR';
+  el('copyLink').textContent = 'Copy live link';
+  el('manual').hidden = true;
+  el('prText').value = '';
+}
+async function copyText(button, text) {
+  clearCopy();
+  const attempt = copyAttempt;
+  const live = button === el('copyLink');
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      // Use the selected text below if clipboard permission is denied.
+    }
+  }
+  if (!copied) {
+    if (attempt !== copyAttempt) return;
+    // The HTTP LAN preview may only support copying a visible selection.
+    const field = el('prText');
+    el('copyHelp').textContent = live
+      ? 'Copy the selected link. Opening it requests a fresh mainnet read with this filter.'
+      : 'Automatic copy is unavailable. Copy the selected Markdown or use Save Markdown.';
+    field.value = text;
+    el('manual').hidden = false;
+    field.focus({preventScroll:true});
+    field.select();
+    try {
+      if (!document.execCommand('copy')) return;
+    } catch {
+      return;
+    }
+    el('manual').hidden = true;
+    field.value = '';
+    button.focus({preventScroll:true});
+  }
+  if (attempt !== copyAttempt) return;
+  button.textContent = live ? 'Link copied' : 'Copied';
+  copyTimer = setTimeout(clearCopy, 2000);
+}
+function renderExtensions(data, scope, selectGroup) {
+  const list = el('extensions');
+  list.replaceChildren();
+  list.hidden = data.extensions_available === undefined;
+  if (list.hidden) return;
+  add(list, 'h3', 'Mint extensions (' + data.extensions.length + ')');
+  for (const name of data.extensions) {
+    const count = visibleFields(data, name).length;
+    if (!name || !count || scope.hidden) {
+      add(list, 'code', name);
+      continue;
+    }
+    const button = add(list, 'button');
+    button.value = name;
+    button.setAttribute('aria-controls', 'branches');
+    add(button, 'code', name);
+    add(button, 'span', count === 1 ? '1 field' : count + ' fields');
+    button.onclick = () => {
+      selectGroup(scope.value === name ? '' : name);
+      const top = scope.getBoundingClientRect().top;
+      if (matchMedia('(max-width:900px)').matches || top < 0) {
+        scope.focus({preventScroll:true});
+        scope.closest('.map-head').scrollIntoView();
+      }
+    };
+  }
+  if (!data.extensions_available) add(list, 'p', 'RPC extension details are incomplete.', 'note');
+}
+function render(data, requestedScope) {
+  const name = presets.find(p => p.address === data.address)?.label;
+  el('title').textContent = (name ? name + ' · ' : '') + data.kind;
+  el('timing').textContent = 'Finalized slot ' + data.slot.toLocaleString('en-US') + ' · ' + data.latency_ms + ' ms';
+  el('explorer').href = explorer(data.address);
+  el('account').textContent = data.address;
+  el('facts').replaceChildren();
+  fact('Supply in mint units', data.supply_formatted);
+  fact('Decimals', data.decimals);
+  fact('Balance in SOL', data.sol_formatted ?? data.sol_balance);
+  fact('Owner program', data.owner, true);
+  fact('ProgramData', data.program_data, true);
+  fact('ProgramData read slot', data.program_data_slot);
+  if (data.program_data_retries) fact('ProgramData retry', 'Once with the same minimum slot');
+  if (data.program_data_header_bytes) fact('ProgramData header', data.program_data_header_bytes + ' bytes');
+  fact('Last modified slot', data.deployment_slot);
+  const scope = el('scope');
+  scope.replaceChildren();
+  const sources = [...new Set(data.authorities.map(role => role.group))];
+  scope.hidden = sources.length < 2;
+  add(scope, 'option', 'All fields (' + data.authorities.length + ')').value = '';
+  const sourceOptions = add(scope, 'optgroup');
+  sourceOptions.label = 'By source';
+  for (const source of sources) {
+    const label = source === 'mint' ? 'Base mint' : source.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    add(sourceOptions, 'option', label.charAt(0).toUpperCase() + label.slice(1)).value = source;
+  }
+  const addresses = new Map();
+  for (const {address} of data.authorities) {
+    if (address) addresses.set(address, (addresses.get(address) || 0) + 1);
+  }
+  if (!scope.hidden && addresses.size) {
+    const addressOptions = add(scope, 'optgroup');
+    addressOptions.label = 'By address';
+    for (const [address, count] of addresses) {
+      const short = address.slice(0, 6) + '…' + address.slice(-6);
+      const option = add(addressOptions, 'option', short + ' (' + count + (count === 1 ? ' field)' : ' fields)'));
+      option.value = rolePrefix + address;
+      option.title = address;
+    }
+  }
+  scope.value = requestedScope || '';
+  if (scope.selectedIndex < 0) scope.value = '';
+  function selectGroup(group) {
+    scope.value = group;
+    statusText('');
+    renderMap(data, scope.value);
+    updateLocation(data.address, scope.value, true);
+  }
+  renderExtensions(data, scope, selectGroup);
+  scope.onchange = () => selectGroup(scope.value);
+  renderMap(data, scope.value);
+  el('copy').onclick = () => copyText(el('copy'), snapshotMarkdown(data, scope.value));
+  el('copyLink').onclick = () => {
+    const url = new URL('/inspector', location.origin);
+    setViewParams(url, data.address, scope.value);
+    copyText(el('copyLink'), url.href);
+  };
+  el('download').onclick = () => saveFile(data, 'json', 'application/json', JSON.stringify(data, null, 2));
+  el('markdown').onclick = () => saveFile(data, 'md', 'text/markdown', snapshotMarkdown(data, scope.value), scope.value);
+  el('report').hidden = false;
+}
+function renderMap(data, scope) {
+  clearCopy();
+  for (const button of el('extensions').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.value === scope));
+  }
+  const groups = new Map();
+  const fields = visibleFields(data, scope);
+  for (const role of fields) {
+    const key = role.address || role.state;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(role);
+  }
+  const addresses = new Set(fields.map(role => role.address).filter(Boolean)).size;
+  const fieldCount = scope ? fields.length + ' of ' + data.authorities.length + ' fields'
+                           : fields.length + (fields.length === 1 ? ' field' : ' fields');
+  const summary = [fieldCount, addresses + (addresses === 1 ? ' address' : ' addresses')];
+  for (const state of ['Unset', 'Unavailable']) {
+    if (groups.has(state)) summary.push(groups.get(state).length + ' ' + state.toLowerCase());
+  }
+  el('counts').textContent = fields.length ? summary.join(' · ') : '';
+  el('branches').replaceChildren();
+  for (const [key, roles] of groups) {
+    const node = add(add(el('branches'), 'div', null, 'branch'), 'div', null, 'node');
+    if (roles[0].address) {
+      accountLink(node, key).textContent = key;
+    } else {
+      node.classList.add('empty');
+      add(node, 'strong', key === 'Unset' ? 'No address set' : 'Data unavailable');
+    }
+    const details = add(node, 'details');
+    details.open = Boolean(scope);
+    add(details, 'summary', roles.length === 1 ? 'RPC field' : 'RPC fields (' + roles.length + ')');
+    const sources = add(details, 'dl', null, 'sources');
+    const labels = add(node, 'div', null, 'roles');
+    for (const role of roles) {
+      add(labels, 'span', role.label);
+      const row = add(sources, 'div');
+      add(row, 'dt', role.label);
+      const path = add(add(row, 'dd'), 'code', role.group + '.');
+      add(path, 'wbr');
+      path.append(role.field);
+    }
+  }
+  el('note').textContent = data.program_data_error || (scope ? 'Markdown keeps the filter. JSON includes all fields. Share the URL for a fresh read.' : groups.size ?
+    'Roles are grouped by address. A single address can represent a program or a multisig.' :
+    'The RPC response has no supported mint or Loader v3 authority fields for this account.');
+}
+function statusText(text, error = false) {
+  el('message').dataset.error = String(error);
+  el('message').textContent = text;
+}
+function clearResult() {
+  request?.abort();
+  clearCopy();
+  el('report').hidden = true;
+  statusText('');
+  for (const b of document.querySelectorAll('#presets button')) b.setAttribute('aria-pressed', String(b.value === input.value.trim()));
+}
+function setViewParams(url, address, scope) {
+  url.searchParams.set('address', address);
+  url.searchParams.delete('group');
+  url.searchParams.delete('roleAddress');
+  if (scope.startsWith(rolePrefix)) url.searchParams.set('roleAddress', scope.slice(rolePrefix.length));
+  else if (scope) url.searchParams.set('group', scope);
+}
+function updateLocation(address, scope, replace) {
+  const url = new URL(location.href);
+  const method = replace || !url.searchParams.has('address') ? 'replaceState' : 'pushState';
+  setViewParams(url, address, scope);
+  if (url.href !== location.href) history[method](null, '', url);
+}
+async function inspect(navigation = false) {
+  clearResult();
+  const address = input.value.trim();
+  request = new AbortController();
+  const {signal} = request;
+  statusText('Reading finalized mainnet data…');
+  try {
+    const response = await fetch('/api/inspect-rpc', {method:'POST', signal,
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({address,network:'mainnet'})});
+    const data = await response.json();
+    if (signal.aborted) return;
+    if (!data.ok) return statusText(data.error, true);
+    if (data.address !== address || data.network !== 'mainnet') return statusText('Account response did not match this lookup.', true);
+    const params = new URLSearchParams(location.search);
+    const sameAccount = params.get('address') === address;
+    const roleAddress = params.get('roleAddress');
+    const filter = sameAccount ? (roleAddress ? rolePrefix + roleAddress : params.get('group')) : '';
+    render(data, filter);
+    updateLocation(address, el('scope').value, navigation || sameAccount);
+    if (filter && !el('scope').value) {
+      return statusText('This filter has no matches in the current read. Showing all fields.');
+    }
+    statusText('');
+  } catch (err) {
+    if (!signal.aborted) statusText('Could not load account data. Check your connection and retry.', true);
+  }
+}
+input.oninput = clearResult;
+el('lookup').onsubmit = event => { event.preventDefault(); inspect(); };
+function loadAddress(navigation) {
+  const address = new URLSearchParams(location.search).get('address') ?? presets.find(p => p.label === 'PYUSD')?.address;
+  if (!address) {
+    input.value = '';
+    clearResult();
+    return statusText('Paste a mainnet mint or program address to continue.');
+  }
+  input.value = address;
+  inspect(navigation);
+}
+window.onpopstate = () => loadAddress(true);
+async function init() {
+  try {
+    presets = (await (await fetch('/api/samples')).json()).presets.filter(p => p.network === 'mainnet');
+    for (const p of presets) {
+      const button = add(el('presets'), 'button', p.label);
+      button.value = p.address;
+      button.onclick = () => { input.value = p.address; inspect(); };
+    }
+  } catch {
+    presets = [];
+  }
+  if (!request && !input.value) loadAddress(false);
+}
+init();
+</script>
+</body>
+</html>

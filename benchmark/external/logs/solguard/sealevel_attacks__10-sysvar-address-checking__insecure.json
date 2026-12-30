@@ -1,0 +1,41 @@
+{
+  "elapsed_ms": 7.41,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 18,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 1,
+      "LOW": 0
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `CheckSysvarAddress.rent` Missing `/// CHECK:` Safety Invariant",
+        "line": 17,
+        "file": "src/lib.rs",
+        "snippet": "rent: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants."
+      },
+      {
+        "rule_id": "SOL-013",
+        "severity": "HIGH",
+        "title": "Unverified Sysvar Account `CheckSysvarAddress.rent` (Sysvar Spoofing)",
+        "line": 17,
+        "file": "src/lib.rs",
+        "snippet": "rent: AccountInfo<'info>,",
+        "root_cause": "Sysvar `rent` is declared as raw `AccountInfo<'info>` without `Sysvar<'info, Rent>`, `#[account(address = ...)]`, or a runtime `sysvar::rent::ID` / `check_id` comparison. An attacker can pass a spoofed account containing forged rent data.",
+        "fix": "Replace with `pub rent: Sysvar<'info, Rent>,` or compare `ctx.accounts.rent.key()` to `sysvar::rent::ID`."
+      }
+    ]
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "elapsed_ms": 4.81,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-003",
+        "severity": "HIGH",
+        "title": "Unchecked Arithmetic on Financial State Variable",
+        "line": 11,
+        "col": 29,
+        "end_line": 11,
+        "file": "src/lib.rs",
+        "snippet": "stake.reward_owed = stake.shares * rate;",
+        "root_cause": "Raw `*` arithmetic in `accrue_reward` wraps silently on overflow/underflow in release Solana SBF builds (unless `overflow-checks = true`), allowing balance wrap-around to `u64::MAX`.",
+        "fix": "Use `.checked_sub(amount).ok_or(ErrorCode::InsufficientBalance)?` / `.checked_add(...)` AND enable `overflow-checks = true` in `Cargo.toml`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -11,1 +11,1 @@\n-stake.reward_owed = stake.shares * rate;\n+stake.reward_owed = stake.shares.checked_mul(rate).ok_or(ErrorCode::MathOverflow)?;\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "accrue_reward",
+          "accounts_struct": "AccrueReward",
+          "vulnerable_field": "stake",
+          "missing_constraint": "checked_add / checked_sub / checked_mul",
+          "exploit_steps": [
+            "Attacker supplies crafted amount to `accrue_reward` triggering `*` wrap-around.",
+            "In release SBF bytecode, unsigned integer underflow wraps 0 - 1 to u64::MAX.",
+            "Attacker withdraws full vault liquidity using inflated balance."
+          ],
+          "impact": "Integer underflow/overflow leading to total vault insolvency."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "AccrueReward",
+          "file": "src/lib.rs",
+          "line": 17,
+          "fields": [
+            {
+              "name": "stake_account",
+              "ty": "Account<'info, StakeState>",
+              "line": 19,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "has_one = authority"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 20,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "accrue_reward",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 13,
+          "context_struct": "AccrueReward",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "AccrueReward",
+          "from_field": "stake_account",
+          "kind": "has_one",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

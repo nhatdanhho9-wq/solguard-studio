@@ -1,0 +1,122 @@
+{
+  "elapsed_ms": 5.28,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 45,
+    "security_score": 90,
+    "grade": "A",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-006",
+        "severity": "MEDIUM",
+        "title": "Unsafe Manual Account Closure (Account Revival Attack)",
+        "line": 18,
+        "col": 9,
+        "end_line": 18,
+        "file": "src/lib.rs",
+        "snippet": "**account.lamports.borrow_mut() = 0;",
+        "root_cause": "Zeroing lamports manually without erasing account data and writing `CLOSED_ACCOUNT_DISCRIMINATOR` (or calling `assign(&system_program::ID)` + `realloc(0, false)`) allows an attacker to refund lamports in the same transaction and revive stale state.",
+        "fix": "Use Anchor's declarative `#[account(mut, close = destination)]` constraint instead of manual lamport manipulation.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -18,1 +18,2 @@\n-**account.lamports.borrow_mut() = 0;\n+// Use `#[account(mut, close = destination)]` on the closed account,\n+// or pair `**account.lamports.borrow_mut() = 0;` with `account.assign(&system_program::ID); account.realloc(0, false)?;`\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "close",
+          "accounts_struct": "Close",
+          "vulnerable_field": null,
+          "missing_constraint": "#[account(mut, close = destination)] or assign+realloc(0)",
+          "exploit_steps": [
+            "Attacker bundles `close` with a trailing SystemProgram transfer refunding rent-exempt lamports in the same transaction.",
+            "Because the account remains owned by the program and retains stale data/rent, Solana runtime does not garbage-collect it.",
+            "Attacker replays subsequent instructions against the revived account."
+          ],
+          "impact": "Account revival enabling double-withdrawal or replay of closed state."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Initialize",
+          "file": "src/lib.rs",
+          "line": 30,
+          "fields": [
+            {
+              "name": "account",
+              "ty": "Account<'info, Data>",
+              "line": 32,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "zero"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 33,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        },
+        {
+          "name": "Close",
+          "file": "src/lib.rs",
+          "line": 37,
+          "fields": [
+            {
+              "name": "account",
+              "ty": "Account<'info, Data>",
+              "line": 38,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "destination",
+              "ty": "AccountInfo<'info>",
+              "line": 39,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "close",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 26,
+          "context_struct": "Close",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

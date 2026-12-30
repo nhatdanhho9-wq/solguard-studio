@@ -1,0 +1,98 @@
+{
+  "elapsed_ms": 5.83,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 47,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "HookTransferSecure",
+          "file": "src/lib.rs",
+          "line": 38,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 39,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "from",
+              "ty": "AccountInfo<'info>",
+              "line": 41,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            },
+            {
+              "name": "to",
+              "ty": "AccountInfo<'info>",
+              "line": 43,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            },
+            {
+              "name": "mint",
+              "ty": "AccountInfo<'info>",
+              "line": 45,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "Interface<'info, TokenInterface>",
+              "line": 46,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "execute_hook_transfer",
+          "file": "src/lib.rs",
+          "start_line": 11,
+          "end_line": 34,
+          "context_struct": "HookTransferSecure",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "transfer_checked"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

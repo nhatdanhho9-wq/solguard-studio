@@ -1,0 +1,11 @@
+{
+  "case_id": "sol001_signer_option_and_lookup__secure",
+  "suite": "solguard_extended",
+  "category": "sol001_signer_option_and_lookup",
+  "variant": "secure",
+  "vuln_class": "Optional Signer + Immutable PDA Seed Lookup Key (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

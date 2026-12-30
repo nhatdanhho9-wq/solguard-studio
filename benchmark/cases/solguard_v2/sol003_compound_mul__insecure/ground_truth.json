@@ -1,0 +1,13 @@
+{
+  "case_id": "sol003_compound_mul__insecure",
+  "suite": "solguard_v2",
+  "category": "sol003_compound_mul",
+  "variant": "insecure",
+  "vuln_class": "Unchecked Financial Arithmetic",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-003"
+  ],
+  "source_repo": "solguard-studio"
+}

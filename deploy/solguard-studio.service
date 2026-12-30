@@ -1,0 +1,17 @@
+[Unit]
+Description=SolGuard Studio v2.0 Web Workbench & Mainnet Authority Inspector (0.0.0.0:8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace/solguard-studio
+Environment="PATH=/opt/evo-arsenal/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment="PYTHONUNBUFFERED=1"
+ExecStart=/usr/bin/python3 -B /workspace/solguard-studio/server.py --host 0.0.0.0 --port 8080
+PrivateTmp=yes
+Restart=always
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

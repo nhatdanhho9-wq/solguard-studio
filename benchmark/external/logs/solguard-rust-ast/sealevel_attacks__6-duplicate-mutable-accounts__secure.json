@@ -1,0 +1,66 @@
+{
+  "elapsed_ms": 5.3,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 31,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Update",
+          "file": "src/lib.rs",
+          "line": 23,
+          "fields": [
+            {
+              "name": "user_a",
+              "ty": "Account<'info, User>",
+              "line": 24,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "user_b",
+              "ty": "Account<'info, User>",
+              "line": 25,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "update",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 19,
+          "context_struct": "Update",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

@@ -1,16 +1,30 @@
 #!/usr/bin/env python3
-"""SolGuard Studio Web Server (100% pure stdlib, zero external deps, port 9188)."""
+"""SolGuard Studio v2.0 Web Server (Pure Python stdlib, persistent on 0.0.0.0:8080).
+
+Serves:
+- `/`                : SolGuard Studio v2.0 Workbench (Static Auditor + Attack-Path & Diff
+                       Visualizer, Live GitHub Repo URL Auditor, 8-Tool Benchmark Explorer,
+                       Mainnet RPC Inspector, Opt-In Local RTX 3060 GPU AI Triage, DX & Tests)
+- `/inspector`       : Dedicated Read-Only Solana Mainnet / Token-2022 Authority Map
+- `/api/*`           : Deterministic static audit, GitHub repo clone+audit, benchmark JSON,
+                       real-world audits JSON, live Mainnet RPC, Markdown export, opt-in GPU triage
+- `/downloads/*.vsix`: Packaged VS Code extension download
+"""
 from __future__ import annotations
 
+import argparse
 import json
 import pathlib
 import re
 import subprocess
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 ROOT = pathlib.Path(__file__).resolve().parent
+WORKSPACE_ROOT = ROOT.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -20,10 +34,203 @@ from auditor import (
     audit_anchor_project,
     audit_anchor_source,
 )
+from github_auditor import PRESET_GITHUB_REPOS, audit_github_repo
+from gpu_triage import get_triage_health, triage_finding
+from patch_suggester import suggest_patch
 from rpc_inspector import PRESETS, inspect_solana_address
+from rust_ast import parse_source
+from rust_engine_bridge import (
+    audit_source_with_rust_engine,
+    audit_with_rust_engine,
+    extract_account_graph,
+    find_rust_engine_bin,
+    get_rust_engine_rules,
+)
 from solguard_cli import RULES_CATALOG, TOOL_VERSION
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB guard
+EXT_BENCH_JSON = ROOT / "benchmark" / "external" / "external_comparison.json"
+LABELED_BENCH_JSON = ROOT / "benchmark" / "results.json"
+REAL_WORLD_JSON = WORKSPACE_ROOT / "demo_submission" / "real_world_audit_results.json"
+VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
+
+_GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+_GPU_HEALTH_TTL_S = 10.0
+
+
+def _get_cached_gpu_health(force: bool = False) -> Dict[str, Any]:
+    now = time.monotonic()
+    if not force and _GPU_HEALTH_CACHE["data"] is not None and (now - _GPU_HEALTH_CACHE["ts"]) < _GPU_HEALTH_TTL_S:
+        return _GPU_HEALTH_CACHE["data"]
+    data = get_triage_health(timeout=1.5 if not force else 3.0)
+    _GPU_HEALTH_CACHE["ts"] = now
+    _GPU_HEALTH_CACHE["data"] = data
+    return data
+
+
+def _fallback_account_graph(files_map: Dict[str, str]) -> Dict[str, Any]:
+    """Pure-Python fallback Account-Constraint graph if Rust syn binary is unavailable."""
+    structs: List[Dict[str, Any]] = []
+    instructions: List[Dict[str, Any]] = []
+    edges: List[Dict[str, Any]] = []
+    for fname, src in files_map.items():
+        parsed = parse_source(src, fname)
+        for st in parsed.get("accounts_structs") or []:
+            fields_out = []
+            for f in st.get("fields") or []:
+                raw_type = str(f.get("ty") or "")
+                attrs = f.get("attrs") or []
+                constraint_names = set()
+                for attr in attrs:
+                    constraint_names.update(attr.get("flags") or [])
+                    constraint_names.update((attr.get("kv") or {}).keys())
+                is_unchecked = any(tok in raw_type for tok in ("AccountInfo", "UncheckedAccount"))
+                is_signer = ("Signer<" in raw_type) or ("signer" in constraint_names)
+                is_mut = "mut" in constraint_names
+                fields_out.append({
+                    "name": f.get("name", ""),
+                    "ty": raw_type,
+                    "line": f.get("line", 1),
+                    "is_mut": is_mut,
+                    "is_signer": is_signer,
+                    "is_unchecked": is_unchecked,
+                    "has_check_comment": bool(f.get("has_check_comment")),
+                    "constraints": sorted(constraint_names),
+                })
+                for attr in attrs:
+                    raw_attr = str(attr.get("raw") or "")
+                    for m in re.finditer(r"\bhas_one\s*=\s*([A-Za-z_][A-Za-z0-9_]*)", raw_attr):
+                        edges.append({"from_struct": st["name"], "from_field": f["name"], "kind": "has_one", "to_target": m.group(1)})
+                    for m in re.finditer(r"\bclose\s*=\s*([A-Za-z_][A-Za-z0-9_]*)", raw_attr):
+                        edges.append({"from_struct": st["name"], "from_field": f["name"], "kind": "close", "to_target": m.group(1)})
+            structs.append({"name": st["name"], "file": fname, "line": st.get("line", 1), "fields": fields_out})
+        for fn in parsed.get("functions") or []:
+            ctx_struct = None
+            for p in fn.get("params") or []:
+                pty = str(p.get("ty") or "")
+                ctx_m = re.search(r"Context\s*<\s*(?:'[A-Za-z_][A-Za-z0-9_]*\s*,\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*>", pty)
+                if ctx_m:
+                    ctx_struct = ctx_m.group(1)
+                    break
+            body = str(fn.get("body") or "")
+            instructions.append({
+                "name": fn.get("name", ""),
+                "file": fname,
+                "start_line": fn.get("start_line", 1),
+                "end_line": fn.get("end_line", 1),
+                "context_struct": ctx_struct,
+                "is_program_instruction": ctx_struct is not None,
+                "cpi_calls": [c for c in ("invoke", "invoke_signed", "CpiContext::new", "CpiContext::new_with_signer") if c in body],
+            })
+    return {"structs": structs, "instructions": instructions, "edges": edges}
+
+
+def _safe_extract_account_graph(files_map: Dict[str, str]) -> Dict[str, Any]:
+    if find_rust_engine_bin():
+        try:
+            return extract_account_graph(files_map)
+        except Exception:
+            pass
+    return _fallback_account_graph(files_map)
+
+
+def _attach_attack_path_targets(report: Dict[str, Any], account_graph: Optional[Dict[str, Any]]) -> None:
+    """Populate concrete instruction/struct/field targets on findings using account_graph."""
+    if not isinstance(account_graph, dict):
+        return
+    structs = account_graph.get("structs") or []
+    instructions = account_graph.get("instructions") or []
+    if not structs and not instructions:
+        return
+
+    ix_by_struct: Dict[str, str] = {}
+    for ix in instructions:
+        ctx_st = ix.get("context_struct")
+        if ctx_st and ctx_st not in ix_by_struct and ix.get("name"):
+            ix_by_struct[str(ctx_st)] = str(ix["name"])
+
+    default_fn = str(report.get("filename") or "")
+    single_file = len(report.get("files_scanned") or [default_fn]) <= 1
+
+    for f in report.get("findings") or []:
+        ap = f.get("attack_path")
+        if not isinstance(ap, dict):
+            continue
+        if ap.get("instruction") and (ap.get("accounts_struct") or ap.get("vulnerable_field")):
+            continue
+        f_file = str(f.get("file") or default_fn)
+        f_line = int(f.get("line") or 0)
+        if f_line <= 0:
+            continue
+
+        matched_struct = None
+        matched_field = None
+        for st in structs:
+            st_file = str(st.get("file") or "")
+            if not single_file and st_file and f_file and st_file != f_file:
+                continue
+            for fl in st.get("fields") or []:
+                fl_line = int(fl.get("line") or 0)
+                if fl_line == f_line:
+                    matched_struct = str(st.get("name") or "")
+                    matched_field = str(fl.get("name") or "")
+                    break
+            if matched_field:
+                break
+
+        if matched_struct and matched_field:
+            ap.setdefault("accounts_struct", matched_struct)
+            ap.setdefault("vulnerable_field", matched_field)
+            if not ap.get("instruction") and matched_struct in ix_by_struct:
+                ap["instruction"] = ix_by_struct[matched_struct]
+            continue
+
+        for ix in instructions:
+            ix_file = str(ix.get("file") or "")
+            if not single_file and ix_file and f_file and ix_file != f_file:
+                continue
+            s_ln = int(ix.get("start_line") or 0)
+            e_ln = int(ix.get("end_line") or 0)
+            if s_ln > 0 and s_ln <= f_line <= max(e_ln, s_ln):
+                if not ap.get("instruction") and ix.get("name"):
+                    ap["instruction"] = str(ix["name"])
+                if not ap.get("accounts_struct") and ix.get("context_struct"):
+                    ap["accounts_struct"] = str(ix["context_struct"])
+                break
+
+
+def _enrich_findings_with_patches(
+    report: Dict[str, Any],
+    files_map: Dict[str, str],
+    account_graph: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Attach deterministic unified Rust diffs + Attack-Path chains to every finding."""
+    findings = report.get("findings") or []
+    default_fn = report.get("filename") or (next(iter(files_map.keys())) if files_map else "lib.rs")
+    for f in findings:
+        fname = str(f.get("file") or default_fn)
+        src = files_map.get(fname) or (next(iter(files_map.values())) if len(files_map) == 1 else "")
+        patch = suggest_patch(src, f)
+        # Preserve Rust-engine unified diff if present and patch_suggester produced only fallback
+        if f.get("fix_preview") and not patch.get("unified_diff"):
+            patch["unified_diff"] = f["fix_preview"]
+        f["patch"] = patch
+        patch_ap = patch.get("attack_path") if isinstance(patch.get("attack_path"), dict) else {}
+        if not isinstance(f.get("attack_path"), dict):
+            f["attack_path"] = dict(patch_ap)
+        else:
+            ap = f["attack_path"]
+            if not ap.get("mitigation"):
+                ap["mitigation"] = patch_ap.get("mitigation") or f.get("fix") or ""
+            if not ap.get("state_impact"):
+                ap["state_impact"] = ap.get("impact") or patch_ap.get("state_impact") or ""
+            if not ap.get("exploit_steps") and patch_ap.get("exploit_steps"):
+                ap["exploit_steps"] = patch_ap["exploit_steps"]
+            if not ap.get("missing_constraint") and patch_ap.get("missing_constraint"):
+                ap["missing_constraint"] = patch_ap["missing_constraint"]
+    _attach_attack_path_targets(report, account_graph or report.get("account_graph"))
+    report["patches_generated"] = len(findings)
+    return report
 
 
 def _safe_md_filename(target_name: str) -> str:
@@ -44,6 +251,12 @@ def _md_code_fence(snippet: str, lang: str = "rust") -> list[str]:
     return [f"{fence}{lang}", snippet, fence]
 
 
+def _wants_rust_engine(engine: str) -> bool:
+    """Resolve unified engine parameter (`rust`, `rust-syn`, `auto`, `python`)."""
+    choice = (engine or "python").strip().lower()
+    return choice in ("rust", "rust-syn", "auto") and find_rust_engine_bin() is not None
+
+
 def format_markdown_report(report: dict) -> str:
     """Render a deterministic SolGuard audit dict into a structured Markdown report."""
     files_scanned = report.get("files_scanned") or [report.get("filename") or "lib.rs"]
@@ -60,16 +273,53 @@ def format_markdown_report(report: dict) -> str:
         rid = str(f.get("rule_id") or "")
         rule_counts[rid] = rule_counts.get(rid, 0) + 1
 
+    engine_tag = str(report.get("engine_used") or report.get("engine") or "").lower()
+    use_rust_catalog = ("rust" in engine_tag) or any(
+        rid not in {r["id"] for r in RULES_CATALOG} for rid in rule_counts
+    )
+    active_rules = list(RULES_CATALOG)
+    if use_rust_catalog and find_rust_engine_bin():
+        try:
+            rr = get_rust_engine_rules()
+            if rr:
+                active_rules = [
+                    {
+                        "id": r.get("id") or r.get("rule_id") or "",
+                        "name": r.get("name") or r.get("title") or r.get("id") or r.get("rule_id") or "",
+                        "severity": r.get("severity", "MEDIUM"),
+                    }
+                    for r in rr
+                ]
+        except Exception:
+            pass
+    engine_desc = (
+        f"SolGuard v{TOOL_VERSION} Rust `syn 2.0` AST ({len(active_rules)} deterministic Anchor rules)"
+        if use_rust_catalog
+        else f"SolGuard v{TOOL_VERSION} ({len(active_rules)} deterministic Anchor rules)"
+    )
+
     target_label = (
         f"`{primary}`" if len(files_scanned) == 1 else f"{len(files_scanned)} files (`{primary}` + {len(files_scanned) - 1} more)"
     )
-    files_inline = ", ".join(f"`{fn}`" for fn in files_scanned)
+    repo_meta = report.get("repo") if isinstance(report.get("repo"), dict) else None
+    repo_line = None
+    if repo_meta and repo_meta.get("slug"):
+        r_slug = str(repo_meta.get("slug"))
+        r_url = str(repo_meta.get("url") or f"https://github.com/{r_slug}")
+        r_sha = str(repo_meta.get("commit_short") or (repo_meta.get("commit_sha") or "")[:12])
+        r_sub = str(repo_meta.get("subdir") or ".")
+        sha_part = f" @ `{r_sha}`" if r_sha else ""
+        repo_line = f"- **Repository**: [`{r_slug}`]({r_url}){sha_part} (subdir: `{r_sub}`)"
+    files_inline = ", ".join(f"`{fn}`" for fn in files_scanned[:30])
+    if len(files_scanned) > 30:
+        files_inline += f" (+{len(files_scanned) - 30} more)"
 
     out = [
         "# SolGuard Security Audit Report",
         "",
         "## Executive Summary",
         "",
+        *([repo_line] if repo_line else []),
         f"- **Target**: {target_label}",
         f"- **Files Scanned**: {files_inline}",
         f"- **Lines Scanned**: {lines_scanned}",
@@ -78,7 +328,7 @@ def format_markdown_report(report: dict) -> str:
         f"- **Total Findings**: {total_findings} "
         f"(CRITICAL: {counts.get('CRITICAL', 0)}, HIGH: {counts.get('HIGH', 0)}, "
         f"MEDIUM: {counts.get('MEDIUM', 0)}, LOW: {counts.get('LOW', 0)})",
-        f"- **Engine**: SolGuard v{TOOL_VERSION} ({len(RULES_CATALOG)} deterministic Anchor rules)",
+        f"- **Engine**: {engine_desc}",
         "",
         "## Rule Summary Table",
         "",
@@ -86,7 +336,7 @@ def format_markdown_report(report: dict) -> str:
         "| :--- | :--- | :--- | :--- | ---: |",
     ]
 
-    for rule in RULES_CATALOG:
+    for rule in active_rules:
         rid = rule["id"]
         hit_count = rule_counts.get(rid, 0)
         status = "FAIL" if hit_count > 0 else "PASS"
@@ -97,7 +347,7 @@ def format_markdown_report(report: dict) -> str:
     out.extend(["", "## Line-by-Line Remediation", ""])
     if not findings:
         out.append(
-            f"All {len(RULES_CATALOG)} deterministic Anchor security rules (`SOL-001`..`SOL-{len(RULES_CATALOG):03d}`) "
+            f"All {len(active_rules)} deterministic Anchor security rules (`SOL-001`..`SOL-{len(active_rules):03d}`) "
             "passed with **0 findings** detected."
         )
         out.append("")
@@ -122,9 +372,80 @@ def format_markdown_report(report: dict) -> str:
         if snippet:
             out.append("")
             out.extend(_md_code_fence(snippet, "rust"))
+        patch_diff = ((f.get("patch") or {}).get("unified_diff") or "").strip()
+        if patch_diff:
+            out.append("")
+            out.extend(_md_code_fence(patch_diff, "diff"))
         out.append("")
 
     return "\n".join(out)
+
+
+def _load_benchmark_payload() -> Dict[str, Any]:
+    """Load real measured external head-to-head + labeled benchmark JSON from disk."""
+    out: Dict[str, Any] = {"ok": True, "external": None, "labeled": None}
+    if EXT_BENCH_JSON.is_file():
+        try:
+            out["external"] = json.loads(EXT_BENCH_JSON.read_text(encoding="utf-8"))
+        except Exception as exc:
+            out["external_error"] = str(exc)
+    if LABELED_BENCH_JSON.is_file():
+        try:
+            lb = json.loads(LABELED_BENCH_JSON.read_text(encoding="utf-8"))
+            out["labeled"] = {
+                "total_cases": lb.get("total_cases"),
+                "slices": lb.get("slices"),
+                "per_rule": lb.get("per_rule"),
+            }
+        except Exception as exc:
+            out["labeled_error"] = str(exc)
+    return out
+
+
+def _load_real_world_payload() -> Dict[str, Any]:
+    """Load measured 8-protocol real-world public repo audit summary from disk."""
+    if not REAL_WORLD_JSON.is_file():
+        return {"ok": False, "error": "real_world_audit_results.json not found"}
+    try:
+        raw = json.loads(REAL_WORLD_JSON.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    repos_compact = []
+    for r in raw.get("repos") or []:
+        repos_compact.append({
+            "slug": r.get("slug"),
+            "repo": r.get("repo"),
+            "url": r.get("url"),
+            "category": r.get("category"),
+            "commit_short": r.get("commit_short"),
+            "scanned_subdir": r.get("scanned_subdir"),
+            "files_scanned": r.get("files_scanned"),
+            "lines_scanned": r.get("lines_scanned"),
+            "elapsed_ms": r.get("elapsed_ms"),
+            "security_score": r.get("security_score"),
+            "grade": r.get("grade"),
+            "total_findings": r.get("total_findings"),
+            "counts_by_severity": r.get("counts_by_severity"),
+            "counts_by_rule": r.get("counts_by_rule"),
+            "syn_ast": r.get("syn_ast"),
+            "rust_ast_audit": r.get("rust_ast_audit"),
+        })
+    return {
+        "ok": True,
+        "generated_at": raw.get("generated_at"),
+        "repos_audited": raw.get("repos_audited"),
+        "total_files": raw.get("total_files"),
+        "total_loc": raw.get("total_loc"),
+        "total_findings": raw.get("total_findings"),
+        "total_rust_findings": raw.get("total_rust_findings"),
+        "total_elapsed_ms": raw.get("total_elapsed_ms"),
+        "total_rust_audit_ms": raw.get("total_rust_audit_ms"),
+        "total_syn_parse_ms": raw.get("total_syn_parse_ms"),
+        "drift_full_programs_syn_stress": raw.get("drift_full_programs_syn_stress"),
+        "drift_full_programs_rust_audit_stress": raw.get("drift_full_programs_rust_audit_stress"),
+        "repos": repos_compact,
+    }
+
 
 SAMPLE_TOKEN2022_VULNERABLE = r"""use anchor_lang::prelude::*;
 use anchor_spl::token_2022;
@@ -251,6 +572,11 @@ pub mod t2022_vault {
 ]
 
 
+class SolGuardHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 class SolGuardHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -260,6 +586,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -268,6 +596,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -277,8 +607,20 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/markdown; charset=utf-8")
         self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_bytes(self, data: bytes, content_type: str, download_filename: Optional[str] = None, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        if download_filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _validate_project_files(self, files):
         if not isinstance(files, list) or len(files) == 0:
@@ -332,26 +674,71 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             return None, (400, {"ok": False, "error": "expected_json_object"})
         return parsed, None
 
+    def do_HEAD(self):
+        p = urlparse(self.path).path
+        if p in ("/", "/index.html", "/inspector", "/inspector.html"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+        elif p in ("/api/health", "/api/rules", "/api/samples", "/api/benchmark", "/api/real-world-audits"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+        elif p == "/downloads/solguard-vscode-2.0.0.vsix" and VSIX_PATH.is_file():
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vsix")
+            self.send_header("Content-Length", str(VSIX_PATH.stat().st_size))
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
     def do_GET(self):
         p = urlparse(self.path).path
         if p in ("/", "/index.html"):
             self._send_html((ROOT / "index.html").read_text(encoding="utf-8"))
+        elif p in ("/inspector", "/inspector.html"):
+            self._send_html((ROOT / "inspector.html").read_text(encoding="utf-8"))
         elif p == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")
             self.end_headers()
         elif p == "/api/health":
+            rust_bin = find_rust_engine_bin()
+            gpu = _get_cached_gpu_health(force=False)
             self._send_json({
                 "ok": True,
                 "service": "solguard-stvn",
                 "version": TOOL_VERSION,
                 "rules_count": len(RULES_CATALOG),
+                "rust_engine_available": rust_bin is not None,
+                "rust_rules_count": 13 if rust_bin else 0,
+                "inspector_enabled": True,
+                "benchmark_ready": EXT_BENCH_JSON.is_file(),
+                "real_world_audits_ready": REAL_WORLD_JSON.is_file(),
+                "vsix_available": VSIX_PATH.is_file(),
+                "gpu_triage": {
+                    "ready": bool(gpu.get("ready")),
+                    "status": gpu.get("status", "offline"),
+                    "model": gpu.get("model"),
+                    "gpu_name": (gpu.get("gpu") or {}).get("gpu_name"),
+                    "cost_usd": 0.0,
+                    "layer": "opt-in-local-gpu-ai-triage",
+                },
             })
         elif p == "/api/rules":
+            rust_rules: List[Dict[str, Any]] = []
+            if find_rust_engine_bin():
+                try:
+                    rust_rules = get_rust_engine_rules()
+                except Exception:
+                    rust_rules = []
             self._send_json({
                 "ok": True,
                 "count": len(RULES_CATALOG),
                 "rules": RULES_CATALOG,
+                "rust_rules_count": len(rust_rules),
+                "rust_rules": rust_rules,
             })
         elif p == "/api/samples":
             self._send_json({
@@ -360,14 +747,30 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 "token2022": SAMPLE_TOKEN2022_VULNERABLE,
                 "multifile": SAMPLE_TOKEN2022_MULTIFILE,
                 "presets": PRESETS,
+                "github_presets": PRESET_GITHUB_REPOS,
             })
+        elif p == "/api/benchmark":
+            self._send_json(_load_benchmark_payload())
+        elif p == "/api/real-world-audits":
+            self._send_json(_load_real_world_payload())
+        elif p == "/api/gpu-health":
+            self._send_json(_get_cached_gpu_health(force=True))
+        elif p == "/downloads/solguard-vscode-2.0.0.vsix":
+            if VSIX_PATH.is_file():
+                self._send_bytes(
+                    VSIX_PATH.read_bytes(),
+                    "application/vsix",
+                    download_filename="solguard-vscode-2.0.0.vsix",
+                )
+            else:
+                self._send_json({"ok": False, "error": "vsix_not_built"}, 404)
         elif p == "/api/tests":
             r = subprocess.run(
                 [sys.executable, "-m", "unittest", "-v", "test_solguard.py"],
                 cwd=str(ROOT),
                 capture_output=True,
                 text=True,
-                timeout=15,
+                timeout=20,
             )
             self._send_json({"ok": r.returncode == 0, "output": (r.stderr or r.stdout or "").strip()})
         else:
@@ -375,7 +778,15 @@ class SolGuardHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = urlparse(self.path).path
-        if p not in ("/api/audit", "/api/audit-project", "/api/export-markdown", "/api/inspect-rpc"):
+        allowed_posts = (
+            "/api/audit",
+            "/api/audit-project",
+            "/api/audit-github",
+            "/api/gpu-triage",
+            "/api/export-markdown",
+            "/api/inspect-rpc",
+        )
+        if p not in allowed_posts:
             self._send_json({"error": "not_found"}, 404)
             return
 
@@ -388,30 +799,115 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         if p == "/api/audit":
             src = str(body.get("source") or "")
             fn = str(body.get("filename") or "lib.rs")
-            self._send_json(audit_anchor_source(src, fn))
+            engine = str(body.get("engine") or "python").strip().lower()
+            t0 = time.perf_counter()
+            if _wants_rust_engine(engine):
+                try:
+                    report = audit_source_with_rust_engine(src, fn)
+                    engine_used = str(report.get("engine") or "solguard-ast-rust-syn-2.0")
+                except Exception:
+                    report = audit_anchor_source(src, fn)
+                    engine_used = "python-stdlib-fallback"
+            else:
+                report = audit_anchor_source(src, fn)
+                engine_used = "python-stdlib"
+            files_map = {fn: src}
+            if "account_graph" not in report:
+                report["account_graph"] = _safe_extract_account_graph(files_map)
+            _enrich_findings_with_patches(report, files_map, report.get("account_graph"))
+            report["engine_used"] = engine_used
+            report.setdefault("engine", engine_used)
+            report["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+            self._send_json(report)
+
         elif p == "/api/audit-project":
             normalized, ferr = self._validate_project_files(body.get("files"))
             if ferr is not None:
                 code, payload = ferr
                 self._send_json(payload, code)
                 return
-            report = audit_anchor_project(normalized)
+            engine = str(body.get("engine") or "python").strip().lower()
+            t0 = time.perf_counter()
+            if _wants_rust_engine(engine):
+                try:
+                    report = audit_with_rust_engine(normalized, fmt="json")
+                    engine_used = str(report.get("engine") or "solguard-ast-rust-syn-2.0")
+                except Exception:
+                    report = audit_anchor_project(normalized)
+                    engine_used = "python-stdlib-fallback"
+            else:
+                report = audit_anchor_project(normalized)
+                engine_used = "python-stdlib"
+            files_map = {item["filename"]: item["source"] for item in normalized}
+            if "account_graph" not in report:
+                report["account_graph"] = _safe_extract_account_graph(files_map)
+            _enrich_findings_with_patches(report, files_map, report.get("account_graph"))
             report["ok"] = True
             report["files_count"] = len(report.get("files_scanned", []))
+            report["engine_used"] = engine_used
+            report.setdefault("engine", engine_used)
+            report["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
             self._send_json(report)
+
+        elif p == "/api/audit-github":
+            url = str(body.get("url") or "").strip()
+            branch = str(body.get("branch") or "").strip()
+            subdir = str(body.get("subdir") or "").strip()
+            engine = str(body.get("engine") or "python").strip().lower()
+            result = audit_github_repo(url, branch=branch, subdir=subdir, engine=engine)
+            self._send_json(result, 200 if result.get("ok") else 400)
+
+        elif p == "/api/gpu-triage":
+            finding = body.get("finding")
+            if not isinstance(finding, dict) or not finding.get("rule_id"):
+                self._send_json(
+                    {"ok": False, "error": "finding object with rule_id is required."},
+                    400,
+                )
+                return
+            source = str(body.get("source") or "")
+            res = triage_finding(finding, source=source)
+            self._send_json(res, 200)
+
         elif p == "/api/export-markdown":
-            if "files" in body:
+            engine = str(body.get("engine") or "python").strip().lower()
+            if isinstance(body.get("report"), dict) and isinstance(body["report"].get("findings"), list):
+                report = body["report"]
+                slug = ((report.get("repo") or {}).get("name") or report.get("filename") or "solguard-github")
+                dl_name = _safe_md_filename(str(slug))
+            elif "files" in body:
                 normalized, ferr = self._validate_project_files(body.get("files"))
                 if ferr is not None:
                     code, payload = ferr
                     self._send_json(payload, code)
                     return
-                report = audit_anchor_project(normalized)
+                if _wants_rust_engine(engine):
+                    try:
+                        report = audit_with_rust_engine(normalized, fmt="json")
+                        report["engine_used"] = str(report.get("engine") or "solguard-ast-rust-syn-2.0")
+                    except Exception:
+                        report = audit_anchor_project(normalized)
+                        report["engine_used"] = "python-stdlib-fallback"
+                else:
+                    report = audit_anchor_project(normalized)
+                    report["engine_used"] = "python-stdlib"
+                files_map = {item["filename"]: item["source"] for item in normalized}
+                _enrich_findings_with_patches(report, files_map)
                 dl_name = _safe_md_filename("solguard-project" if len(normalized) > 1 else normalized[0]["filename"])
             elif isinstance(body.get("source"), str):
                 src = body["source"]
                 fn = str(body.get("filename") or "lib.rs").strip() or "lib.rs"
-                report = audit_anchor_source(src, fn)
+                if _wants_rust_engine(engine):
+                    try:
+                        report = audit_source_with_rust_engine(src, fn)
+                        report["engine_used"] = str(report.get("engine") or "solguard-ast-rust-syn-2.0")
+                    except Exception:
+                        report = audit_anchor_source(src, fn)
+                        report["engine_used"] = "python-stdlib-fallback"
+                else:
+                    report = audit_anchor_source(src, fn)
+                    report["engine_used"] = "python-stdlib"
+                _enrich_findings_with_patches(report, {fn: src})
                 dl_name = _safe_md_filename(fn)
             else:
                 self._send_json(
@@ -424,6 +920,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 )
                 return
             self._send_markdown(format_markdown_report(report), dl_name)
+
         elif p == "/api/inspect-rpc":
             addr = str(body.get("address") or "").strip()
             net = str(body.get("network") or "mainnet").strip()
@@ -435,8 +932,23 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             self._send_json(result)
 
 
-if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 9188
-    srv = ThreadingHTTPServer(("127.0.0.1", port), SolGuardHandler)
-    print(f"SolGuard Studio live at http://127.0.0.1:{port}", flush=True)
+def main() -> None:
+    # Support legacy `python3 server.py 9188` as well as `--host 0.0.0.0 --port 8080`
+    if len(sys.argv) == 2 and sys.argv[1].isdigit():
+        host = "127.0.0.1"
+        port = int(sys.argv[1])
+    else:
+        parser = argparse.ArgumentParser(description="SolGuard Studio v2.0 Web Server")
+        parser.add_argument("--host", default="127.0.0.1")
+        parser.add_argument("--port", type=int, default=9188)
+        args = parser.parse_args()
+        host = args.host
+        port = args.port
+
+    srv = SolGuardHTTPServer((host, port), SolGuardHandler)
+    print(f"SolGuard Studio v{TOOL_VERSION} live at http://{host}:{port}", flush=True)
     srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

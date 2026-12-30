@@ -1,0 +1,102 @@
+{
+  "elapsed_ms": 6.0,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 71,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Close",
+          "file": "src/lib.rs",
+          "line": 57,
+          "fields": [
+            {
+              "name": "account",
+              "ty": "Account<'info, Data>",
+              "line": 58,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "destination",
+              "ty": "AccountInfo<'info>",
+              "line": 59,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        },
+        {
+          "name": "ForceDefund",
+          "file": "src/lib.rs",
+          "line": 63,
+          "fields": [
+            {
+              "name": "account",
+              "ty": "AccountInfo<'info>",
+              "line": 64,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "destination",
+              "ty": "AccountInfo<'info>",
+              "line": 65,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "close",
+          "file": "src/lib.rs",
+          "start_line": 12,
+          "end_line": 31,
+          "context_struct": "Close",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        },
+        {
+          "name": "force_defund",
+          "file": "src/lib.rs",
+          "start_line": 33,
+          "end_line": 53,
+          "context_struct": "ForceDefund",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

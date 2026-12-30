@@ -3,9 +3,9 @@
   "suite": "sealevel_attacks",
   "category": "10-sysvar-address-checking",
   "variant": "recommended",
-  "vuln_class": "Sysvar Address Checking (Out of v1.0 Rule Scope)",
+  "vuln_class": "Sysvar Address Checking",
   "is_vulnerable": false,
-  "in_scope": false,
+  "in_scope": true,
   "expected_rules": [],
   "source_repo": "coral-xyz/sealevel-attacks"
 }

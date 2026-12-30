@@ -1,0 +1,13 @@
+{
+  "case_id": "sol007_double_slash_comment_trap__insecure",
+  "suite": "solguard_extended",
+  "category": "sol007_double_slash_comment_trap",
+  "variant": "insecure",
+  "vuln_class": "UncheckedAccount With Non-Doc // CHECK: Comment Trap",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-007"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

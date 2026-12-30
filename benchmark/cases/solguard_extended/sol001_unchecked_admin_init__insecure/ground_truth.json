@@ -1,0 +1,13 @@
+{
+  "case_id": "sol001_unchecked_admin_init__insecure",
+  "suite": "solguard_extended",
+  "category": "sol001_unchecked_admin_init",
+  "variant": "insecure",
+  "vuln_class": "Missing Signer Verification on Mutable Admin Account",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-001"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

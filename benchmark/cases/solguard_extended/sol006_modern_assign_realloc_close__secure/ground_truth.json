@@ -1,0 +1,11 @@
+{
+  "case_id": "sol006_modern_assign_realloc_close__secure",
+  "suite": "solguard_extended",
+  "category": "sol006_modern_assign_realloc_close",
+  "variant": "secure",
+  "vuln_class": "Modern Safe Manual Closure (assign + realloc(0)) (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

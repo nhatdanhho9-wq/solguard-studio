@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 9.41,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 32,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Raw `invoke()` CPI Without Typed `CpiContext` Verification",
+        "line": 21,
+        "file": "src/lib.rs",
+        "snippet": "anchor_lang::solana_program::program::invoke(&ix, &[])?;",
+        "root_cause": "Raw `solana_program::program::invoke` bypasses Anchor's `Program<'info, T>` program-ID validation, risking arbitrary CPI redirection.",
+        "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`."
+      }
+    ]
+  }
+}

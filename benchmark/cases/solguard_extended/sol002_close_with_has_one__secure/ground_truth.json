@@ -1,0 +1,11 @@
+{
+  "case_id": "sol002_close_with_has_one__secure",
+  "suite": "solguard_extended",
+  "category": "sol002_close_with_has_one",
+  "variant": "secure",
+  "vuln_class": "Idiomatic Anchor Close With has_one + Signer (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

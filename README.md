@@ -1,136 +1,118 @@
-# SolGuard Studio
+# SolGuard Studio v2.0
 
-**Zero-dependency deterministic static security auditor for Solana Anchor (Rust) programs + live Solana Mainnet Beta RPC inspector.**
+**Deterministic Solana/Anchor static security auditor (compiled Rust `syn 2.0` AST + zero-dependency Python fallback), one-click IDE/PR remediation, opt-in local GPU AI triage (`$0` API cost), and live Solana Mainnet Beta RPC & Token-2022 Authority Inspector.**
 
-Built for Solana builders who want fast, install-free PR security checks (`<5ms` per file), SARIF 2.1.0 integration with GitHub Code Scanning, and a local Web Studio — powered strictly by **Python 3.11 standard library** (zero `pip install`, zero external binaries).
+Built for small Solana/Anchor dev teams and hackathon builders who lack `$30k–$100k` pre-launch audit budgets and need fast, accurate, low-noise security feedback directly inside `git commit`, VS Code, GitHub PRs, and a live Web Studio.
 
 ---
 
 ## Install-Free Quickstart
 
-Requires only **Python 3.11+**.
+Requires **Python 3.11+** for zero-dependency mode (no `pip install`), or the optional compiled Rust `syn 2.0` binary (`solguard-ast`, `3.3 MB`, 13 rules `SOL-001..SOL-013`) for `37.9x` faster scanning across large workspaces.
 
 ```bash
-git clone <your-repo-url> solguard-stvn
-cd solguard-stvn
+git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
+cd solguard-studio
 
-# List all 10 built-in Solana/Anchor security rules
+# List built-in Solana/Anchor security rules
 python3 solguard_cli.py rules
 
-# Scan a single Anchor source file or a full multi-file programs/ directory
-python3 solguard_cli.py scan programs/
+# Scan a single Anchor file or full programs/ directory with unified Rust patch previews
+python3 solguard_cli.py scan programs/ --fix-preview
 
-# Fail CI if any HIGH or CRITICAL finding is detected
-python3 solguard_cli.py scan programs/ --fail-on high
+# Run with the compiled Rust syn 2.0 AST engine (13 rules: SOL-001..SOL-013)
+python3 solguard_cli.py scan programs/ --engine rust-syn --fix-preview
 
-# Emit JSON or SARIF 2.1.0 for GitHub Code Scanning
-python3 solguard_cli.py scan programs/ --format json
-python3 solguard_cli.py scan programs/ --format sarif --output solguard-results.sarif
+# Fail CI if any HIGH or CRITICAL finding is detected + emit OASIS SARIF 2.1.0
+python3 solguard_cli.py scan programs/ --format sarif --fail-on high --output solguard-results.sarif
+
+# Opt-in local GPU AI triage (strictly decoupled; deterministic findings untouched)
+python3 solguard_cli.py scan programs/ --fix-preview --ai-triage
 ```
 
 ---
 
-## CLI Reference (`solguard_cli.py`)
+## 10x Developer Experience (Daily Workflow Adoption)
 
-```text
-python3 solguard_cli.py scan <path> [--format text|json|sarif] [--fail-on critical|high|medium|none] [-o FILE]
-python3 solguard_cli.py rules [--format text|json]
-```
-
-| Option | Values | Default | Description |
-| --- | --- | --- | --- |
-| `<path>` | file or directory | required | Single `.rs` file or recursive Anchor directory (skips `target/`, `.git/`, `node_modules/`). |
-| `--format` | `text`, `json`, `sarif` | `text` | Human-readable report, structured JSON, or OASIS SARIF 2.1.0. |
-| `--fail-on` | `critical`, `high`, `medium`, `none` | `none` | Exits with code `1` when any finding meets or exceeds the severity threshold. |
-| `-o, --output` | file path | stdout | Writes output directly to a file (creates parent directories automatically). |
-
-Exit codes: `0` (clean / below threshold), `1` (findings met or exceeded `--fail-on`), `2` (invalid arguments or missing target path).
-
----
-
-## Built-In Security Rules (`SOL-001` – `SOL-010`)
-
-| Rule ID | Severity | Vulnerability Class | What SolGuard Checks |
-| --- | --- | --- | --- |
-| `SOL-001` | CRITICAL | Missing Signer Verification | `authority`/`admin`/`owner`/`signer`/`payer` declared as `AccountInfo`/`UncheckedAccount` without `Signer<'info>` or `#[account(signer)]`. |
-| `SOL-002` | CRITICAL | Missing Ownership / `has_one` Constraint | Mutable `Account<'info, T>` lacking `has_one`, `seeds`, `constraint`, or `init`. |
-| `SOL-003` | HIGH | Unchecked Financial Arithmetic | Raw `+`/`-`/`*` assignments on financial variables (`balance`, `amount`, `lamports`, `supply`, `shares`, `total_*`, `reward*`) without `checked_*`/`saturating_*`. |
-| `SOL-004` | HIGH | Arbitrary CPI / Program Spoofing | Untyped program `AccountInfo`/`UncheckedAccount` without `address = ...`, or raw `invoke()`/`invoke_signed()` without typed `CpiContext::new`. |
-| `SOL-005` | HIGH | Non-Canonical PDA Derivation | `Pubkey::create_program_address` called without `find_program_address`. |
-| `SOL-006` | MEDIUM | Unsafe Manual Account Closure | Manual `lamports.borrow_mut() = 0` without `CLOSED_ACCOUNT_DISCRIMINATOR` or Anchor `#[account(..., close = ...)]`. |
-| `SOL-007` | MEDIUM | Missing `/// CHECK:` Safety Invariant | `UncheckedAccount` or `AccountInfo` missing a `/// CHECK:` doc comment above the field. |
-| `SOL-008` | HIGH | Token-2022 Unsafe Extension / CPI | Unvalidated `TransferHook`/`PermanentDelegate` authority (missing `require!`/`assert!` validation), or `mint_to`/`transfer_checked` CPI without `Program<'info, Token2022>` or `Interface<'info, TokenInterface>`. |
-| `SOL-009` | HIGH | Unsafe CPI Signer Propagation | `CpiContext::new_with_signer` / `invoke_signed` targeting an untyped program account, using caller-supplied seed/bump parameters, or missing a canonical `bump`. |
-| `SOL-010` | HIGH | PDA Missing `bump` or Seed Collision | `#[account(seeds = [...])]` declared without `bump`, or identical unscoped seeds reused across multiple accounts without an owner/authority key. |
+- **Packaged VS Code Extension (`vscode-extension/solguard-vscode-2.0.0.vsix`):**
+  Real-time Rust diagnostics on open/save, Attack-Path hover cards, 1-click `WorkspaceEdit` Rust quick-fixes, status bar security score, and opt-in local GPU triage:
+  ```bash
+  code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
+  ```
+- **One-Command Pre-Commit Hook:**
+  ```bash
+  bash scripts/install-pre-commit.sh
+  ```
+- **GitHub PR Inline Suggestion Bot & Reusable SARIF Action:**
+  - [`.github/workflows/solguard-audit.yml`](.github/workflows/solguard-audit.yml) — SARIF 2.1.0 upload to GitHub Code Scanning.
+  - [`.github/workflows/solguard-pr-review.yml`](.github/workflows/solguard-pr-review.yml) + `pr_comment_bot.py` — diff-scoped PR inline review comments with 1-click GitHub ```` ```suggestion ```` blocks.
+- **Opt-In Local RTX 3060 GPU AI Triage (`gpu_triage.py`):**
+  Runs `Qwen/Qwen2.5-Coder-3B-Instruct` locally at **`$0.00` API cost** for plain-English exploit & fix triage, cleanly separated so the deterministic static engine is never mutated by an LLM and works 100% offline.
 
 ---
 
-## GitHub Action CI Workflow (SARIF 2.1.0)
+## Built-In Security Rules (`SOL-001` – `SOL-013`)
 
-SolGuard includes a ready-to-use PR & reusable GitHub Actions workflow at [`.github/workflows/solguard-audit.yml`](.github/workflows/solguard-audit.yml).
-
-- Runs `python3 solguard_cli.py scan programs --format sarif` on pull requests touching `*.rs`, `Cargo.toml`, or `Anchor.toml`.
-- Uploads SARIF 2.1.0 alerts directly to **GitHub Security -> Code Scanning** via `github/codeql-action/upload-sarif@v3`.
-- Enforces configurable `--fail-on` severity thresholds (`high` by default in CI) after uploading SARIF so annotations still appear on failing PRs.
-
-To call it as a reusable workflow from another repository:
-
-```yaml
-jobs:
-  anchor-security:
-    uses: <owner>/solguard-stvn/.github/workflows/solguard-audit.yml@main
-    with:
-      target_path: programs
-      fail_on: high
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-```
+| Rule ID | Engine | Severity | Vulnerability Class | What SolGuard Checks |
+| --- | --- | --- | --- | --- |
+| `SOL-001` | Python + Rust `syn` | CRITICAL | Missing Signer Verification | `authority`/`admin`/`owner`/`signer`/`payer` as `AccountInfo`/`UncheckedAccount` without `Signer<'info>` or `#[account(signer)]`. |
+| `SOL-002` | Python + Rust `syn` | CRITICAL | Missing Ownership / `has_one` Constraint | Mutable `Account<'info, T>` lacking `has_one`, `seeds`, `constraint`, `close`, or `init`. |
+| `SOL-003` | Python + Rust `syn` | HIGH | Unchecked Financial Arithmetic | Raw `+`/`-`/`*` assignments and compound `+=`/`-=`/`*=`/`/=` on financial variables without `checked_*`/`saturating_*`. |
+| `SOL-004` | Python + Rust `syn` | HIGH | Arbitrary CPI / Program Spoofing | Untyped program `AccountInfo`/`UncheckedAccount` without `address = ...`, or raw `invoke()`/`invoke_signed()` without typed `CpiContext::new`. |
+| `SOL-005` | Python + Rust `syn` | HIGH | Non-Canonical PDA Derivation | `Pubkey::create_program_address` called without `find_program_address`. |
+| `SOL-006` | Python + Rust `syn` | MEDIUM | Unsafe Manual Account Closure | Manual `lamports.borrow_mut() = 0` without `CLOSED_ACCOUNT_DISCRIMINATOR` + `force_defund` guard or Anchor `close = ...`. |
+| `SOL-007` | Python + Rust `syn` | MEDIUM | Missing `/// CHECK:` Safety Invariant | `UncheckedAccount` or `AccountInfo` missing a `/// CHECK:` doc comment above the field. |
+| `SOL-008` | Python + Rust `syn` | HIGH | Token-2022 Unsafe Extension / CPI | Unvalidated `TransferHook`/`PermanentDelegate` authority (ignoring `#[error_code]` enum variants), or `mint_to`/`transfer_checked` CPI without `Token2022`/`TokenInterface`. |
+| `SOL-009` | Python + Rust `syn` | HIGH | Unsafe CPI Signer Propagation | `CpiContext::new_with_signer` / `invoke_signed` targeting an untyped program account or using caller-supplied seed/bump parameters. |
+| `SOL-010` | Python + Rust `syn` | HIGH | PDA Missing `bump` or Seed Collision | `#[account(seeds = [...])]` missing `bump`, mint-only `with_signer` PDA sharing, or duplicate unscoped seeds. |
+| `SOL-011` | Python + Rust `syn` | HIGH | Duplicate Mutable Accounts | Multiple mutable `Account<'info, T>` of identical type lacking inequality constraint (`a.key() != b.key()`). |
+| `SOL-012` | Python + Rust `syn` | CRITICAL | Account Reinitialization | Unchecked `AccountInfo` initialization without Anchor `init` or `is_initialized` guard. |
+| `SOL-013` | Python + Rust `syn` | HIGH | Sysvar Address Spoofing | Raw sysvar `AccountInfo` loaded via `from_account_info` without `Sysvar<'info, T>` or canonical `address = sysvar::*::ID`. |
 
 ---
 
-## Local Web Studio (`server.py`)
-
-Launch the local browser interface (pure Python stdlib `ThreadingHTTPServer`, port `9188`):
+## Live Web Studio (`server.py`, persistent on `0.0.0.0:8080`)
 
 ```bash
-python3 server.py
-# Open http://127.0.0.1:9188
+python3 server.py --host 0.0.0.0 --port 8080
 ```
 
-- **Tab 1 — Anchor Static Security Auditor**: Paste Anchor Rust code or compare built-in Vulnerable Vault (`0/100`) vs Hardened Vault (`100/100`) samples with line-by-line remediation.
-- **Tab 2 — Live Solana Mainnet Beta RPC Inspector**: Queries live Solana JSON-RPC (`getAccountInfo` with `jsonParsed`) to inspect SPL Token Mints (`mintAuthority`, `freezeAuthority`, supply) and BPF Loader upgrade authorities (`ProgramData`).
+- **Tab 1 — Static Auditor & Attack-Path Studio (`/`):** Toggle Python stdlib (13 rules) vs compiled Rust `syn 2.0` AST (13 rules), inspect the interactive **Account-Constraint Visualizer**, 3-step **Attack-Path** traces, side-by-side + unified **Rust Fix Diffs**, Markdown export, and opt-in RTX 3060 GPU triage.
+- **Tab 2 — Live GitHub Repo URL Auditor:** Paste any public Solana/Anchor GitHub URL (with curated Paxos, Midas, Squads v4, Jito presets) to shallow-clone and audit real code in seconds.
+- **Tab 3 — Interactive 8-Tool Benchmark Explorer:** Filterable 92-case TP/FP/FN comparison across 8 real executed tools + 8 real-world public Solana protocol audits.
+- **Tab 4 & `/inspector` — Live Solana Mainnet Beta RPC & Token-2022 Authority Inspector:** Queries real Mainnet JSON-RPC (`finalized` commitment) for SPL/Token-2022 mint extensions (verified live on PYUSD with 8 extensions) and BPF Loader v3 `ProgramData` upgrade authorities (verified live on Jupiter v6) with shareable filters, Markdown PR attachments, and JSON exports.
+- **Tab 5 — DX, `.vsix` Download & Live Tests:** 1-click download at `/downloads/solguard-vscode-2.0.0.vsix`, live RTX 3060 VRAM telemetry, and live `unittest` runner.
 
 ---
 
-## Running Tests
+## Measured Head-to-Head Benchmark (92 Labeled Cases + 111-File Corpus)
+
+All 8 analyzers below were installed/compiled and executed live on the exact same **92 labeled Anchor programs** (`coral-xyz/sealevel-attacks` + `solguard_extended` + `solguard_v2`), with every raw per-case log saved under [`benchmark/external/logs/`](benchmark/external/logs/). Full report: [`benchmark/external/EXTERNAL_COMPARISON.md`](benchmark/external/EXTERNAL_COMPARISON.md) and [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
+
+| Tool | Runnable | All-Idiomatic P / R / F1 (81) | In-Scope F1 (81) | 111-File Corpus Noise | Notes / Honest Trade-offs |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **SolGuard v2.0 (Rust `syn 2.0`, 13r)** | 92/92 | **100.0% / 100.0% / 100.0%** | **100.0%** | **6** (`147 ms`) | Single static binary; leads Radar on 35 Sealevel at `96.3%` F1 (TP=13 FP=1 FN=0 TN=21); all 92 cases `98.8%` F1 |
+| **SolGuard v2.0 (Python Stdlib, 13r)** | 92/92 | **100.0% / 100.0% / 100.0%** | **100.0%** | **4** (`1.83s`) | Zero deps; same `96.3%` Sealevel F1 as the Rust engine (up from v1.0 `85.7%` F1 on 44 cases) |
+| **Auditware Radar (`3439053`)** | 92/92 | 75.6% / 73.8% / **74.7%** | 74.7% | **70** (`5.82s`) | `92.9%` F1 on 35 Sealevel (TP=13 FP=2); SolGuard leads that slice at `96.3%`; 45 broader DeFi templates |
+| **Solana Fender (`v0.5.4`)** | 92/92 | 61.2% / 71.4% / **65.9%** | 65.9% | 142 (`144 ms`) | Fast native Rust CLI; high FP noise on clean Anchor code |
+| **Sec3 X-Ray (`v0.0.6`)** | 92/92 | 100.0% / 47.6% / **64.5%** | 64.5% | Blocked | `100%` precision on idiomatic Anchor; requires `Cargo.toml` |
+| **Solsec (`v0.2.1`)** | 92/92 | 62.1% / 42.9% / **50.7%** | 50.7% | 87 (`47 ms`) | Lightweight Rust regex CLI; high FP noise |
+| **Anchor Sentinel (`v0.5.0`)** | 92/92* | 50.0% / 45.2% / **47.5%** | 47.5% | 0 (`115 ms`)* | Still exits on a raw `.rs` folder. *92/92 uses a source-projected IDL 0.30 (name/signer/mut only). Corpus 0 is a `lib.rs`-only loader blind spot, not a clean audit. |
+| **Rust `cargo clippy` (`0.1.101`)** | 0/92 | Blocked | Blocked | Blocked | Requires full `Cargo.toml` + `anchor-lang` crate graph; 0 Anchor rules |
+
+- **Real-World Validation (`8` Public Tier-1 Protocols, `459` `.rs` files, `103,888` LOC):**
+  `solguard-ast` (Rust `syn 2.0`, 13 rules) audits all 8 repos (`Paxos`, `Midas`, `Squads v4`, `Jito`, `Marinade`, `Raydium CLMM`, `Orca Whirlpools`, `Drift faucet`) in **`1.17s`** (`261` findings) vs **`44.57s`** in Python 13-rule (`308` findings — **`37.9x` faster**). Release `[profile.release] overflow-checks = true` suppressed `102` Rust / `78` Python `SOL-003` hits (Marinade, Raydium, Midas). Orca keeps `SOL-003` because that workspace sets `overflow-checks = false`. Drift's full **`187`-file / `152,968`-LOC** monorepo still audits in **`1.36s`** (`118` findings, including `19` `SOL-003`). See [`../demo_submission/REAL_WORLD_AUDIT_REPORT.md`](../demo_submission/REAL_WORLD_AUDIT_REPORT.md).
+
+---
+
+## Running Full Verification
 
 ```bash
 bash verify.sh
 ```
 
-Runs `py_compile` across all modules and executes the full `unittest` suite (`test_solguard.py` + `test_solguard_cli.py`).
+Runs `py_compile`, all Python unit/CLI/RPC/server-E2E/DX/GPU/Rust-AST/external-benchmark/Playwright Desktop+Mobile suites, the 111-file real-corpus gate (`<= 8` findings), and the 92-case labeled benchmark gate.
 
----
+## Honest Scope & License
 
-## Current Limitations (Honest Scope)
-
-- **Structural Parser vs Full Compiler AST**: `rust_ast.py` is a pure-stdlib comment/string-stripped structural parser (brace-balanced extraction of `#[derive(Accounts)]`, `#[account(...)]`, `pub fn`, CPIs, and PDA seeds). It does not run `rustc`, expand custom procedural macros, or resolve cross-crate type aliases.
-- **Static Heuristics Are Not a Full Audit**: SolGuard catches high-frequency Anchor vulnerability patterns early in PRs, but does not replace economic modeling, fuzzing, formal verification, or a manual audit before mainnet launch.
-- **Local Web Studio**: `server.py` currently serves locally on `127.0.0.1:9188` rather than a hosted multi-tenant SaaS endpoint.
-
----
-
-## License
-
-Released under the [MIT License](LICENSE).
-
-## Labeled Accuracy Benchmark (`benchmark/RESULTS.md`)
-
-- **Live HTTPS Demo:** https://solguard.dtmino.com
-- **Labeled Suite:** `44` paired insecure/secure Anchor programs (`coral-xyz/sealevel-attacks` + `solguard_extended`) scanned in `112.6 ms`.
-- **In-Scope Rules (`SOL-001..SOL-010`, Anchor Idiomatic):** Precision **`92.3%`** | Recall **`80.0%`** | F1 **`85.7%`** (`TP=12, FP=1, FN=3, TN=11`).
-- **Full `coral-xyz/sealevel-attacks` (All 11 Attack Classes / 35 Programs):** Transparently includes both in-scope catches and honest out-of-scope / manual-native FP/FN breakdown in [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
-- **Production Real Corpus (`111` real Anchor `.rs` files):** Only `3` total advisories (`0` spurious noise on idiomatic Anchor).
-- **Reproduce locally:** `python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown`
+Static analysis catches high-frequency Anchor vulnerabilities early in IDE and PR workflows; it complements (and does not replace) fuzzing, economic review, and manual security audits before mainnet launch. Released under the [MIT License](LICENSE).

@@ -1,0 +1,13 @@
+{
+  "case_id": "sol006_realloc_only_no_assign__insecure",
+  "suite": "solguard_extended",
+  "category": "sol006_realloc_only_no_assign",
+  "variant": "insecure",
+  "vuln_class": "Manual Closure With realloc(0) Missing assign(&system_program)",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-006"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

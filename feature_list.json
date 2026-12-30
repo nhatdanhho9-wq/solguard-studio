@@ -1,0 +1,114 @@
+[
+  {
+    "id": "F01",
+    "title": "Multi-file Rust/Anchor AST-aware analyzer (rust_ast.py + auditor.py) with Token-2022, CPI signer, and PDA seed collision rules",
+    "acceptance_criteria": [
+      "Create `rust_ast.py` (pure Python 3 stdlib) implementing comment/string-stripped Rust lexer + brace-balanced structural extractor for `#[derive(Accounts)]` structs (with parsed `#[account(...)]` constraints), `pub fn` functions (params, body, line spans), and cross-file directory scanning (`scan_project_dir`).",
+      "Upgrade `auditor.py` to use `rust_ast.py` while keeping `audit_anchor_source(source, filename)` 100% backward-compatible, adding `audit_anchor_project(files_or_dir)` for multi-file Anchor repos, and ensuring comments/strings containing keywords never trigger false positives.",
+      "Add 3 real high-impact Solana security rules: `SOL-008` (Token-2022 dangerous extensions / unchecked `TransferHook`, `PermanentDelegate`, or `mint_to`/`transfer_checked` with unvalidated Token-2022 program), `SOL-009` (CPI Signer Propagation / `CpiContext::new_with_signer` using user-controlled seeds or unchecked target program ID), and `SOL-010` (PDA seed/bump collision — missing `bump` constraint on `seeds = [...]` or duplicate/unscoped PDA seeds without owner/authority key).",
+      "Add comprehensive unit tests in `test_solguard.py` (at least 12 total passing tests) verifying all 10 rules (`SOL-001`..`SOL-010`), comment/string non-false-positive checks, multi-file cross-module scanning, and `SAMPLE_SECURE_VAULT` scoring 100/100 with 0 findings."
+    ],
+    "files": [
+      "rust_ast.py",
+      "auditor.py",
+      "test_solguard.py",
+      "PROJECT_BRAIN.md"
+    ],
+    "passes": true
+  },
+  {
+    "id": "F02",
+    "title": "Zero-dependency CLI (solguard_cli.py) with JSON/SARIF 2.1.0 output, GitHub Action CI workflow, and public repo packaging",
+    "acceptance_criteria": [
+      "Create executable `solguard_cli.py` supporting `scan <path>` (file or multi-file directory), `--format text|json|sarif`, `--fail-on critical|high|medium|none` (non-zero exit code when threshold exceeded), and `rules` subcommand listing all 10 rules.",
+      "SARIF output MUST conform to SARIF 2.1.0 schema (`$schema`, `version: \"2.1.0\"`, `runs[0].tool.driver.rules`, `runs[0].results` with `ruleId`, `level`, `locations[0].physicalLocation.artifactLocation.uri` & `region.startLine`).",
+      "Create `.github/workflows/solguard-audit.yml` reusable GitHub Action workflow running `solguard_cli.py scan programs --format sarif` on PRs and uploading SARIF.",
+      "Create clean, honest, developer-ready `README.md` (install-free quickstart, CLI usage, 10-rule table, Web Studio instructions, current limitations) and MIT `LICENSE`.",
+      "Add CLI & SARIF tests in `test_solguard_cli.py` verifying real subprocess execution on temp vulnerable vs hardened multi-file Anchor directories, SARIF JSON structure, and exit codes."
+    ],
+    "files": [
+      "solguard_cli.py",
+      ".github/workflows/solguard-audit.yml",
+      "README.md",
+      "LICENSE",
+      "test_solguard_cli.py",
+      "PROJECT_BRAIN.md"
+    ],
+    "passes": true
+  },
+  {
+    "id": "F03",
+    "title": "Web Studio multi-file audit API, Token-2022 sample preset, rule catalog endpoint, and live HTTP E2E tests",
+    "acceptance_criteria": [
+      "Upgrade `server.py` with `GET /api/rules` (returns all 10 rules metadata), `POST /api/audit-project` (accepts `{files: [{filename, source}]}` and returns aggregated multi-file audit result), and add a Token-2022 Vulnerable Sample to `/api/samples`.",
+      "Update `index.html` cleanly to expose the 10-rule catalog badge, multi-file/Token-2022 sample preset button, and display multi-file findings cleanly without breaking existing Tab 1 / Tab 2 layout or RPC inspector.",
+      "Create `test_server_e2e.py` spinning up `SolGuardHandler` on an ephemeral localhost port (`port=0`) and verifying real HTTP requests to `/`, `/api/health`, `/api/rules`, `/api/samples`, `/api/audit`, and `/api/audit-project` (both vulnerable and secure payloads)."
+    ],
+    "files": [
+      "server.py",
+      "index.html",
+      "test_server_e2e.py",
+      "PROJECT_BRAIN.md"
+    ],
+    "passes": true
+  },
+  {
+    "id": "F04",
+    "title": "Markdown audit report export API + real headless Chromium Playwright UI E2E verification",
+    "acceptance_criteria": [
+      "Add `POST /api/export-markdown` to `server.py` accepting `{source, filename}` or `{files: [{filename, source}]}` and returning a clean, structured Markdown security audit report (score, grade, rule table, line-by-line remediation) with `Content-Type: text/markdown; charset=utf-8`.",
+      "Add an 'Export Markdown Report' button in `index.html` wired to `/api/export-markdown` that downloads a `.md` report cleanly without breaking Tab 1 (Static Auditor) or Tab 2 (Live RPC Inspector).",
+      "Create `test_ui_playwright.py` that spins up `SolGuardHandler` on an ephemeral localhost port, launches real headless Chromium via Playwright, clicks Vulnerable Vault / Token-2022 / Hardened Vault sample buttons, triggers audit & Markdown export, asserts 0 console errors, 0 uncaught page errors, 0 horizontal overflow on 1440x900 and 390x844 viewports, and confirms real findings render in DOM.",
+      "Update `PROJECT_BRAIN.md` with 1 concise factual bullet recording F04 verification."
+    ],
+    "files": [
+      "server.py",
+      "index.html",
+      "test_ui_playwright.py",
+      "PROJECT_BRAIN.md"
+    ],
+    "passes": true
+  },
+  {
+    "id": "F05",
+    "title": "Precision hardening: slash false-positive rate on real Anchor repos (95.83% -> <15%) + Markdown escaping fix",
+    "acceptance_criteria": [
+      "Read `benchmark_sandbox/BENCHMARK_REPORT.md` and `benchmark_sandbox/benchmark_results.json` thoroughly to diagnose all 46 false positives observed across the 111 real `.rs` files in `benchmark_sandbox/real_corpus/`.",
+      "Harden `rust_ast.py` and `auditor.py` so scanning `benchmark_sandbox/real_corpus/` via `solguard_cli.py scan benchmark_sandbox/real_corpus --format json` cuts total spurious findings from 48 down to <= 8 (targeting <15% false-positive rate) WITHOUT weakening detection of real vulnerabilities.",
+      "Keep 100% detection across ALL 10 rules (`SOL-001..SOL-010`) on `SAMPLE_VULNERABLE_VAULT`, all vulnerable tests in `test_solguard.py`, and `SAMPLE_SECURE_VAULT` scoring 100/100 with 0 findings.",
+      "Fix Opus CriticGate's F04 minor defect in `server.py`: properly escape `|` characters in Markdown table cells and safely fence snippets containing triple backticks in `POST /api/export-markdown`.",
+      "Add regression unit tests in `test_solguard.py` covering the real-world safe Anchor patterns that previously caused false positives (plus Markdown escaping test in `test_server_e2e.py`), and update `PROJECT_BRAIN.md` with the real before/after finding count on `benchmark_sandbox/real_corpus/`."
+    ],
+    "files": [
+      "rust_ast.py",
+      "auditor.py",
+      "server.py",
+      "test_solguard.py",
+      "test_server_e2e.py",
+      "PROJECT_BRAIN.md"
+    ],
+    "passes": true
+  },
+  {
+    "id": "F06",
+    "title": "Labeled benchmark dataset (coral-xyz/sealevel-attacks + Anchor corpus) + TP/FP/FN precision-recall harness & external tool comparison schema",
+    "acceptance_criteria": [
+      "Create `benchmark/` directory containing a curated labeled dataset (`benchmark/cases/`) with paired insecure and secure Solana Anchor programs adapted from `coral-xyz/sealevel-attacks` (with original Apache-2.0 LICENSE/attribution preserved) plus verified public Anchor corpus cases covering `SOL-001` through `SOL-010`, each paired with a ground-truth JSON specifying expected rule IDs (or empty list for secure variants).",
+      "Create zero-dependency stdlib `benchmark/run_benchmark.py` accepting `--dataset benchmark/cases --format json|markdown [-o PATH]` that runs `audit_anchor_project` on every labeled case, compares against ground truth, computes exact TP, FP, FN, Precision, Recall, and F1 per rule (`SOL-001..SOL-010`) and overall macro/micro totals, and fails cleanly if dataset is empty.",
+      "Generate real verified `benchmark/RESULTS.md` and `benchmark/results.json` containing the actual measured SolGuard numbers AND an honest comparison table schema for Sec3 X-Ray, Anchor Sentinel, and Ackee (Trident/Wake) — only populate external numbers if actually executed locally, otherwise explicitly mark as 'pending external run / N/A' with ZERO fabricated numbers; include honest failure analysis of any FP/FN cases.",
+      "Add `test_benchmark.py` unit tests verifying TP/FP/FN/precision/recall/F1 math and end-to-end execution of `benchmark/run_benchmark.py`, and integrate `python3 -m unittest test_benchmark.py` + `benchmark/run_benchmark.py` sanity check into `verify.sh`.",
+      "Update `PROJECT_BRAIN.md` and `README.md` with the exact measured benchmark metrics and how to reproduce (`python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown`), keeping all existing `46+` tests passing (`bash verify.sh` exit 0)."
+    ],
+    "files": [
+      "benchmark/run_benchmark.py",
+      "benchmark/RESULTS.md",
+      "benchmark/results.json",
+      "benchmark/cases/",
+      "test_benchmark.py",
+      "verify.sh",
+      "README.md",
+      "PROJECT_BRAIN.md"
+    ],
+    "passes": true
+  }
+]

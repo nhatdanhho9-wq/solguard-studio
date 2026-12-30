@@ -1,0 +1,137 @@
+{
+  "elapsed_ms": 4.92,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 35,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-010",
+        "severity": "HIGH",
+        "title": "PDA Seed Collision Risk (Duplicate/Unscoped Seeds)",
+        "line": 21,
+        "col": 1,
+        "end_line": 21,
+        "file": "src/lib.rs",
+        "snippet": "pub primary_pool: Account<'info, PoolConfig>,",
+        "root_cause": "Identical PDA seeds `[b\"global_pool\"]` are reused across multiple accounts (InitPrimary.primary_pool, InitSecondary.secondary_pool) without an owner/authority discriminator, risking account collision.",
+        "fix": "Include a unique namespace and authority key in seeds (e.g. `[b\"vault\", authority.key().as_ref()]`) and enforce `bump` per account.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -21,1 +21,2 @@\n-pub primary_pool: Account<'info, PoolConfig>,\n+#[account(mut, seeds = [b\"primary_pool_ns\", authority.key().as_ref()], bump)]\n+pub primary_pool: Account<'info, PoolConfig>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": null,
+          "accounts_struct": "InitPrimary",
+          "vulnerable_field": "primary_pool",
+          "missing_constraint": "Unique namespace seed + authority/owner pubkey",
+          "exploit_steps": [
+            "Multiple accounts (InitPrimary.primary_pool, InitSecondary.secondary_pool) derive PDAs using identical unscoped seeds `[b\"global_pool\"]`.",
+            "Both structs resolve to the exact same on-chain PDA address.",
+            "Account data collides or one instruction overwrites another's state."
+          ],
+          "impact": "Cross-account PDA collision and state corruption."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "InitPrimary",
+          "file": "src/lib.rs",
+          "line": 19,
+          "fields": [
+            {
+              "name": "primary_pool",
+              "ty": "Account<'info, PoolConfig>",
+              "line": 21,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "bump",
+                "seeds = [b\"global_pool\"]"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        },
+        {
+          "name": "InitSecondary",
+          "file": "src/lib.rs",
+          "line": 26,
+          "fields": [
+            {
+              "name": "secondary_pool",
+              "ty": "Account<'info, PoolConfig>",
+              "line": 28,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "bump",
+                "seeds = [b\"global_pool\"]"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 29,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "init_primary",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 11,
+          "context_struct": "InitPrimary",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        },
+        {
+          "name": "init_secondary",
+          "file": "src/lib.rs",
+          "start_line": 13,
+          "end_line": 15,
+          "context_struct": "InitSecondary",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

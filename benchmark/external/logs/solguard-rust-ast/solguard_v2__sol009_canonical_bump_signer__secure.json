@@ -1,0 +1,108 @@
+{
+  "elapsed_ms": 5.58,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 21,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "ProdVaultOp",
+          "file": "src/lib.rs",
+          "line": 3,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 5,
+              "is_mut": true,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "vault_common",
+              "ty": "Account<'info, VaultCommonState>",
+              "line": 7,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "authority_role",
+              "ty": "Account<'info, RoleState>",
+              "line": 9,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "bump",
+                "seeds = [b\"role\", vault_common.ac_role.as_ref(), authority.key().as_ref()]"
+              ]
+            },
+            {
+              "name": "token_program",
+              "ty": "Interface<'info, TokenInterface>",
+              "line": 10,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "prod_op",
+          "file": "src/lib.rs",
+          "start_line": 12,
+          "end_line": 21,
+          "context_struct": "ProdVaultOp",
+          "is_program_instruction": false,
+          "cpi_calls": [
+            "CpiContext::new_with_signer"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "ProdVaultOp",
+          "from_field": "authority_role",
+          "kind": "seed_ref",
+          "to_target": "vault_common"
+        },
+        {
+          "from_struct": "ProdVaultOp",
+          "from_field": "authority_role",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

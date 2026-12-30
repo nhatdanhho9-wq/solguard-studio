@@ -1,0 +1,11 @@
+{
+  "case_id": "sol010_unique_destination_signer__secure",
+  "suite": "solguard_v2",
+  "category": "sol010_unique_destination_signer",
+  "variant": "secure",
+  "vuln_class": "Shared / Under-Scoped PDA Authority",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio"
+}

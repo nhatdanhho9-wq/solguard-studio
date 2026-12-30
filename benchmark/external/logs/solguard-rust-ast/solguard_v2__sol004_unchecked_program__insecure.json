@@ -1,0 +1,119 @@
+{
+  "elapsed_ms": 4.7,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 14,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Arbitrary CPI Program Spoofing via Untyped `Touch.token_program`",
+        "line": 13,
+        "col": 9,
+        "end_line": 13,
+        "file": "src/lib.rs",
+        "snippet": "pub token_program: UncheckedAccount<'info>,",
+        "root_cause": "`token_program` uses `UncheckedAccount<'info>` instead of typed `Program<'info, Token>` (or `#[account(address = ...)]`). An attacker can supply a malicious program ID during CPI.",
+        "fix": "Use typed `pub token_program: Program<'info, Token>,` or constrain `#[account(address = expected_program::ID)]`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -13,1 +13,1 @@\n-pub token_program: UncheckedAccount<'info>,\n+pub token_program: Program<'info, Token>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "touch",
+          "accounts_struct": "Touch",
+          "vulnerable_field": "token_program",
+          "missing_constraint": "Program<'info, T> or #[account(address = ...)]",
+          "exploit_steps": [
+            "Attacker deploys a fake program and passes its ID as `token_program`.",
+            "Target instruction performs CPI against the attacker-controlled program ID.",
+            "Fake program succeeds without transferring tokens or forwards PDA signer privileges to drain accounts."
+          ],
+          "impact": "Arbitrary CPI redirection / spoofed transfers / PDA signer hijack."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Touch.token_program` Missing `/// CHECK:` Safety Invariant",
+        "line": 13,
+        "col": 9,
+        "end_line": 13,
+        "file": "src/lib.rs",
+        "snippet": "pub token_program: UncheckedAccount<'info>,",
+        "root_cause": "`UncheckedAccount<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -13,1 +13,2 @@\n-pub token_program: UncheckedAccount<'info>,\n+/// CHECK: Verify owner and key invariants for `token_program` before use\n+pub token_program: UncheckedAccount<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "touch",
+          "accounts_struct": "Touch",
+          "vulnerable_field": "token_program",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `token_program`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Touch",
+          "file": "src/lib.rs",
+          "line": 11,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 12,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "UncheckedAccount<'info>",
+              "line": 13,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "touch",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 8,
+          "context_struct": "Touch",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

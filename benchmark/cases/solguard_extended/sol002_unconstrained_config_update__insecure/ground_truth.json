@@ -1,0 +1,13 @@
+{
+  "case_id": "sol002_unconstrained_config_update__insecure",
+  "suite": "solguard_extended",
+  "category": "sol002_unconstrained_config_update",
+  "variant": "insecure",
+  "vuln_class": "Mutable Protocol Config Without has_one or PDA Seeds",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-002"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

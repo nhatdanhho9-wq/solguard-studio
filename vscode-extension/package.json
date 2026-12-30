@@ -1,0 +1,90 @@
+{
+  "name": "solguard-vscode",
+  "displayName": "SolGuard Studio — Solana Anchor Security Auditor",
+  "description": "Instant, deterministic Solana/Anchor static security diagnostics, Attack-Path hovers, one-click Rust Quick-Fix previews, and opt-in local GPU AI triage.",
+  "version": "2.0.0",
+  "publisher": "solguard-studio",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nhatdanhho9-wq/solguard-studio"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "solana",
+    "anchor",
+    "rust",
+    "security",
+    "static-analysis",
+    "sarif",
+    "web3"
+  ],
+  "activationEvents": [
+    "onLanguage:rust",
+    "workspaceContains:**/Anchor.toml"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "solguard.auditActiveFile",
+        "title": "SolGuard: Audit Active Anchor File"
+      },
+      {
+        "command": "solguard.auditWorkspace",
+        "title": "SolGuard: Audit Workspace Programs"
+      },
+      {
+        "command": "solguard.previewFixDiff",
+        "title": "SolGuard: Preview Unified Rust Fix Diff"
+      },
+      {
+        "command": "solguard.aiTriageFinding",
+        "title": "SolGuard: Local GPU AI Triage (Opt-In, $0)"
+      }
+    ],
+    "configuration": {
+      "title": "SolGuard Studio",
+      "properties": {
+        "solguard.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Path to Python 3 executable used to run SolGuard CLI."
+        },
+        "solguard.cliDir": {
+          "type": "string",
+          "default": "",
+          "description": "Directory containing solguard_cli.py and patch_suggester.py (auto-detected from workspace if empty)."
+        },
+        "solguard.auditOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically audit Rust files on open and save."
+        },
+        "solguard.engine": {
+          "type": "string",
+          "enum": ["auto", "rust-syn", "rust", "python"],
+          "default": "auto",
+          "description": "Static analyzer engine: 'auto' uses compiled Rust syn 2.0 solguard-ast (13 rules) when available with pure-Python fallback."
+        },
+        "solguard.gpuTriageUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8100",
+          "description": "Optional local GPU AI triage service endpoint ($0 API cost)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "test": "node test/extension.test.js",
+    "package": "python3 scripts/package_vsix.py"
+  }
+}

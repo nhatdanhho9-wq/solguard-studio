@@ -1,0 +1,13 @@
+{
+  "case_id": "sol002_inequality_constraint_trap__insecure",
+  "suite": "solguard_extended",
+  "category": "sol002_inequality_constraint_trap",
+  "variant": "insecure",
+  "vuln_class": "Inequality Constraint (!=) Does Not Bind Account Ownership",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-002"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

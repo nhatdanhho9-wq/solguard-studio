@@ -1,0 +1,93 @@
+{
+  "elapsed_ms": 5.62,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 45,
+    "security_score": 90,
+    "grade": "A",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-006",
+        "severity": "MEDIUM",
+        "title": "Unsafe Manual Account Closure (Account Revival Attack)",
+        "line": 19,
+        "col": 9,
+        "end_line": 19,
+        "file": "src/lib.rs",
+        "snippet": "**account.lamports.borrow_mut() = 0;",
+        "root_cause": "Writing `CLOSED_ACCOUNT_DISCRIMINATOR` and zeroing lamports without a `force_defund` handler or `assign(&system_program::ID) + realloc(0, false)` still permits rent-exempt refund revival in the same transaction.",
+        "fix": "Use Anchor's declarative `#[account(mut, close = destination)]` constraint instead of manual lamport manipulation.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -19,1 +19,2 @@\n-**account.lamports.borrow_mut() = 0;\n+// Use `#[account(mut, close = destination)]` on the closed account,\n+// or pair `**account.lamports.borrow_mut() = 0;` with `account.assign(&system_program::ID); account.realloc(0, false)?;`\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "close",
+          "accounts_struct": "Close",
+          "vulnerable_field": null,
+          "missing_constraint": "#[account(mut, close = destination)] or assign+realloc(0)",
+          "exploit_steps": [
+            "Attacker bundles `close` with a trailing SystemProgram transfer refunding rent-exempt lamports in the same transaction.",
+            "Because the account remains owned by the program and retains stale data/rent, Solana runtime does not garbage-collect it.",
+            "Attacker replays subsequent instructions against the revived account."
+          ],
+          "impact": "Account revival enabling double-withdrawal or replay of closed state."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Close",
+          "file": "src/lib.rs",
+          "line": 37,
+          "fields": [
+            {
+              "name": "account",
+              "ty": "Account<'info, Data>",
+              "line": 38,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "destination",
+              "ty": "AccountInfo<'info>",
+              "line": 39,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "close",
+          "file": "src/lib.rs",
+          "start_line": 11,
+          "end_line": 33,
+          "context_struct": "Close",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "elapsed_ms": 6.14,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 38,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "WithdrawTokens",
+          "file": "src/lib.rs",
+          "line": 13,
+          "fields": [
+            {
+              "name": "pool",
+              "ty": "Account<'info, TokenPool>",
+              "line": 15,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "has_one = withdraw_destination"
+              ]
+            },
+            {
+              "name": "vault",
+              "ty": "Account<'info, TokenAccount>",
+              "line": 16,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "withdraw_destination",
+              "ty": "Account<'info, TokenAccount>",
+              "line": 17,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 18,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "Program<'info, Token>",
+              "line": 19,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "withdraw_tokens",
+          "file": "src/lib.rs",
+          "start_line": 6,
+          "end_line": 10,
+          "context_struct": "WithdrawTokens",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "with_signer"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "WithdrawTokens",
+          "from_field": "pool",
+          "kind": "has_one",
+          "to_target": "withdraw_destination"
+        }
+      ]
+    }
+  }
+}

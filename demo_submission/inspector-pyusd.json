@@ -1,0 +1,179 @@
+{
+  "ok": true,
+  "network": "mainnet",
+  "slot": 487507005,
+  "latency_ms": 465,
+  "address": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "executable": false,
+  "sol_balance": 2.078412094,
+  "kind": "Token-2022 Mint",
+  "lamports_raw": "2078412094",
+  "sol_formatted": "2.078412094",
+  "checks": [
+    {
+      "status": "INFO",
+      "title": "Mint authority",
+      "detail": "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX"
+    },
+    {
+      "status": "INFO",
+      "title": "Freeze authority",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Mint close authority",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Permanent delegate",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Transfer fee settings",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Withheld fee withdrawal",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Confidential transfers",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Confidential fees",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Transfer hook settings",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Transfer hook program",
+      "detail": "Unset"
+    },
+    {
+      "status": "INFO",
+      "title": "Metadata pointer",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "status": "INFO",
+      "title": "Metadata update",
+      "detail": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    }
+  ],
+  "authorities": [
+    {
+      "label": "Mint authority",
+      "group": "mint",
+      "field": "mintAuthority",
+      "state": "Set",
+      "address": "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX"
+    },
+    {
+      "label": "Freeze authority",
+      "group": "mint",
+      "field": "freezeAuthority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Mint close authority",
+      "group": "mintCloseAuthority",
+      "field": "closeAuthority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Permanent delegate",
+      "group": "permanentDelegate",
+      "field": "delegate",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Transfer fee settings",
+      "group": "transferFeeConfig",
+      "field": "transferFeeConfigAuthority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Withheld fee withdrawal",
+      "group": "transferFeeConfig",
+      "field": "withdrawWithheldAuthority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Confidential transfers",
+      "group": "confidentialTransferMint",
+      "field": "authority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Confidential fees",
+      "group": "confidentialTransferFeeConfig",
+      "field": "authority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Transfer hook settings",
+      "group": "transferHook",
+      "field": "authority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Transfer hook program",
+      "group": "transferHook",
+      "field": "programId",
+      "state": "Unset",
+      "address": null
+    },
+    {
+      "label": "Metadata pointer",
+      "group": "metadataPointer",
+      "field": "authority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    },
+    {
+      "label": "Metadata update",
+      "group": "tokenMetadata",
+      "field": "updateAuthority",
+      "state": "Set",
+      "address": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+    }
+  ],
+  "extensions": [
+    "mintCloseAuthority",
+    "permanentDelegate",
+    "transferFeeConfig",
+    "confidentialTransferMint",
+    "confidentialTransferFeeConfig",
+    "transferHook",
+    "metadataPointer",
+    "tokenMetadata"
+  ],
+  "security_score": null,
+  "grade": null,
+  "decimals": 6,
+  "supply_raw": "700096874147228",
+  "supply_formatted": "700,096,874.147228",
+  "mint_authority": "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX",
+  "freeze_authority": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk",
+  "extensions_available": true
+}

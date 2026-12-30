@@ -1,0 +1,105 @@
+{
+  "elapsed_ms": 3.64,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-001",
+        "severity": "CRITICAL",
+        "title": "Missing Signer Verification on `SetFeeBps.admin`",
+        "line": 21,
+        "col": 9,
+        "end_line": 21,
+        "file": "src/lib.rs",
+        "snippet": "pub admin: UncheckedAccount<'info>,",
+        "root_cause": "`admin` is declared as `UncheckedAccount<'info>` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
+        "fix": "Replace with `pub admin: Signer<'info>,` to enforce cryptographic Ed25519 signature validation.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -21,1 +21,1 @@\n-pub admin: UncheckedAccount<'info>,\n+pub admin: Signer<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "set_fee_bps",
+          "accounts_struct": "SetFeeBps",
+          "vulnerable_field": "admin",
+          "missing_constraint": "Signer<'info> or #[account(signer)]",
+          "exploit_steps": [
+            "Attacker invokes `set_fee_bps` passing victim's pubkey as `admin` without signing.",
+            "Anchor skips Ed25519 signature verification because `admin` has raw type `UncheckedAccount<'info>`.",
+            "Instruction executes privileged action under spoofed authority."
+          ],
+          "impact": "Complete privilege escalation / unauthorized fund drain."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "SetFeeBps",
+          "file": "src/lib.rs",
+          "line": 16,
+          "fields": [
+            {
+              "name": "config",
+              "ty": "Account<'info, ProtocolConfig>",
+              "line": 18,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "has_one = admin"
+              ]
+            },
+            {
+              "name": "admin",
+              "ty": "UncheckedAccount<'info>",
+              "line": 21,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": [
+                "mut"
+              ]
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "set_fee_bps",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 12,
+          "context_struct": "SetFeeBps",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "SetFeeBps",
+          "from_field": "config",
+          "kind": "has_one",
+          "to_target": "admin"
+        }
+      ]
+    }
+  }
+}

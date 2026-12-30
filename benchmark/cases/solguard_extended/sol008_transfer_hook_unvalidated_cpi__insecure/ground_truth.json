@@ -1,0 +1,13 @@
+{
+  "case_id": "sol008_transfer_hook_unvalidated_cpi__insecure",
+  "suite": "solguard_extended",
+  "category": "sol008_transfer_hook_unvalidated_cpi",
+  "variant": "insecure",
+  "vuln_class": "Unvalidated Token-2022 TransferHook & Legacy Token Program CPI",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-008"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

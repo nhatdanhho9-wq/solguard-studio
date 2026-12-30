@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 9.75,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 35,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-010",
+        "severity": "HIGH",
+        "title": "PDA Seed Collision Risk (Duplicate/Unscoped Seeds)",
+        "line": 21,
+        "file": "src/lib.rs",
+        "snippet": "pub primary_pool: Account<'info, PoolConfig>,",
+        "root_cause": "Identical PDA seeds `[b\"global_pool\"]` are reused across multiple accounts (InitPrimary.primary_pool, InitSecondary.secondary_pool) without an owner/authority discriminator, risking account collision.",
+        "fix": "Include a unique namespace and authority key in seeds (e.g. `[b\"vault\", authority.key().as_ref()]`) and enforce `bump` per account."
+      }
+    ]
+  }
+}

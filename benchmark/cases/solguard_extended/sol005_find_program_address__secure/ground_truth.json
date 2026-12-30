@@ -1,0 +1,11 @@
+{
+  "case_id": "sol005_find_program_address__secure",
+  "suite": "solguard_extended",
+  "category": "sol005_find_program_address",
+  "variant": "secure",
+  "vuln_class": "Canonical PDA Derivation via Pubkey::find_program_address (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

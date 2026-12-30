@@ -1,0 +1,105 @@
+{
+  "elapsed_ms": 7.17,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 32,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Raw `invoke()` CPI Without Typed `CpiContext` Verification",
+        "line": 21,
+        "col": 9,
+        "end_line": 21,
+        "file": "src/lib.rs",
+        "snippet": "anchor_lang::solana_program::program::invoke(&ix, &[])?;",
+        "root_cause": "Raw `solana_program::program::invoke` bypasses Anchor's `Program<'info, T>` program-ID validation, risking arbitrary CPI redirection.",
+        "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -21,1 +21,1 @@\n-anchor_lang::solana_program::program::invoke(&ix, &[])?;\n+// Replace raw invoke() with typed Anchor CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "mint_spoofed",
+          "accounts_struct": "MutatedMint",
+          "vulnerable_field": null,
+          "missing_constraint": "CpiContext::new with typed Program<'info, T>",
+          "exploit_steps": [
+            "`mint_spoofed` builds an unverified Instruction and calls raw `invoke`.",
+            "Attacker substitutes a malicious program ID into the CPI target account.",
+            "Malicious program executes with caller's signer/PDA authority."
+          ],
+          "impact": "Arbitrary CPI execution and unauthorized asset transfers."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "MutatedMint",
+          "file": "src/lib.rs",
+          "line": 27,
+          "fields": [
+            {
+              "name": "payer",
+              "ty": "Signer<'info>",
+              "line": 28,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "Interface<'info, TokenInterface>",
+              "line": 29,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "custom_target",
+              "ty": "AccountInfo<'info>",
+              "line": 31,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "mint_spoofed",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 23,
+          "context_struct": "MutatedMint",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "invoke"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

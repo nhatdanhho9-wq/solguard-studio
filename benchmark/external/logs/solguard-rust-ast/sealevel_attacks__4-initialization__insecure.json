@@ -1,0 +1,119 @@
+{
+  "elapsed_ms": 5.05,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 38,
+    "security_score": 62,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Initialize.user` Missing `/// CHECK:` Safety Invariant",
+        "line": 31,
+        "col": 5,
+        "end_line": 31,
+        "file": "src/lib.rs",
+        "snippet": "user: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -31,1 +31,2 @@\n-user: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `user` before use\n+user: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "initialize",
+          "accounts_struct": "Initialize",
+          "vulnerable_field": "user",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `user`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      },
+      {
+        "rule_id": "SOL-012",
+        "severity": "CRITICAL",
+        "title": "Missing Initialization Guard on Manual Account Write (`user`)",
+        "line": 12,
+        "col": 24,
+        "end_line": 12,
+        "file": "src/lib.rs",
+        "snippet": "let mut user = User::try_from_slice(&ctx.accounts.user.data.borrow()).unwrap();",
+        "root_cause": "`initialize` deserializes and re-serializes raw AccountInfo `user` without Anchor `#[account(init, ...)]` or an `is_initialized`/discriminator check, allowing attackers to re-initialize existing accounts and overwrite authority.",
+        "fix": "Replace raw `AccountInfo` with `#[account(init, payer = authority, space = 8 + State::INIT_SPACE)] pub user: Account<'info, State>,` or verify `!state.is_initialized`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -12,1 +12,2 @@\n-let mut user = User::try_from_slice(&ctx.accounts.user.data.borrow()).unwrap();\n+require!(!user.is_initialized, ErrorCode::AlreadyInitialized);\n+let mut user = User::try_from_slice(&ctx.accounts.user.data.borrow()).unwrap();\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "initialize",
+          "accounts_struct": "Initialize",
+          "vulnerable_field": "user",
+          "missing_constraint": "#[account(init, ...)] or !is_initialized check",
+          "exploit_steps": [
+            "Attacker calls `initialize` targeting an already-initialized victim `user` account.",
+            "Handler overwrites authority/state and serializes back without checking prior initialization.",
+            "Attacker assumes full control over the victim's existing account."
+          ],
+          "impact": "Re-initialization takeover of existing protocol/user accounts."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Initialize",
+          "file": "src/lib.rs",
+          "line": 30,
+          "fields": [
+            {
+              "name": "user",
+              "ty": "AccountInfo<'info>",
+              "line": 31,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 32,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "initialize",
+          "file": "src/lib.rs",
+          "start_line": 11,
+          "end_line": 19,
+          "context_struct": "Initialize",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

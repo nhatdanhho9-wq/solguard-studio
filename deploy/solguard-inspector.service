@@ -1,0 +1,14 @@
+[Unit]
+Description=SolGuard Studio v2.0 (auditor, GitHub, benchmark, inspector, GPU triage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/workspace/solguard-studio
+ExecStart=/usr/bin/python3 -B server.py --host 0.0.0.0 --port 8080
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

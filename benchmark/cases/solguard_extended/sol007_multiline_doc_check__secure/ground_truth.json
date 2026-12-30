@@ -1,0 +1,11 @@
+{
+  "case_id": "sol007_multiline_doc_check__secure",
+  "suite": "solguard_extended",
+  "category": "sol007_multiline_doc_check",
+  "variant": "secure",
+  "vuln_class": "Multi-Line /// CHECK: Doc Comment Above Multi-Line #[account(...)] (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

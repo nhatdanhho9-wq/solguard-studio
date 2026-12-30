@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Tests for SolGuard Studio v2.0 Opt-In Local GPU AI Triage Client + Live RTX 3060 Service."""
+from __future__ import annotations
+
+import os
+import unittest
+
+from auditor import SAMPLE_VULNERABLE_VAULT, audit_anchor_source
+from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health, triage_finding
+
+
+class TestGpuTriage(unittest.TestCase):
+    def test_offline_endpoint_graceful_fallback(self) -> None:
+        health = get_triage_health("http://127.0.0.1:19", timeout=1.0)
+        self.assertFalse(health["ready"])
+        self.assertFalse(health["reachable"])
+        self.assertTrue(health["deterministic_engine_untouched"])
+        self.assertEqual(health["cost_usd"], 0.0)
+
+        res = triage_finding(
+            {"rule_id": "SOL-001", "severity": "CRITICAL", "title": "Missing Signer", "line": 10},
+            base_url="http://127.0.0.1:19",
+            timeout=1.0,
+        )
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["deterministic_engine_untouched"])
+
+    def test_live_rtx3060_triage_if_ready(self) -> None:
+        health = get_triage_health(DEFAULT_GPU_TRIAGE_URL, timeout=4.0)
+        if not health.get("ready"):
+            if os.environ.get("REQUIRE_LIVE_GPU_TRIAGE") == "1":
+                self.fail(f"Live GPU triage not ready: {health}")
+            self.skipTest(f"Local GPU triage service not ready: {health.get('status')}")
+
+        self.assertEqual(health["cost_usd"], 0.0)
+        self.assertTrue(health["deterministic_engine_untouched"])
+        self.assertIn("RTX 3060", health["gpu"]["gpu_name"])
+
+        report = audit_anchor_source(SAMPLE_VULNERABLE_VAULT, "vault.rs")
+        sol001 = next(f for f in report["findings"] if f["rule_id"] == "SOL-001")
+        res = triage_finding(sol001, source=SAMPLE_VULNERABLE_VAULT, base_url=DEFAULT_GPU_TRIAGE_URL, timeout=60.0)
+        self.assertTrue(res["ok"], f"GPU triage failed: {res}")
+        self.assertEqual(res["cost_usd"], 0.0)
+        self.assertTrue(res["deterministic_engine_untouched"])
+        self.assertIn(res["triage_verdict"], {"TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"})
+        self.assertGreater(res["latency_ms"], 0.0)
+        self.assertGreaterEqual(len(res["exploit_path_steps"]), 1)
+        self.assertTrue(res["recommended_rust_fix"])
+
+
+if __name__ == "__main__":
+    unittest.main()

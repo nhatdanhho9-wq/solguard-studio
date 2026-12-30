@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 3.37,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-003",
+        "severity": "HIGH",
+        "title": "Unchecked Arithmetic on Financial State Variable",
+        "line": 6,
+        "file": "src/lib.rs",
+        "snippet": "ctx.accounts.vault.balance -= amount;",
+        "root_cause": "Rust release builds (default in `cargo build-sbf` unless `overflow-checks = true`) wrap integer overflow/underflow silently, allowing balance wrap-around to `u64::MAX`.",
+        "fix": "Use `.checked_sub(amount).ok_or(ErrorCode::InsufficientBalance)?` / `.checked_add(...)` AND enable `overflow-checks = true` in `Cargo.toml`."
+      }
+    ]
+  }
+}

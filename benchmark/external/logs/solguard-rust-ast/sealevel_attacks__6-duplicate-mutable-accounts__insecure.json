@@ -1,0 +1,93 @@
+{
+  "elapsed_ms": 5.22,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-011",
+        "severity": "HIGH",
+        "title": "Duplicate Mutable Accounts `user_a` & `user_b` (`User`) in `Update`",
+        "line": 21,
+        "col": 5,
+        "end_line": 22,
+        "file": "src/lib.rs",
+        "snippet": "user_a: Account<'info, User>,",
+        "root_cause": "Both `user_a` and `user_b` are mutable `Account<'info, User>` fields with no aliasing constraint (`user_a.key() != user_b.key()`). Passing the same account twice causes stale-deserialization overwrite or double-crediting.",
+        "fix": "Add `#[account(constraint = user_a.key() != user_b.key() @ ErrorCode::DuplicateAccount)]` or `require_keys_neq!(user_a.key(), user_b.key())`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -21,1 +21,2 @@\n-user_a: Account<'info, User>,\n+#[account(mut, constraint = user_a.key() != user_b.key() @ ErrorCode::DuplicateAccount)]\n+user_a: Account<'info, User>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "update",
+          "accounts_struct": "Update",
+          "vulnerable_field": "user_a, user_b",
+          "missing_constraint": "constraint = user_a.key() != user_b.key()",
+          "exploit_steps": [
+            "Attacker invokes `update` passing the SAME `User` pubkey for both `user_a` and `user_b`.",
+            "Anchor deserializes two independent copies of the same account in memory.",
+            "On instruction exit, the second serialization overwrites the first (self-transfer infinite balance / state corruption)."
+          ],
+          "impact": "Infinite token/balance minting via self-aliasing or silent state corruption."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Update",
+          "file": "src/lib.rs",
+          "line": 20,
+          "fields": [
+            {
+              "name": "user_a",
+              "ty": "Account<'info, User>",
+              "line": 21,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "user_b",
+              "ty": "Account<'info, User>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "update",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 16,
+          "context_struct": "Update",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

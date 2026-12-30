@@ -319,79 +319,100 @@ def _parse_struct_fields(
     body_start_line: int,
     raw_lines: List[str],
 ) -> List[Dict[str, Any]]:
-    """Parse fields inside a struct body, capturing #[account(...)] attrs (preserving string literals in attrs)."""
-    body_lines = body.splitlines()
-    lit_lines = body_lit.splitlines()
+    """Parse fields inside a struct body, supporting multi-line and inline #[account(...)] attrs."""
+    body_starts = _line_starts(body)
+    n = len(body)
     fields: List[Dict[str, Any]] = []
     pending_attrs: List[Dict[str, Any]] = []
     first_attr_line: int | None = None
-    prev_field_end_idx = -1
-    i = 0
-    while i < len(body_lines):
-        s = body_lines[i].strip()
-        line_no = body_start_line + i
-        if not s:
-            i += 1
-            continue
-        if s.startswith("#["):
+    prev_field_end_line = body_start_line - 1
+    pos = 0
+
+    while pos < n:
+        # Skip whitespace and trailing commas between fields
+        while pos < n and body[pos] in " \t\r\n,":
+            pos += 1
+        if pos >= n:
+            break
+
+        # Attribute: #[...] (may be multi-line or inline right before a field)
+        if body[pos : pos + 2] == "#[":
+            attr_line = body_start_line + _offset_to_line(body_starts, pos) - 1
             if first_attr_line is None:
-                first_attr_line = line_no
-            attr_clean_lines = [s]
-            attr_lit_lines = [lit_lines[i].strip() if i < len(lit_lines) else s]
-            bracket_depth = s.count("[") - s.count("]")
-            while bracket_depth > 0 and i + 1 < len(body_lines):
-                i += 1
-                attr_clean_lines.append(body_lines[i].strip())
-                attr_lit_lines.append(lit_lines[i].strip() if i < len(lit_lines) else body_lines[i].strip())
-                bracket_depth += body_lines[i].count("[") - body_lines[i].count("]")
-            attr_block = " ".join(attr_lit_lines).strip()
-            if attr_block.startswith("#[account"):
-                inner = attr_block[len("#[account") :].strip()
-                if inner.startswith("(") and inner.endswith(")]"):
-                    inner = inner[1:-2]
-                elif inner.startswith("(") and inner.endswith(")"):
-                    inner = inner[1:-1]
-                pending_attrs.append(_parse_account_attr_args(inner))
-            i += 1
+                first_attr_line = attr_line
+            close_b = _find_matching_delim(body, pos + 1, "[", "]")
+            if close_b == -1:
+                break
+            attr_lit = body_lit[pos : close_b + 1].strip()
+            am = re.match(r"^#\[\s*account\s*\((.*)\)\s*\]$", attr_lit, re.S)
+            if am:
+                pending_attrs.append(_parse_account_attr_args(am.group(1)))
+            pos = close_b + 1
             continue
-        if re.match(r"(?:pub(?:\([^)]*\))?\s+)?[A-Za-z_]\w*\s*:", s):
-            field_line = line_no
-            parts = [s]
-            angle = s.count("<") - s.count(">")
-            round_d = s.count("(") - s.count(")")
-            square = s.count("[") - s.count("]")
-            while (angle > 0 or round_d > 0 or square > 0) and i + 1 < len(body_lines):
-                i += 1
-                nxt_s = body_lines[i].strip()
-                parts.append(nxt_s)
-                angle += nxt_s.count("<") - nxt_s.count(">")
-                round_d += nxt_s.count("(") - nxt_s.count(")")
-                square += nxt_s.count("[") - nxt_s.count("]")
-            joined = " ".join(parts)
-            m = re.match(r"(?:pub(?:\([^)]*\))?\s+)?([A-Za-z_]\w*)\s*:\s*(.+?),?\s*$", joined)
-            if m:
-                fname = m.group(1)
-                ftype = m.group(2).strip().rstrip(",")
-                raw_line = raw_lines[field_line - 1] if 0 <= field_line - 1 < len(raw_lines) else s
-                header_start = max(0, body_start_line - 1 + prev_field_end_idx + 1)
-                header_end = max(header_start, field_line - 1)
-                has_check_comment = any(
-                    ln.strip().startswith("///") and ("CHECK:" in ln or "CHECK " in ln)
-                    for ln in raw_lines[header_start:header_end]
-                )
-                fields.append({
-                    "name": fname,
-                    "ty": ftype,
-                    "line": field_line,
-                    "attr_start_line": first_attr_line or field_line,
-                    "has_check_comment": has_check_comment,
-                    "raw": raw_line.strip(),
-                    "attrs": list(pending_attrs),
-                })
-                pending_attrs = []
-                first_attr_line = None
-                prev_field_end_idx = i
-        i += 1
+
+        # Field declaration: [pub[(...)]] name : Type[,]
+        fm = re.match(r"(?:pub(?:\([^)]*\))?\s+)?([A-Za-z_]\w*)\s*:", body[pos:])
+        if fm:
+            field_line = body_start_line + _offset_to_line(body_starts, pos) - 1
+            fname = fm.group(1)
+            t_start = pos + fm.end()
+            j = t_start
+            angle = round_d = square = curly = 0
+            while j < n:
+                ch = body[j]
+                if ch == "<":
+                    angle += 1
+                elif ch == ">":
+                    if angle > 0:
+                        angle -= 1
+                elif ch == "(":
+                    round_d += 1
+                elif ch == ")":
+                    if round_d > 0:
+                        round_d -= 1
+                elif ch == "[":
+                    square += 1
+                elif ch == "]":
+                    if square > 0:
+                        square -= 1
+                elif ch == "{":
+                    curly += 1
+                elif ch == "}":
+                    if curly > 0:
+                        curly -= 1
+                elif ch == "," and angle == round_d == square == curly == 0:
+                    break
+                j += 1
+            ftype = " ".join(body[t_start:j].split()).strip().rstrip(",")
+            field_end_off = max(pos, j - 1)
+            field_end_line = body_start_line + _offset_to_line(body_starts, field_end_off) - 1
+            raw_line = raw_lines[field_line - 1] if 0 <= field_line - 1 < len(raw_lines) else body[pos:j]
+            header_start = max(0, prev_field_end_line)
+            header_end = max(header_start, field_line - 1)
+            has_check_comment = any(
+                ln.strip().startswith("///") and ("CHECK:" in ln or "CHECK " in ln)
+                for ln in raw_lines[header_start:header_end]
+            )
+            fields.append({
+                "name": fname,
+                "ty": ftype,
+                "line": field_line,
+                "attr_start_line": first_attr_line or field_line,
+                "has_check_comment": has_check_comment,
+                "raw": raw_line.strip(),
+                "attrs": list(pending_attrs),
+            })
+            pending_attrs = []
+            first_attr_line = None
+            prev_field_end_line = field_end_line
+            pos = j + 1 if (j < n and body[j] == ",") else j
+            continue
+
+        # Unknown token inside struct body: advance to next line or comma safely
+        nxt_nl = body.find("\n", pos)
+        nxt_cm = body.find(",", pos)
+        cands = [x for x in (nxt_nl, nxt_cm) if x != -1]
+        pos = (min(cands) + 1) if cands else n
     return fields
 
 

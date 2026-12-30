@@ -1,0 +1,13 @@
+{
+  "case_id": "sol005_user_bump_create_pda__insecure",
+  "suite": "solguard_extended",
+  "category": "sol005_user_bump_create_pda",
+  "variant": "insecure",
+  "vuln_class": "Non-Canonical PDA via create_program_address With Caller Bump",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-005"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

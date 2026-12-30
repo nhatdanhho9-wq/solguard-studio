@@ -1,0 +1,11 @@
+{
+  "case_id": "sol009_canonical_bump_signer__secure",
+  "suite": "solguard_v2",
+  "category": "sol009_canonical_bump_signer",
+  "variant": "secure",
+  "vuln_class": "CPI Signer Propagation",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio"
+}

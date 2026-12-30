@@ -1,0 +1,93 @@
+{
+  "elapsed_ms": 5.09,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 25,
+    "security_score": 90,
+    "grade": "A",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `LogMessage.token` Missing `/// CHECK:` Safety Invariant",
+        "line": 23,
+        "col": 5,
+        "end_line": 23,
+        "file": "src/lib.rs",
+        "snippet": "token: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -23,1 +23,2 @@\n-token: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `token` before use\n+token: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "log_message",
+          "accounts_struct": "LogMessage",
+          "vulnerable_field": "token",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `token`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "LogMessage",
+          "file": "src/lib.rs",
+          "line": 22,
+          "fields": [
+            {
+              "name": "token",
+              "ty": "AccountInfo<'info>",
+              "line": 23,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 24,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "log_message",
+          "file": "src/lib.rs",
+          "start_line": 11,
+          "end_line": 18,
+          "context_struct": "LogMessage",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

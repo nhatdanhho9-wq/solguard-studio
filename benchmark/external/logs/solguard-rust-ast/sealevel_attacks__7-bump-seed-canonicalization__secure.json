@@ -1,0 +1,56 @@
+{
+  "elapsed_ms": 5.02,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 38,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "BumpSeed",
+          "file": "src/lib.rs",
+          "line": 31,
+          "fields": [
+            {
+              "name": "data",
+              "ty": "Account<'info, Data>",
+              "line": 32,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "set_value_secure",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 27,
+          "context_struct": "BumpSeed",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

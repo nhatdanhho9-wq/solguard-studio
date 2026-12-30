@@ -1,0 +1,110 @@
+{
+  "elapsed_ms": 6.08,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 40,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "TouchConfig",
+          "file": "src/lib.rs",
+          "line": 19,
+          "fields": [
+            {
+              "name": "config",
+              "ty": "Account<'info, ConfigState>",
+              "line": 21,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "bump = config.bump",
+                "seeds = [b\"config\"]"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        },
+        {
+          "name": "TouchTreasury",
+          "file": "src/lib.rs",
+          "line": 26,
+          "fields": [
+            {
+              "name": "treasury",
+              "ty": "Account<'info, TreasuryState>",
+              "line": 28,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "bump = treasury.bump",
+                "seeds = [b\"treasury\"]"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 29,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "touch_config",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 11,
+          "context_struct": "TouchConfig",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        },
+        {
+          "name": "touch_treasury",
+          "file": "src/lib.rs",
+          "start_line": 13,
+          "end_line": 15,
+          "context_struct": "TouchTreasury",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

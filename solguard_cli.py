@@ -14,10 +14,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from auditor import audit_anchor_project
+from gpu_triage import DEFAULT_GPU_TRIAGE_URL, triage_report
+from patch_suggester import suggest_patches_for_report
+from rust_engine_bridge import audit_with_rust_engine, find_rust_engine_bin, get_rust_engine_rules
 
 TOOL_NAME = "SolGuard"
-TOOL_VERSION = "1.0.0"
-TOOL_INFO_URI = "https://github.com/danhsecvn/solguard-stvn"
+TOOL_VERSION = "2.0.0"
+TOOL_INFO_URI = "https://github.com/nhatdanhho9-wq/solguard-studio"
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
 SEVERITY_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
@@ -115,6 +118,33 @@ RULES_CATALOG: List[Dict[str, Any]] = [
         "full_description": "Declaring `seeds = [...]` without a `bump` constraint or reusing identical unscoped seeds across multiple accounts risks non-canonical PDA derivation and account collisions.",
         "help": "Include a unique namespace + authority key in `seeds = [...]` and enforce `bump = account.bump` on every PDA.",
     },
+    {
+        "id": "SOL-011",
+        "name": "DuplicateMutableAccounts",
+        "severity": "HIGH",
+        "security_severity": "7.4",
+        "short_description": "Two mutable accounts of the same type can alias without a key inequality.",
+        "full_description": "Two mutable Account<'info, T> fields of the same custom type lack `key() != key()` (or require_keys_neq!). Passing one account twice lets the second write clobber the first, double-crediting or overwriting state.",
+        "help": "Add `#[account(constraint = a.key() != b.key())]` or `require_keys_neq!(a.key(), b.key())`.",
+    },
+    {
+        "id": "SOL-012",
+        "name": "MissingInitializationGuard",
+        "severity": "CRITICAL",
+        "security_severity": "9.0",
+        "short_description": "Manual Borsh rewrite of an untyped account without an initialization guard.",
+        "full_description": "A handler try_from_slice-deserializes a raw AccountInfo and serializes it back without #[account(init)] or an is_initialized/discriminator check, so an existing account can be re-initialized and its authority overwritten.",
+        "help": "Use `#[account(init, payer = authority, space = ...)]` or reject accounts that are already initialized before writing.",
+    },
+    {
+        "id": "SOL-013",
+        "name": "UnverifiedSysvarAccount",
+        "severity": "HIGH",
+        "security_severity": "7.2",
+        "short_description": "Sysvar account is a raw AccountInfo without an address or ID check.",
+        "full_description": "A field named like Rent, Clock, Instructions, or another sysvar is typed as AccountInfo/UncheckedAccount with no #[account(address = sysvar::...::ID)] and no runtime key comparison, so a caller can pass forged sysvar bytes.",
+        "help": "Use `Sysvar<'info, Rent>` (or Clock, Instructions) or compare the account key to `sysvar::<name>::ID`.",
+    },
 ]
 
 RULES_BY_ID: Dict[str, Dict[str, Any]] = {r["id"]: r for r in RULES_CATALOG}
@@ -138,9 +168,31 @@ def _normalize_sarif_uri(target_path: str, finding_file: str) -> str:
 
 
 def build_sarif(report: Dict[str, Any], target_path: str) -> Dict[str, Any]:
-    rule_index_map = {r["id"]: idx for idx, r in enumerate(RULES_CATALOG)}
+    active_rules = list(RULES_CATALOG)
+    engine_tag = str(report.get("engine_used") or report.get("engine") or "").lower()
+    finding_ids = {str(f.get("rule_id") or "") for f in report.get("findings", [])}
+    known_ids = {r["id"] for r in active_rules}
+    if ("rust" in engine_tag or any(rid not in known_ids for rid in finding_ids)) and find_rust_engine_bin():
+        try:
+            for rr in get_rust_engine_rules():
+                rid = str(rr.get("id") or rr.get("rule_id") or "")
+                if rid and rid not in known_ids:
+                    active_rules.append({
+                        "id": rid,
+                        "name": str(rr.get("name") or rr.get("title") or rid),
+                        "severity": str(rr.get("severity") or "HIGH").upper(),
+                        "security_severity": "8.0",
+                        "short_description": str(rr.get("short_description") or rr.get("description") or rr.get("title") or rid),
+                        "full_description": str(rr.get("full_description") or rr.get("description") or rr.get("title") or rid),
+                        "help": str(rr.get("help") or rr.get("remediation") or rr.get("fix") or "Review Anchor account constraints."),
+                    })
+                    known_ids.add(rid)
+        except Exception:
+            pass
+
+    rule_index_map = {r["id"]: idx for idx, r in enumerate(active_rules)}
     sarif_rules: List[Dict[str, Any]] = []
-    for rule in RULES_CATALOG:
+    for rule in active_rules:
         sarif_rules.append({
             "id": rule["id"],
             "name": rule["name"],
@@ -187,6 +239,14 @@ def build_sarif(report: Dict[str, Any], target_path: str) -> Dict[str, Any]:
             "properties": {
                 "severity": sev,
                 "fix": fix,
+                **(
+                    {
+                        "unifiedDiff": finding["patch"].get("unified_diff", ""),
+                        "attackPath": finding["patch"].get("attack_path", {}),
+                    }
+                    if isinstance(finding.get("patch"), dict)
+                    else {}
+                ),
             },
         }
         if rule_id in rule_index_map:
@@ -242,6 +302,33 @@ def format_text_report(report: Dict[str, Any], target_path: str) -> str:
             lines.append(f"  Cause: {f['root_cause']}")
         if f.get("fix"):
             lines.append(f"  Fix  : {f['fix']}")
+        patch = f.get("patch")
+        if isinstance(patch, dict):
+            ap = patch.get("attack_path") or {}
+            if ap.get("target_label"):
+                lines.append(f"  Target: {ap['target_label']}")
+            if ap.get("missing_constraint"):
+                lines.append(f"  Gap  : {ap['missing_constraint']}")
+            if patch.get("unified_diff"):
+                lines.append("  Patch Preview:")
+                for dl in patch["unified_diff"].splitlines():
+                    lines.append(f"    {dl}")
+    ai_triage = report.get("ai_triage")
+    if isinstance(ai_triage, dict):
+        lines.append("-" * 72)
+        if ai_triage.get("ok"):
+            lines.append(
+                f"Opt-In Local GPU AI Triage ({ai_triage.get('model', 'local-gpu')} · $0 API cost · deterministic engine untouched):"
+            )
+            for item in ai_triage.get("results", []):
+                lines.append(
+                    f"  - [{item.get('rule_id')}] {item.get('triage_verdict')} "
+                    f"(conf={item.get('confidence')}, {item.get('latency_ms')}ms): {item.get('risk_summary')}"
+                )
+        else:
+            lines.append(
+                f"Opt-In Local GPU AI Triage unavailable ({ai_triage.get('error', 'offline')}); deterministic audit complete."
+            )
     return "\n".join(lines)
 
 
@@ -290,13 +377,46 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional file path to write output instead of stdout.",
     )
+    p_scan.add_argument(
+        "--engine",
+        choices=["python", "rust", "rust-syn", "auto"],
+        default="python",
+        help="Static engine: pure Python stdlib (13 rules, default), compiled Rust syn 2.0 AST (13 rules: 'rust' or 'rust-syn'), or 'auto'.",
+    )
+    p_scan.add_argument(
+        "--fix-preview",
+        action="store_true",
+        help="Attach deterministic unified Rust patch diffs and Attack-Path metadata to every finding.",
+    )
+    p_scan.add_argument(
+        "--ai-triage",
+        action="store_true",
+        help="Opt-in local GPU AI triage layer ($0 API cost; deterministic findings remain untouched).",
+    )
+    p_scan.add_argument(
+        "--ai-triage-max",
+        type=int,
+        default=3,
+        help="Max findings sent to opt-in local GPU AI triage (1-5, default: 3).",
+    )
+    p_scan.add_argument(
+        "--gpu-url",
+        default=DEFAULT_GPU_TRIAGE_URL,
+        help="Local GPU AI triage service URL (default: http://127.0.0.1:8100).",
+    )
 
-    p_rules = sub.add_parser("rules", help="List all SolGuard security rules (SOL-001..SOL-010).")
+    p_rules = sub.add_parser("rules", help="List all SolGuard security rules (SOL-001..SOL-013).")
     p_rules.add_argument(
         "--format",
         choices=["text", "json"],
         default="text",
         help="Output format (default: text).",
+    )
+    p_rules.add_argument(
+        "--engine",
+        choices=["python", "rust", "rust-syn", "auto"],
+        default="python",
+        help="Rule catalog engine: 'python' (13 rules, default), 'rust'/'rust-syn' (13 rules), or 'auto'.",
     )
     return parser
 
@@ -306,10 +426,33 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "rules":
+        catalog = list(RULES_CATALOG)
+        if args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin()):
+            if find_rust_engine_bin():
+                try:
+                    known = {r["id"] for r in catalog}
+                    for rr in get_rust_engine_rules():
+                        rid = str(rr.get("id") or rr.get("rule_id") or "")
+                        if rid and rid not in known:
+                            catalog.append({
+                                "id": rid,
+                                "name": str(rr.get("name") or rr.get("title") or rid),
+                                "severity": str(rr.get("severity") or "HIGH").upper(),
+                                "security_severity": "8.0",
+                                "short_description": str(rr.get("short_description") or rr.get("description") or rr.get("title") or rid),
+                                "full_description": str(rr.get("full_description") or rr.get("description") or rr.get("title") or rid),
+                                "help": str(rr.get("help") or rr.get("remediation") or rr.get("fix") or ""),
+                            })
+                            known.add(rid)
+                except Exception:
+                    pass
         if args.format == "json":
-            print(json.dumps({"tool": TOOL_NAME, "version": TOOL_VERSION, "rules": RULES_CATALOG}, indent=2))
+            print(json.dumps({"tool": TOOL_NAME, "version": TOOL_VERSION, "engine": args.engine, "rules": catalog}, indent=2))
         else:
-            print(format_rules_text())
+            lines = [f"SolGuard Security Rules ({len(catalog)} rules)", "-" * 72]
+            for r in catalog:
+                lines.append(f"{r['id']}  [{r['severity']:<8}]  {r['short_description']}")
+            print("\n".join(lines))
         return 0
 
     if args.command == "scan":
@@ -318,7 +461,47 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Error: path does not exist: {target}", file=sys.stderr)
             return 2
 
-        report = audit_anchor_project(target)
+        use_rust = args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin() is not None)
+        if use_rust:
+            if not find_rust_engine_bin():
+                print(f"Error: compiled `solguard-ast` binary not found for --engine {args.engine}.", file=sys.stderr)
+                return 2
+            report = audit_with_rust_engine(target, fmt="json")
+            report["engine_used"] = str(report.get("engine") or "solguard-ast-rust-syn-2.0")
+            report.setdefault("engine", report["engine_used"])
+        else:
+            report = audit_anchor_project(target)
+            report["engine_used"] = "python-stdlib"
+            report.setdefault("engine", report["engine_used"])
+        base_dir = os.path.dirname(target) if os.path.isfile(target) else target
+        files_map: Dict[str, str] = {}
+        if os.path.isfile(target):
+            try:
+                files_map[os.path.basename(target)] = pathlib.Path(target).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+        if args.fix_preview:
+            patches = suggest_patches_for_report(report, files_map=files_map, base_dir=base_dir)
+            for finding, patch in zip(report.get("findings", []), patches):
+                finding["patch"] = patch
+            report["fix_preview_enabled"] = True
+            report["patches_generated"] = len(patches)
+        if args.ai_triage:
+            for f in report.get("findings", []):
+                rel = str(f.get("file") or report.get("filename") or "")
+                if rel and rel not in files_map:
+                    cand = target if os.path.isfile(target) else os.path.join(base_dir, rel)
+                    if os.path.isfile(cand):
+                        try:
+                            files_map[rel] = pathlib.Path(cand).read_text(encoding="utf-8", errors="replace")
+                        except OSError:
+                            pass
+            report["ai_triage"] = triage_report(
+                report,
+                files_map=files_map,
+                max_findings=args.ai_triage_max,
+                base_url=args.gpu_url,
+            )
         if args.format == "json":
             rendered = json.dumps(report, indent=2, ensure_ascii=False)
         elif args.format == "sarif":

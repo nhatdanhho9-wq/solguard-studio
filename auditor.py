@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import tomllib
 from typing import Any, Dict, List, Optional, Tuple
 
 from rust_ast import _line_starts, parse_source, scan_project_dir, strip_comments_and_strings
@@ -186,6 +187,47 @@ def _is_signer_enforced(attrs: List[Dict[str, Any]], ftype: str) -> bool:
     return any(_flag_name(f) == "signer" for a in attrs for f in a.get("flags", []))
 
 
+def _close_target_names(st: Dict[str, Any]) -> set:
+    """Account names referenced by a sibling `close = <name>` constraint."""
+    names = set()
+    for field in st.get("fields", []):
+        for attr in field.get("attrs", []):
+            raw = (attr.get("kv") or {}).get("close", "")
+            if not raw:
+                continue
+            tok = re.match(r"([A-Za-z_]\w*)", raw.strip())
+            if tok:
+                names.add(tok.group(1))
+    return names
+
+
+def _bracket_window(text: str, idx: int) -> str:
+    start = text.rfind("[", 0, idx)
+    if start < 0:
+        return text
+    depth = 0
+    for i in range(start, len(text)):
+        ch = text[i]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1]
+    return text[start:]
+
+
+def _has_shared_mint_pda_signer(fn_body: str) -> bool:
+    """True when CPI signer seeds are scoped only by a shared mint."""
+    if "with_signer" not in fn_body and "invoke_signed" not in fn_body:
+        return False
+    for match in SHARED_MINT_SEED_RE.finditer(fn_body):
+        window = _bracket_window(fn_body, match.start())
+        if not UNIQUE_PDA_SEED_RE.search(window):
+            return True
+    return False
+
+
 def _has_constraint(attrs: List[Dict[str, Any]], *keys: str) -> bool:
     wanted = {k.lower() for k in keys}
     for a in attrs:
@@ -202,16 +244,377 @@ def _raw_line(lines: List[str], idx1: int) -> str:
     return ""
 
 
-ARITH_ASSIGN_RE = re.compile(r"(?<![=!<>])=(?!=)[^;]*(?:\s[\+\-\*]\s|\+\+|--)")
+# Compound `+=`/`-=`/`*=`/`/=` (no spaces) and `x = x + y` both count.
+# `(?<![=!<>])` keeps `==`, `!=`, `<=`, `>=` from looking like assignment.
+ARITH_ASSIGN_RE = re.compile(
+    r"(?:(?<![=!<>])=(?!=)[^;]*(?:\s[\+\-\*\/]\s|\+\+|--)|(?<![=!<>])[\+\-\*\/]=(?!=))"
+)
 FINANCIAL_VAR_RE = re.compile(r"\b(?:balance|amount|lamports|supply|shares|total_\w+|reward\w*)\b")
 CHECKED_ARITH_RE = re.compile(r"\b(?:checked_(?:add|sub|mul|div)|saturating_)\w*\s*\(")
+# Mint-only PDA signer seeds (coral 8-pda-sharing): `.mint.as_ref()` inside the
+# seed list, with no unique authority/destination key in that same list.
+SHARED_MINT_SEED_RE = re.compile(r"\.\s*(?:mint|token_mint|collection_mint)\s*\.\s*as_ref\s*\(")
+UNIQUE_PDA_SEED_RE = re.compile(
+    r"\.\s*(?:authority|owner|user|payer|wallet|destination|withdraw_destination)\b"
+    r"|\b(?:authority|owner|user|payer|withdraw_destination)\s*\.\s*key\s*\("
+)
+# Anchor `close` that writes CLOSED_ACCOUNT_DISCRIMINATOR but never checks it
+# on a later lamport move is still revivable (sealevel insecure-still-still).
+# The secure twin adds `discriminator != CLOSED_ACCOUNT_DISCRIMINATOR`.
+FORCE_DEFUND_GUARD_RE = re.compile(
+    r"(?:!=\s*(?:anchor_lang::__private::)?CLOSED_ACCOUNT_DISCRIMINATOR"
+    r"|CLOSED_ACCOUNT_DISCRIMINATOR\s*!=)"
+)
 DANGEROUS_T2022_RE = re.compile(r"\b\w*(TransferHook|transfer_hook|PermanentDelegate|permanent_delegate)\w*\b")
+# `ErrorCode::NoExtraAccountsForTransferHook` and `err!(...)` are not extension setup.
+_ERROR_PATH_RE = re.compile(
+    r"\b[A-Za-z_][A-Za-z0-9_]*Error(?:Code)?\s*::\s*[A-Za-z0-9_]+"
+    r"|\bErrorCode\s*::\s*[A-Za-z0-9_]+"
+    r"|\berr!\s*\([^)]*\)"
+    r"|\berror!\s*\([^)]*\)"
+)
 T2022_CPI_RE = re.compile(r"\b(mint_to_checked|mint_to|transfer_checked_with_fee|transfer_checked|initialize_mint|set_transfer_hook)\s*\(")
 CPI_SIGNER_RE = re.compile(r"\b(CpiContext::new_with_signer|invoke_signed)\s*\(")
 SEED_PARAM_RE = re.compile(r"(?:bump|nonce|seed|index|_id$|^id$)", re.I)
 VALIDATION_RE = re.compile(r"\b(?:(?:require|assert)(?:_\w+)?!|(?:validate|whitelist|verify)\b)")
 SCOPE_RE = re.compile(r"(authority|owner|user|key\(\)|pubkey)", re.I)
 CONTEXT_STRUCT_RE = re.compile(r"\bContext\s*<(?:\s*(?:'\w+|'_)\s*,\s*)*(\w+)")
+
+
+def _enum_interior_lines(clean_lines: List[str]) -> set:
+    """1-based lines that sit inside an `enum` body, including `#[error_code]` enums."""
+    inside: set = set()
+    pending_enum = False
+    stack: List[str] = []
+    for idx, line in enumerate(clean_lines, 1):
+        if re.search(r"\benum\b", line):
+            pending_enum = True
+        opened_enum = False
+        for ch in line:
+            if ch == "{":
+                kind = "other"
+                if pending_enum:
+                    kind = "enum"
+                    pending_enum = False
+                    opened_enum = True
+                elif stack:
+                    kind = stack[-1]
+                stack.append(kind)
+            elif ch == "}" and stack:
+                stack.pop()
+        if opened_enum or (stack and "enum" in stack):
+            inside.add(idx)
+    return inside
+
+
+def _t2022_extension_mention_is_operational(code: str) -> bool:
+    """True when a TransferHook/PermanentDelegate token configures or reads the extension.
+
+    Error-enum variants (`NoExtraAccountsForTransferHook`) and `ErrorCode::` returns
+    are names, not Token-2022 authority changes. Orca `errors.rs` was 196 of these.
+    """
+    stripped = _ERROR_PATH_RE.sub(" ", code)
+    if not DANGEROUS_T2022_RE.search(stripped):
+        return False
+    if re.match(r"^\s*(?:pub\s+)?[A-Z][A-Za-z0-9_]*\s*(?:,|=|;)\s*$", stripped.strip()):
+        return False
+    return True
+
+
+_SYSVAR_KIND = {
+    "rent": "rent",
+    "rent_sysvar": "rent",
+    "sysvar_rent": "rent",
+    "clock": "clock",
+    "clock_sysvar": "clock",
+    "sysvar_clock": "clock",
+    "slot_hashes": "slot_hashes",
+    "slot_hashes_sysvar": "slot_hashes",
+    "instructions": "instructions",
+    "instructions_sysvar": "instructions",
+    "ix_sysvar": "instructions",
+    "sysvar_instructions": "instructions",
+    "stake_history": "stake_history",
+    "epoch_schedule": "epoch_schedule",
+}
+_SYSVAR_RUST_TYPE = {
+    "rent": "Rent",
+    "clock": "Clock",
+    "slot_hashes": "SlotHashes",
+    "instructions": "Instructions",
+    "stake_history": "StakeHistory",
+    "epoch_schedule": "EpochSchedule",
+}
+_TOKEN_ACCOUNT_INNERS = {"TokenAccount", "Mint", "AssociatedTokenAccount"}
+
+
+def _account_inner_type(ftype: str) -> Optional[str]:
+    """Return the inner `T` of `Account<'info, T>`, skipping SPL token accounts."""
+    match = re.search(r"\bAccount\s*<\s*'info\s*,\s*([^>]+)>", ftype)
+    if not match:
+        return None
+    base = match.group(1).strip().split("::")[-1].strip()
+    if base in _TOKEN_ACCOUNT_INNERS:
+        return None
+    return base
+
+
+def _funcs_for_struct(parsed: Dict[str, Any], struct_name: str) -> List[Dict[str, Any]]:
+    return [
+        fn for fn in (parsed.get("functions") or [])
+        if _extract_context_struct_name(fn) == struct_name
+    ]
+
+
+def _is_raw_untyped_account(ftype: str) -> bool:
+    return "AccountInfo" in ftype or "UncheckedAccount" in ftype
+
+
+def _field_is_mutated(fname: str, field: Dict[str, Any], fn_blob: str) -> bool:
+    attrs = field.get("attrs", [])
+    if any(_flag_name(fl) == "mut" for a in attrs for fl in a.get("flags", [])):
+        return True
+    if re.search(rf"&\s*mut\s+ctx\.accounts\.{re.escape(fname)}\b", fn_blob):
+        return True
+    return False
+
+
+def _seeds_norm(field: Dict[str, Any]) -> Optional[str]:
+    for attr in field.get("attrs", []):
+        seeds = attr.get("kv", {}).get("seeds")
+        if seeds:
+            return re.sub(r"\s+", "", seeds)
+    return None
+
+
+def _alias_pair_guarded(name_a: str, name_b: str, struct_blob: str, fn_blob: str) -> bool:
+    """True when a constraint or handler rejects passing the same account as both fields."""
+    blob = struct_blob + "\n" + fn_blob
+    a, b = re.escape(name_a), re.escape(name_b)
+    if re.search(rf"\b{a}\b[\s\S]{{0,120}}!=[\s\S]{{0,120}}\b{b}\b", blob):
+        return True
+    if re.search(rf"\b{b}\b[\s\S]{{0,120}}!=[\s\S]{{0,120}}\b{a}\b", blob):
+        return True
+    if re.search(rf"require_keys_neq!\s*\([^)]*\b{a}\b[^)]*\b{b}\b", blob):
+        return True
+    if re.search(rf"require_keys_neq!\s*\([^)]*\b{b}\b[^)]*\b{a}\b", blob):
+        return True
+    eq = re.search(
+        rf"\b(?:ctx\.accounts\.)?{a}\b[\s\S]{{0,60}}\.key\(\)[\s\S]{{0,40}}==[\s\S]{{0,60}}\b(?:ctx\.accounts\.)?{b}\b",
+        fn_blob,
+    )
+    if eq:
+        window = fn_blob[eq.start(): eq.start() + 500]
+        if "return Err" in window or "err!" in window or "Err(" in window:
+            return True
+    return False
+
+
+def _sysvar_checked_in_body(kind: str, fn_blob: str) -> bool:
+    rust_ty = _SYSVAR_RUST_TYPE[kind]
+    if f"sysvar::{kind}" in fn_blob:
+        return True
+    if re.search(rf"\b{rust_ty}::(?:id|ID)\b", fn_blob):
+        return True
+    if "check_id" in fn_blob and kind.replace("_", "") in fn_blob.lower().replace("_", ""):
+        return True
+    return False
+
+
+def _manual_account_proofs(fname: str, fn_blob: str) -> set:
+    """Imperative proofs on one account field.
+
+    A program-owner compare alone is not enough: type-cosplay `insecure` checks
+    `accounts.user.owner` and is still vulnerable without a discriminant guard.
+    """
+    if not fname or not fn_blob:
+        return set()
+    f = re.escape(fname)
+    acct = rf"accounts\.{f}\b"
+    proofs = set()
+    if re.search(rf"{acct}\.is_signer\b", fn_blob):
+        proofs.add("signer")
+    if re.search(rf"{acct}\.owner\b", fn_blob):
+        proofs.add("program_owner")
+    key = rf"accounts\.{f}\.key(?:\(\))?"
+    path = r"(?:[A-Za-z_][\w]*\.)*"
+    id_token = r"(?:sysvar::[A-Za-z0-9_:]+|[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*::ID)"
+    if (
+        re.search(rf"{path}{key}\s*(?:!=|==)\s*&?\s*{id_token}", fn_blob)
+        or re.search(rf"&?\s*{id_token}\s*(?:!=|==)\s*{path}{key}", fn_blob)
+        or re.search(rf"require(?:_eq|_keys_eq)!\s*\([^)]*{key}\s*,\s*{id_token}", fn_blob)
+        or re.search(rf"require(?:_eq|_keys_eq)!\s*\([^)]*{id_token}\s*,\s*{path}{key}", fn_blob)
+    ):
+        proofs.add("address")
+    if re.search(rf"{acct}\.lamports\.borrow_mut\(\)", fn_blob):
+        proofs.add("lamport_sink")
+    window = rf"(?:try_from_slice|unpack)\s*\(\s*&[^)]*{acct}"
+    if re.search(window, fn_blob) and re.search(r"\b(?:discriminant|discriminator|is_initialized)\b", fn_blob):
+        proofs.add("borsh_guard")
+    if "program_owner" in proofs and re.search(rf"unpack\s*\(\s*&[^)]*{acct}", fn_blob):
+        proofs.add("spl_owner")
+    if (
+        "CLOSED_ACCOUNT_DISCRIMINATOR" in fn_blob
+        and re.search(r"discriminator\s*!=", fn_blob)
+        and re.search(rf"(?:let\s+\w+\s*=\s*&?\s*ctx\.{acct}|&ctx\.{acct})[\s\S]{{0,500}}try_borrow_data", fn_blob)
+    ):
+        proofs.add("closed_guard")
+    return proofs
+
+
+def _sol001_proven(proofs: set) -> bool:
+    # `cpi_authority` is the signer pubkey of a pinned SPL instruction. The token
+    # program rejects the CPI unless that account signed. It is not a free pass
+    # for every field named authority.
+    return bool(proofs & {"signer", "cpi_authority"})
+
+
+def _sol007_proven(proofs: set) -> bool:
+    return bool(proofs & {"signer", "address", "lamport_sink", "borsh_guard", "spl_owner", "closed_guard", "cpi_peer"})
+
+
+_SPL_AUTHORITY_ARG_INDEX = {
+    "transfer": 3,
+    "mint_to": 3,
+    "mint_to_checked": 3,
+    "burn": 3,
+    "burn_checked": 3,
+    "approve": 3,
+    "transfer_checked": 4,
+    "approve_checked": 4,
+}
+
+
+def _split_top_level_commas(text: str) -> List[str]:
+    parts: List[str] = []
+    buf: List[str] = []
+    depth = 0
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _rewrites_program_id(blob: str) -> bool:
+    return bool(re.search(r"\.program_id\s*=", blob))
+
+
+def _account_trusts_raw_bytes(fname: str, fn_blob: str) -> bool:
+    """True when the handler reads or writes the account instead of only passing it into CPI."""
+    acct = rf"accounts\.{re.escape(fname)}\b"
+    if re.search(rf"{acct}\.(?:data|lamports)\.borrow", fn_blob):
+        return True
+    if re.search(rf"{acct}\.(?:try_borrow_mut_data|try_borrow_data|assign|realloc)\b", fn_blob):
+        return True
+    return False
+
+
+def _program_arg_pinned(arg: str, prefix: str, ctx_fields: Optional[Dict[str, Dict[str, Any]]] = None) -> bool:
+    """True when an instruction's program-id argument is a constant ID or a checked account."""
+    if re.search(r"\b(?:spl_token(?:::ID|_2022::ID)|system_program::ID)\b", arg):
+        return True
+    m = re.search(r"ctx\.accounts\.(\w+)", arg)
+    if not m:
+        return False
+    field = m.group(1)
+    if "address" in _manual_account_proofs(field, prefix):
+        return True
+    if ctx_fields and field in ctx_fields and _is_typed_program_field(ctx_fields[field]):
+        return True
+    return False
+
+
+def _pinned_validating_cpi(fn_blob: str, ctx_fields: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, set]:
+    """Accounts that are only metas of a pinned SPL instruction the callee validates.
+
+    A later `ix.program_id = ...` drops the pin. An account whose data or lamports
+    are read in the handler stays unproven: the token program does not cover that read.
+    """
+    peers: set = set()
+    authorities: set = set()
+    if not fn_blob or _rewrites_program_id(fn_blob):
+        return {"peers": peers, "authorities": authorities}
+    for m in re.finditer(
+        r"\bspl_token(?:_2022)?::instruction::(transfer_checked|transfer|mint_to_checked|mint_to|burn_checked|burn|approve_checked|approve)\s*\(",
+        fn_blob,
+    ):
+        name = m.group(1)
+        auth_idx = _SPL_AUTHORITY_ARG_INDEX.get(name)
+        if auth_idx is None:
+            continue
+        inner = _extract_call_text(fn_blob, m.end() - 1)
+        args = _split_top_level_commas(inner)
+        if not args or not _program_arg_pinned(args[0], fn_blob[: m.start()], ctx_fields):
+            continue
+        for i, arg in enumerate(args):
+            if i == 0:
+                continue
+            fm = re.search(r"ctx\.accounts\.(\w+)", arg)
+            if not fm:
+                continue
+            field = fm.group(1)
+            if _account_trusts_raw_bytes(field, fn_blob):
+                continue
+            peers.add(field)
+            if i == auth_idx:
+                authorities.add(field)
+    return {"peers": peers, "authorities": authorities}
+
+
+def _inline_pinned_invoke(call_text: str, fn_body: str, ctx_fields: Optional[Dict[str, Dict[str, Any]]] = None) -> bool:
+    """Raw invoke whose instruction program id is pinned before the call."""
+    if _rewrites_program_id(fn_body):
+        return False
+    if re.search(r"\bsystem_instruction::\w+\s*\(", call_text):
+        return True
+    m = re.search(r"\bspl_token(?:_2022)?::instruction::(\w+)\s*\(", call_text)
+    if not m:
+        return False
+    inner = _extract_call_text(call_text, m.end() - 1)
+    args = _split_top_level_commas(inner)
+    if not args:
+        return False
+    marker = m.group(0)
+    pos = fn_body.find(marker)
+    prefix = fn_body[:pos] if pos != -1 else fn_body
+    return _program_arg_pinned(args[0], prefix, ctx_fields)
+
+
+def _has_init_guard(fn_blob: str) -> bool:
+    return bool(re.search(r"\b(?:is_initialized|discriminator)\b", fn_blob))
+
+
+def _manual_rewrite_accounts(fn_blob: str) -> List[str]:
+    """Accounts both Borsh-deserialized and written back in the same handler."""
+    if "try_from_slice" not in fn_blob or "serialize" not in fn_blob:
+        return []
+    names = set(re.findall(r"ctx\.accounts\.(\w+)", fn_blob))
+    rewritten: List[str] = []
+    for name in sorted(names):
+        deser = re.search(
+            rf"try_from_slice\s*\([^;]{{0,200}}ctx\.accounts\.{re.escape(name)}\b"
+            rf"|ctx\.accounts\.{re.escape(name)}\b[^;]{{0,160}}try_from_slice",
+            fn_blob,
+        )
+        writeback = re.search(
+            rf"ctx\.accounts\.{re.escape(name)}\b[^;]{{0,120}}(?:try_borrow_mut_data|data\.borrow_mut)",
+            fn_blob,
+        )
+        if deser and writeback:
+            rewritten.append(name)
+    return rewritten
 
 
 def _extract_context_struct_name(fn: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -411,13 +814,16 @@ def _is_typed_raw_invoke(
     invoke_match_start: int,
     fn_start_offset: int,
     ctx_fields: Dict[str, Dict[str, Any]],
+    fn_body: str = "",
 ) -> bool:
-    """Return True if raw invoke/invoke_signed executes an SPL/System instruction targeting a typed Program/Interface."""
+    """Return True if raw invoke/invoke_signed targets a typed or address-pinned program."""
     invoke_abs = line_offset + invoke_match_start
     call_start = clean_source.find("(", invoke_abs)
     if call_start == -1:
         return False
     call_text = _extract_call_text(clean_source, call_start)
+    if _inline_pinned_invoke(call_text, fn_body, ctx_fields):
+        return True
     m_arg = re.match(r"\s*&?\s*(\w+)\b", call_text)
     if not m_arg:
         return False
@@ -489,8 +895,23 @@ def _collect_findings_for_source(
     clean_starts = _line_starts(clean_source)
     findings: List[Dict[str, Any]] = []
 
-    # SOL-001/002/004A/007/010 (per-field)
+    # SOL-001/002/004A/007/010/011/013 (per-struct and per-field)
     for st in parsed["accounts_structs"]:
+        related_fns = _funcs_for_struct(parsed, st["name"])
+        related_blob = "\n".join(fn.get("body") or "" for fn in related_fns)
+        field_map = {sf["name"]: sf for sf in st["fields"]}
+        cpi_peers: set = set()
+        cpi_auths: set = set()
+        for rel_fn in related_fns:
+            cpi_info = _pinned_validating_cpi(rel_fn.get("body") or "", field_map)
+            cpi_peers |= cpi_info["peers"]
+            cpi_auths |= cpi_info["authorities"]
+        struct_blob_parts: List[str] = []
+        for sf in st["fields"]:
+            for attr in sf.get("attrs", []):
+                struct_blob_parts.append(attr.get("raw") or "")
+                struct_blob_parts.extend(attr.get("kv", {}).values())
+        struct_blob = "\n".join(struct_blob_parts)
         for f in st["fields"]:
             fname = f["name"]
             ftype = f["ty"]
@@ -498,12 +919,19 @@ def _collect_findings_for_source(
             line = f["line"]
             snippet = f.get("raw") or _raw_line(raw_lines, line)
 
+            proofs = _manual_account_proofs(fname, related_blob)
+            if fname in cpi_peers:
+                proofs.add("cpi_peer")
+            if fname in cpi_auths:
+                proofs.add("cpi_authority")
+
             # SOL-001: Unchecked Signer / Authority Account
             if (
                 AUTH_NAME_RE.search(fname)
                 and ("AccountInfo" in ftype or "UncheckedAccount" in ftype)
                 and not _is_signer_enforced(attrs, ftype)
                 and not _is_pda_lookup_key_only(st, f)
+                and not _sol001_proven(proofs)
             ):
                 findings.append({
                     "rule_id": "SOL-001",
@@ -521,7 +949,7 @@ def _collect_findings_for_source(
             if (
                 re.search(r"(?<![A-Za-z])Account<", ftype)
                 and is_mut
-                and not _has_constraint(attrs, "has_one", "constraint", "seeds", "init", "address")
+                and not _has_constraint(attrs, "has_one", "constraint", "seeds", "init", "address", "close")
                 and not _is_bound_to_signer_via_sibling(st, fname)
                 and not any(t in ftype for t in ("TokenAccount", "Mint", "AssociatedTokenAccount"))
             ):
@@ -537,7 +965,12 @@ def _collect_findings_for_source(
                 })
 
             # SOL-004A: Untyped Program Account in Accounts struct
-            if any(k in fname.lower() for k in ("program", "dex", "amm", "token_prog")) and ("UncheckedAccount" in ftype or "AccountInfo" in ftype) and not _has_constraint(attrs, "address"):
+            if (
+                any(k in fname.lower() for k in ("program", "dex", "amm", "token_prog"))
+                and ("UncheckedAccount" in ftype or "AccountInfo" in ftype)
+                and not _has_constraint(attrs, "address")
+                and "address" not in proofs
+            ):
                 findings.append({
                     "rule_id": "SOL-004",
                     "severity": "HIGH",
@@ -570,7 +1003,9 @@ def _collect_findings_for_source(
                             k -= 1
                             continue
                         break
-                if not has_check:
+                # `close = destination` makes `destination` a lamport sink. Anchor's
+                # recommended close does not require a typed account or CHECK there.
+                if not has_check and fname not in _close_target_names(st) and not _sol007_proven(proofs):
                     findings.append({
                         "rule_id": "SOL-007",
                         "severity": "MEDIUM",
@@ -581,6 +1016,26 @@ def _collect_findings_for_source(
                         "root_cause": f"`{ftype}` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
                         "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
                     })
+
+            # SOL-013: raw AccountInfo named like a sysvar, with no address constraint or runtime ID check
+            sv_kind = _SYSVAR_KIND.get(fname.lower())
+            if (
+                sv_kind
+                and _is_raw_untyped_account(ftype)
+                and not _has_constraint(attrs, "address")
+                and not _sysvar_checked_in_body(sv_kind, related_blob)
+            ):
+                sv_ty = _SYSVAR_RUST_TYPE[sv_kind]
+                findings.append({
+                    "rule_id": "SOL-013",
+                    "severity": "HIGH",
+                    "title": f"Unverified Sysvar Account `{st['name']}.{fname}` (Sysvar Spoofing)",
+                    "line": line,
+                    "file": filename,
+                    "snippet": snippet,
+                    "root_cause": f"Sysvar `{fname}` is declared as raw `{ftype}` without `Sysvar<'info, {sv_ty}>`, `#[account(address = ...)]`, or a runtime `sysvar::{sv_kind}::ID` / `check_id` comparison. An attacker can pass a spoofed account containing forged {sv_kind} data.",
+                    "fix": f"Replace with `pub {fname}: Sysvar<'info, {sv_ty}>,` or compare `ctx.accounts.{fname}.key()` to `sysvar::{sv_kind}::ID`.",
+                })
 
             # SOL-010: PDA seed/bump collision
             for attr in attrs:
@@ -604,6 +1059,44 @@ def _collect_findings_for_source(
                     scope_hint = "scoped" if any(x in norm.lower() for x in ("authority", "owner", "user", "key()", "pubkey")) else "unscoped"
                     seen_seeds.setdefault(norm, []).append((st["name"], line, fname, scope_hint, filename))
 
+        # SOL-011: two mutable accounts of the same custom type with no alias guard
+        by_inner: Dict[str, List[Dict[str, Any]]] = {}
+        for f in st["fields"]:
+            inner = _account_inner_type(f.get("ty", ""))
+            if inner:
+                by_inner.setdefault(inner, []).append(f)
+        for inner_ty, group in by_inner.items():
+            if len(group) < 2:
+                continue
+            mutated = [f for f in group if _field_is_mutated(f["name"], f, related_blob)]
+            if len(mutated) < 2:
+                continue
+            emitted_inner = False
+            for i, fa in enumerate(mutated):
+                if emitted_inner:
+                    break
+                for fb in mutated[i + 1:]:
+                    if _alias_pair_guarded(fa["name"], fb["name"], struct_blob, related_blob):
+                        continue
+                    if _has_constraint(fa.get("attrs", []), "init", "address") or _has_constraint(fb.get("attrs", []), "init", "address"):
+                        continue
+                    seeds_a = _seeds_norm(fa)
+                    seeds_b = _seeds_norm(fb)
+                    if seeds_a and seeds_b and seeds_a != seeds_b:
+                        continue
+                    findings.append({
+                        "rule_id": "SOL-011",
+                        "severity": "HIGH",
+                        "title": f"Duplicate Mutable Accounts `{fa['name']}` & `{fb['name']}` (`{inner_ty}`) in `{st['name']}`",
+                        "line": fa["line"],
+                        "file": filename,
+                        "snippet": fa.get("raw") or _raw_line(raw_lines, fa["line"]),
+                        "root_cause": f"Both `{fa['name']}` and `{fb['name']}` are mutable `Account<'info, {inner_ty}>` fields with no aliasing constraint (`{fa['name']}.key() != {fb['name']}.key()`). Passing the same account twice causes stale-deserialization overwrite or double-crediting.",
+                        "fix": f"Add `#[account(constraint = {fa['name']}.key() != {fb['name']}.key() @ ErrorCode::DuplicateAccount)]` or `require_keys_neq!({fa['name']}.key(), {fb['name']}.key())`.",
+                    })
+                    emitted_inner = True
+                    break
+
     # Body-level rules operate strictly on comment/string-stripped clean lines
     local_structs = parsed["accounts_structs"]
     local_has_anchor_close = any(
@@ -618,12 +1111,44 @@ def _collect_findings_for_source(
         if _is_validated_t2022_field(f)
     }
 
+    pda_sharing_emitted: set = set()
+    init_rewrite_emitted: set = set()
+    program_has_force_defund = bool(FORCE_DEFUND_GUARD_RE.search(clean_source))
+    enum_interior = _enum_interior_lines(clean_lines)
+
     for idx, code in enumerate(clean_lines, 1):
         snippet = _raw_line(raw_lines, idx)
         fn = _enclosing_function(parsed["functions"], idx)
         fn_body = fn["body"] if fn else clean_source
+        fn_key = fn["start_line"] if fn else 0
         ctx_struct_name = _extract_context_struct_name(fn)
         ctx_fields = structs_by_name.get(ctx_struct_name, {}) if ctx_struct_name else {}
+
+        # SOL-012: manual Borsh rewrite of an untyped account with no init guard
+        if fn and fn_key not in init_rewrite_emitted and "try_from_slice" in code:
+            init_rewrite_emitted.add(fn_key)
+            if not _has_init_guard(fn_body):
+                for acct in _manual_rewrite_accounts(fn_body):
+                    field = ctx_fields.get(acct)
+                    if field is None:
+                        for st in local_structs:
+                            field = next((sf for sf in st["fields"] if sf["name"] == acct), None)
+                            if field is not None:
+                                break
+                    if not field or not _is_raw_untyped_account(field.get("ty", "")):
+                        continue
+                    if _has_constraint(field.get("attrs", []), "init"):
+                        continue
+                    findings.append({
+                        "rule_id": "SOL-012",
+                        "severity": "CRITICAL",
+                        "title": f"Missing Initialization Guard on Manual Account Write (`{acct}`)",
+                        "line": idx,
+                        "file": filename,
+                        "snippet": snippet,
+                        "root_cause": f"`{fn['name']}` deserializes and re-serializes raw AccountInfo `{acct}` without Anchor `#[account(init, ...)]` or an `is_initialized` / discriminator check, so a caller can overwrite an existing account's authority.",
+                        "fix": f"Use `#[account(init, payer = authority, space = 8 + State::INIT_SPACE)] pub {acct}: Account<'info, State>,` or reject already-initialized accounts before writing.",
+                    })
 
         # SOL-003: Unchecked arithmetic on financial state variable
         if FINANCIAL_VAR_RE.search(code) and ARITH_ASSIGN_RE.search(code) and not CHECKED_ARITH_RE.search(code):
@@ -661,9 +1186,14 @@ def _collect_findings_for_source(
             re.search(r"\.assign\s*\([^)]*system_program", fn_body)
             and re.search(r"\.realloc\s*\(\s*0\b", fn_body)
         )
+        writes_closed_disc = "CLOSED_ACCOUNT_DISCRIMINATOR" in fn_body
+        # Writing the closed discriminator is not enough: Anchor re-serializes a
+        # typed `Account<T>` on exit unless a later instruction refuses to move
+        # lamports unless the discriminator is still CLOSED (force-defund).
+        revival_open = (not writes_closed_disc) or (not program_has_force_defund)
         if (
             re.search(r"lamports\.borrow_mut\(\)\s*=\s*0", code)
-            and "CLOSED_ACCOUNT_DISCRIMINATOR" not in fn_body
+            and revival_open
             and not has_modern_close
             and not struct_has_close
         ):
@@ -674,8 +1204,24 @@ def _collect_findings_for_source(
                 "line": idx,
                 "file": filename,
                 "snippet": snippet,
-                "root_cause": "Zeroing lamports manually without erasing account data and writing `CLOSED_ACCOUNT_DISCRIMINATOR` allows an attacker to refund lamports in the same transaction and revive stale state.",
-                "fix": "Use Anchor's declarative `#[account(mut, close = destination)]` constraint instead of manual lamport manipulation.",
+                "root_cause": "Zeroing lamports manually without Anchor `close = ...` leaves the account revivable: refunded lamports in the same transaction restore rent exemption, and a typed `Account<T>` re-serializes stale data on exit unless a force-defund path checks `CLOSED_ACCOUNT_DISCRIMINATOR` before moving lamports.",
+                "fix": "Use Anchor's declarative `#[account(mut, close = destination)]`. If you must close manually, zero data, write `CLOSED_ACCOUNT_DISCRIMINATOR`, and ship a `force_defund` instruction that rejects any account whose discriminator is not closed.",
+            })
+
+        # SOL-010B: CPI signer seeds scoped only by a shared mint (PDA sharing).
+        if fn_key not in pda_sharing_emitted and _has_shared_mint_pda_signer(fn_body) and (
+            "with_signer" in code or "invoke_signed" in code
+        ):
+            pda_sharing_emitted.add(fn_key)
+            findings.append({
+                "rule_id": "SOL-010",
+                "severity": "HIGH",
+                "title": "Shared PDA Signer Seeds (Mint-Scoped Authority Collision)",
+                "line": idx,
+                "file": filename,
+                "snippet": snippet,
+                "root_cause": "`with_signer` derives its PDA from a shared mint (`.mint.as_ref()`) and no unique authority or withdraw-destination key. Every pool for that mint shares one signer, so one pool can sign transfers for another.",
+                "fix": "Bind the pool with `seeds = [withdraw_destination.key().as_ref()], bump = pool.bump` and sign with that same unique key, not the mint alone.",
             })
 
         # SOL-004B: Raw invoke() with dynamic instruction program_id (same rule family SOL-004)
@@ -684,7 +1230,7 @@ def _collect_findings_for_source(
         if (
             m_inv
             and "CpiContext::new" not in fn_body
-            and not _is_typed_raw_invoke(clean_source, clean_starts[idx - 1], m_inv.start(), fn_start_offset, ctx_fields)
+            and not _is_typed_raw_invoke(clean_source, clean_starts[idx - 1], m_inv.start(), fn_start_offset, ctx_fields, fn_body)
         ):
             findings.append({
                 "rule_id": "SOL-004",
@@ -697,9 +1243,16 @@ def _collect_findings_for_source(
                 "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`.",
             })
 
-        # SOL-008A: Dangerous Token-2022 extensions (TransferHook / PermanentDelegate)
+        # SOL-008A: Dangerous Token-2022 extensions (TransferHook / PermanentDelegate).
+        # Skip #[error_code] enum variants and ErrorCode:: paths. Those names are not
+        # extension configuration (Orca whirlpool errors.rs false positives).
         m_ext = DANGEROUS_T2022_RE.search(code)
-        if m_ext:
+        if (
+            m_ext
+            and fn is not None
+            and idx not in enum_interior
+            and _t2022_extension_mention_is_operational(code)
+        ):
             context = "\n".join(clean_lines[max(0, idx - 6) : min(len(clean_lines), idx + 5)])
             if not VALIDATION_RE.search(context):
                 ext = {"transfer_hook": "TransferHook", "permanent_delegate": "PermanentDelegate"}.get(m_ext.group(1), m_ext.group(1))
@@ -850,6 +1403,99 @@ def _seed_collision_findings(
     return findings
 
 
+def _cargo_release_overflow(data: Dict[str, Any]) -> Optional[bool]:
+    """Return [profile.release] overflow-checks, or None when the key is absent.
+
+    Rust's release profile defaults to overflow-checks = false. Dev/test
+    profiles do not change release SBF / `anchor build` bytecode.
+    """
+    profile = data.get("profile")
+    if not isinstance(profile, dict):
+        return None
+    release = profile.get("release")
+    if not isinstance(release, dict):
+        return None
+    val = release.get("overflow-checks")
+    if isinstance(val, bool):
+        return val
+    return None
+
+
+def release_overflow_checks_enabled(start: str) -> bool:
+    """True when Cargo's effective release profile enables overflow checks.
+
+    Cargo reads [profile.*] only from the workspace root. A member manifest's
+    [profile.release] is ignored while that package is in a workspace. If no
+    [workspace] ancestor exists, the nearest package manifest applies.
+    The walk stops at a `.git` directory so a benchmark snippet cannot inherit
+    an unrelated parent crate.
+    """
+    cur = os.path.abspath(start)
+    if os.path.isfile(cur):
+        cur = os.path.dirname(cur)
+    nearest: Optional[Dict[str, Any]] = None
+    workspace: Optional[Dict[str, Any]] = None
+    for _ in range(16):
+        cargo = os.path.join(cur, "Cargo.toml")
+        if os.path.isfile(cargo):
+            try:
+                with open(cargo, "rb") as fh:
+                    data = tomllib.load(fh)
+            except (OSError, tomllib.TOMLDecodeError):
+                data = None
+            if isinstance(data, dict):
+                if nearest is None:
+                    nearest = data
+                ws = data.get("workspace")
+                if isinstance(ws, dict):
+                    workspace = data
+                    break
+        if os.path.isdir(os.path.join(cur, ".git")):
+            break
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    chosen = workspace if workspace is not None else nearest
+    if not isinstance(chosen, dict):
+        return False
+    return _cargo_release_overflow(chosen) is True
+
+
+def _files_with_release_overflow_checks(
+    files: Dict[str, str],
+    files_or_dir: Any,
+    source_root: Optional[str],
+) -> set:
+    """Relative report filenames whose on-disk crate enables release overflow checks."""
+    names: set = set()
+
+    def consider(name: str, abs_path: str) -> None:
+        if abs_path and os.path.isfile(abs_path) and release_overflow_checks_enabled(abs_path):
+            names.add(name)
+
+    if isinstance(files_or_dir, (str, os.PathLike)):
+        base = os.path.abspath(os.fspath(files_or_dir))
+        if os.path.isdir(base):
+            for rel in files:
+                consider(rel, os.path.join(base, rel))
+        elif os.path.isfile(base):
+            for rel in files:
+                consider(rel, base)
+    root = os.path.abspath(source_root) if source_root else None
+    if root and os.path.isdir(root):
+        for rel in files:
+            if os.path.isabs(rel):
+                consider(rel, rel)
+            else:
+                consider(rel, os.path.join(root, rel))
+    elif not isinstance(files_or_dir, (str, os.PathLike)):
+        for rel in files:
+            if os.path.isabs(rel):
+                consider(rel, rel)
+    return names
+
+
 def _normalize_files(files_or_dir: Any) -> Dict[str, str]:
     if isinstance(files_or_dir, (str, os.PathLike)):
         return scan_project_dir(os.fspath(files_or_dir))
@@ -895,7 +1541,7 @@ def _finalize(findings: List[Dict[str, Any]], files: Dict[str, str], lines_scann
     }
 
 
-def audit_anchor_project(files_or_dir: Any) -> Dict[str, Any]:
+def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None) -> Dict[str, Any]:
     files = _normalize_files(files_or_dir)
     if not files:
         return _finalize([], {}, 0, "<empty>")
@@ -920,7 +1566,22 @@ def audit_anchor_project(files_or_dir: Any) -> Dict[str, Any]:
     for filename, source in files.items():
         findings.extend(_collect_findings_for_source(source, filename, parsed=parsed_map[filename], ctx=ctx))
     findings.extend(_seed_collision_findings(ctx["seen_seeds"], lines_by_file))
-    return _finalize(findings, files, total_lines, next(iter(files)))
+    covered = _files_with_release_overflow_checks(files, files_or_dir, source_root)
+    suppressed = 0
+    if covered:
+        kept: List[Dict[str, Any]] = []
+        for finding in findings:
+            if finding.get("rule_id") == "SOL-003" and finding.get("file") in covered:
+                suppressed += 1
+                continue
+            kept.append(finding)
+        findings = kept
+    report = _finalize(findings, files, total_lines, next(iter(files)))
+    if covered:
+        # Silent wrap is the SOL-003 threat. Release overflow-checks panic instead.
+        report["release_overflow_checks"] = True
+        report["sol003_suppressed"] = suppressed
+    return report
 
 
 def audit_anchor_source(source: str, filename: str = "lib.rs") -> Dict[str, Any]:

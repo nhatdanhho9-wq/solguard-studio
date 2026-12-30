@@ -1,0 +1,103 @@
+{
+  "elapsed_ms": 4.39,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-010",
+        "severity": "HIGH",
+        "title": "PDA Seed Missing Canonical `bump` Constraint on `TouchPda.vault`",
+        "line": 13,
+        "col": 9,
+        "end_line": 13,
+        "file": "src/lib.rs",
+        "snippet": "pub vault: Account<'info, VaultState>,",
+        "root_cause": "`seeds = [b\"vault\", authority.key().as_ref()]` is declared without a `bump` constraint, allowing non-canonical PDA derivation and potential account collision/spoofing.",
+        "fix": "Add `bump = vault.bump` (or `bump`) to the #[account(seeds = ..., bump = ...)] constraint and store the canonical bump.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -13,1 +13,2 @@\n-pub vault: Account<'info, VaultState>,\n+#[account(mut, seeds = [b\"vault\", authority.key().as_ref()], bump = vault.bump)]\n+pub vault: Account<'info, VaultState>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "touch",
+          "accounts_struct": "TouchPda",
+          "vulnerable_field": "vault",
+          "missing_constraint": "bump / bump = account.bump",
+          "exploit_steps": [
+            "PDA `vault` defines `seeds = [b\"vault\", authority.key().as_ref()]` without enforcing canonical bump verification.",
+            "Attacker supplies or derives a secondary non-canonical PDA for the same seeds.",
+            "State isolation breaks across duplicate PDAs."
+          ],
+          "impact": "Shadow PDA creation, state bypass, or fund lock/drain."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "TouchPda",
+          "file": "src/lib.rs",
+          "line": 11,
+          "fields": [
+            {
+              "name": "vault",
+              "ty": "Account<'info, VaultState>",
+              "line": 13,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "seeds = [b\"vault\", authority.key().as_ref()]"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 14,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "touch",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 8,
+          "context_struct": "TouchPda",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "TouchPda",
+          "from_field": "vault",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

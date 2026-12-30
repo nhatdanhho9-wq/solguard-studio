@@ -1,0 +1,11 @@
+{
+  "case_id": "sol004_typed_spl_invoke_signed__secure",
+  "suite": "solguard_extended",
+  "category": "sol004_typed_spl_invoke_signed",
+  "variant": "secure",
+  "vuln_class": "Typed SPL Token-2022 Raw invoke_signed With Interface<TokenInterface> (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

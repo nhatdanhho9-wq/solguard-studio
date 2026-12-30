@@ -1,0 +1,449 @@
+"use strict";
+
+const assert = require("assert");
+const fs = require("fs");
+const Module = require("module");
+const os = require("os");
+const path = require("path");
+
+const EXT_ROOT = path.resolve(__dirname, "..");
+const SOLGUARD_ROOT = path.resolve(EXT_ROOT, "..");
+
+// Lightweight faithful VS Code API host harness for headless verification
+function createVscodeMock() {
+  const registeredProviders = { codeActions: null, hover: null };
+  const registeredCommands = new Map();
+  const diagnosticMap = new Map();
+  const openedDocs = [];
+  const statusBarItems = [];
+
+  class Position {
+    constructor(line, character) {
+      this.line = line;
+      this.character = character;
+    }
+  }
+  class Range {
+    constructor(a, b, c, d) {
+      if (a instanceof Position && b instanceof Position) {
+        this.start = a;
+        this.end = b;
+      } else {
+        this.start = new Position(a, b);
+        this.end = new Position(c, d);
+      }
+    }
+    contains(pos) {
+      return pos.line >= this.start.line && pos.line <= this.end.line;
+    }
+  }
+  class Uri {
+    constructor(fsPath, scheme = "file") {
+      this.fsPath = fsPath;
+      this.path = fsPath;
+      this.scheme = scheme;
+    }
+    static file(p) {
+      return new Uri(p, "file");
+    }
+    static parse(v) {
+      return new Uri(v, "https");
+    }
+    toString() {
+      return `${this.scheme}://${this.fsPath}`;
+    }
+  }
+  class Diagnostic {
+    constructor(range, message, severity = 0) {
+      this.range = range;
+      this.message = message;
+      this.severity = severity;
+    }
+  }
+  class WorkspaceEdit {
+    constructor() {
+      this.edits = [];
+    }
+    replace(uri, range, newText) {
+      this.edits.push({ type: "replace", uri, range, newText });
+    }
+    insert(uri, position, newText) {
+      this.edits.push({ type: "insert", uri, position, newText });
+    }
+  }
+  class CodeAction {
+    constructor(title, kind) {
+      this.title = title;
+      this.kind = kind;
+    }
+  }
+  class MarkdownString {
+    constructor(value = "") {
+      this.value = value;
+      this.isTrusted = false;
+    }
+    appendMarkdown(v) {
+      this.value += v;
+      return this;
+    }
+    appendCodeblock(v, lang = "") {
+      this.value += `\n\`\`\`${lang}\n${v}\n\`\`\`\n`;
+      return this;
+    }
+  }
+  class Hover {
+    constructor(contents, range) {
+      this.contents = contents;
+      this.range = range;
+    }
+  }
+
+  const vscodeMock = {
+    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+    StatusBarAlignment: { Left: 1, Right: 2 },
+    CodeActionKind: { QuickFix: { value: "quickfix" } },
+    Position,
+    Range,
+    Uri,
+    Diagnostic,
+    WorkspaceEdit,
+    CodeAction,
+    MarkdownString,
+    Hover,
+    languages: {
+      createDiagnosticCollection(name) {
+        return {
+          name,
+          set(uri, diags) {
+            diagnosticMap.set(uri.fsPath, diags || []);
+          },
+          delete(uri) {
+            diagnosticMap.delete(uri.fsPath);
+          },
+          clear() {
+            diagnosticMap.clear();
+          },
+          dispose() {},
+        };
+      },
+      registerCodeActionsProvider(_sel, provider) {
+        registeredProviders.codeActions = provider;
+        return { dispose() {} };
+      },
+      registerHoverProvider(_sel, provider) {
+        registeredProviders.hover = provider;
+        return { dispose() {} };
+      },
+    },
+    commands: {
+      registerCommand(cmd, cb) {
+        registeredCommands.set(cmd, cb);
+        return { dispose() {} };
+      },
+    },
+    window: {
+      activeTextEditor: undefined,
+      createStatusBarItem() {
+        const item = { text: "", tooltip: "", command: "", show() {}, hide() {}, dispose() {} };
+        statusBarItems.push(item);
+        return item;
+      },
+      createOutputChannel() {
+        return { appendLine() {}, show() {}, dispose() {} };
+      },
+      async showInformationMessage() {},
+      async showWarningMessage() {},
+      async showErrorMessage() {},
+      async showTextDocument(doc) {
+        openedDocs.push(doc);
+        return { document: doc };
+      },
+    },
+    workspace: {
+      workspaceFolders: [{ uri: Uri.file(SOLGUARD_ROOT), name: "solguard-studio" }],
+      getConfiguration() {
+        return {
+          get(key, defVal) {
+            if (key === "cliDir") return SOLGUARD_ROOT;
+            return defVal;
+          },
+        };
+      },
+      onDidOpenTextDocument() {
+        return { dispose() {} };
+      },
+      onDidSaveTextDocument() {
+        return { dispose() {} };
+      },
+      onDidCloseTextDocument() {
+        return { dispose() {} };
+      },
+      async openTextDocument(opts) {
+        return opts;
+      },
+    },
+    _state: { registeredProviders, registeredCommands, diagnosticMap, openedDocs, statusBarItems },
+  };
+  return vscodeMock;
+}
+
+function makeTextDocument(filePath, Uri, Position, Range) {
+  const text = fs.readFileSync(filePath, "utf-8");
+  const lines = text.split(/\r?\n/);
+  return {
+    uri: Uri.file(filePath),
+    fileName: filePath,
+    languageId: "rust",
+    lineCount: lines.length,
+    lineAt(idx) {
+      const t = lines[idx] || "";
+      return {
+        lineNumber: idx,
+        text: t,
+        range: new Range(new Position(idx, 0), new Position(idx, t.length)),
+      };
+    },
+    getText() {
+      return text;
+    },
+  };
+}
+
+async function run() {
+  const mock = createVscodeMock();
+  const origLoad = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (request === "vscode") return mock;
+    return origLoad.apply(this, arguments);
+  };
+
+  const ext = require(path.join(EXT_ROOT, "out", "extension.js"));
+  const context = { subscriptions: [], extensionPath: EXT_ROOT };
+  const api = ext.activate(context);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "solguard-vscode-test-"));
+  const vulnPath = path.join(tmpDir, "vuln_vault.rs");
+  const securePath = path.join(tmpDir, "secure_vault.rs");
+
+  const vulnSrc = `use anchor_lang::prelude::*;
+#[program]
+pub mod vuln {
+    use super::*;
+    pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+        let vault = &mut ctx.accounts.vault;
+        vault.balance = vault.balance - amount;
+        Ok(())
+    }
+}
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut)]
+    pub vault: Account<'info, VaultState>,
+    pub authority: AccountInfo<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
+`;
+
+  const secureSrc = `use anchor_lang::prelude::*;
+#[program]
+pub mod safe_vault {
+    use super::*;
+    pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+        let vault = &mut ctx.accounts.vault;
+        vault.balance = vault.balance.checked_sub(amount).ok_or(ErrorCode::Underflow)?;
+        Ok(())
+    }
+}
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump = vault.bump, has_one = authority)]
+    pub vault: Account<'info, VaultState>,
+    pub authority: Signer<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
+`;
+
+  fs.writeFileSync(vulnPath, vulnSrc, "utf-8");
+  fs.writeFileSync(securePath, secureSrc, "utf-8");
+
+  // 1. Audit vulnerable Anchor program
+  const vulnDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range);
+  const vulnReport = await api.auditDocument(vulnDoc);
+  assert(vulnReport, "Expected non-null vulnerable audit report");
+  assert(vulnReport.total_findings >= 3, `Expected >= 3 findings, got ${vulnReport.total_findings}`);
+  const diags = mock._state.diagnosticMap.get(vulnPath) || [];
+  assert.strictEqual(diags.length, vulnReport.total_findings, "Diagnostics count must match findings");
+
+  const ruleIds = new Set(vulnReport.findings.map((f) => f.rule_id));
+  assert(ruleIds.has("SOL-001"), "Expected SOL-001 diagnostic");
+  assert(ruleIds.has("SOL-002"), "Expected SOL-002 diagnostic");
+  assert(ruleIds.has("SOL-003"), "Expected SOL-003 diagnostic");
+
+  // 2. Verify CodeActionProvider generates real QuickFix WorkspaceEdit on SOL-001 line
+  const sol001 = vulnReport.findings.find((f) => f.rule_id === "SOL-001");
+  const line0 = sol001.line - 1;
+  const actions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    vulnDoc,
+    new mock.Range(line0, 0, line0, 40),
+    { diagnostics: diags }
+  );
+  const quickFix = actions.find((a) => a.title.includes("Quick Fix [SOL-001]"));
+  assert(quickFix && quickFix.edit && quickFix.edit.edits.length === 1, "Expected QuickFix WorkspaceEdit for SOL-001");
+  assert(
+    quickFix.edit.edits[0].newText.includes("Signer<'info>"),
+    `Expected Signer<'info> replacement, got: ${quickFix.edit.edits[0].newText}`
+  );
+
+  // 3. Verify HoverProvider returns pinpoint Vulnerable Target, Attack-Path & unified diff Markdown
+  const hover = mock._state.registeredProviders.hover.provideHover(vulnDoc, new mock.Position(line0, 8));
+  assert(hover && hover.contents.value.includes("Attack Path"), "Expected Attack Path hover content");
+  assert(
+    hover.contents.value.includes("**Vulnerable Target:** `fn withdraw() -> Withdraw.authority`"),
+    `Expected pinpoint Vulnerable Target in hover, got:\n${hover.contents.value}`
+  );
+  assert(hover.contents.value.includes("Signer<'info>"), "Expected Signer<'info> fix in hover");
+
+  // 4. Verify Preview Unified Diff command opens a diff document
+  const previewCmd = mock._state.registeredCommands.get("solguard.previewFixDiff");
+  await previewCmd(sol001);
+  assert(mock._state.openedDocs.length === 1, "Expected previewFixDiff to open virtual diff document");
+  assert(mock._state.openedDocs[0].language === "diff", "Expected diff language mode");
+  assert(mock._state.openedDocs[0].content.includes("Signer<'info>"), "Expected unified diff content");
+
+  // 5. Audit hardened Anchor program -> 0 findings, 100/100 score
+  const secureDoc = makeTextDocument(securePath, mock.Uri, mock.Position, mock.Range);
+  const secureReport = await api.auditDocument(secureDoc);
+  assert.strictEqual(secureReport.total_findings, 0, `Expected 0 findings on secure vault, got ${JSON.stringify(secureReport.findings)}`);
+  assert.strictEqual(secureReport.security_score, 100, "Expected 100/100 score on secure vault");
+  assert(mock._state.statusBarItems[0].text.includes("100/100"), "Expected status bar to reflect 100/100");
+
+  // 6. Verify auto engine detects SOL-011..SOL-013 and emits real Quick-Fix WorkspaceEdits (not generic comments)
+  const dupPath = path.join(tmpDir, "dup_mut.rs");
+  const dupSrc = `use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct UpdatePair<'info> {
+    #[account(mut, has_one = authority)]
+    pub user_a: Account<'info, UserAccount>,
+    #[account(mut, has_one = authority)]
+    pub user_b: Account<'info, UserAccount>,
+    pub authority: Signer<'info>,
+}
+#[account]
+pub struct UserAccount { pub authority: Pubkey, pub data: u64 }
+`;
+  fs.writeFileSync(dupPath, dupSrc, "utf-8");
+  const dupDoc = makeTextDocument(dupPath, mock.Uri, mock.Position, mock.Range);
+  const dupReport = await api.auditDocument(dupDoc);
+  assert(dupReport, "Expected non-null duplicate-mutable report");
+  const sol011 = dupReport.findings.find((f) => f.rule_id === "SOL-011");
+  assert(sol011, `Expected SOL-011 finding, got ${JSON.stringify(dupReport.findings)}`);
+  const dupLine0 = sol011.line - 1;
+  const dupDiags = mock._state.diagnosticMap.get(dupPath) || [];
+  const dupActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    dupDoc,
+    new mock.Range(dupLine0, 0, dupLine0, 40),
+    { diagnostics: dupDiags }
+  );
+  const dupQuickFix = dupActions.find((a) => a.title.includes("Quick Fix [SOL-011]"));
+  assert(dupQuickFix && dupQuickFix.edit && dupQuickFix.edit.edits.length === 1, "Expected QuickFix WorkspaceEdit for SOL-011");
+  assert(
+    dupQuickFix.edit.edits[0].newText.includes("constraint = user_a.key() != user_b.key()"),
+    `Expected real SOL-011 non-aliasing constraint QuickFix, got: ${dupQuickFix.edit.edits[0].newText}`
+  );
+
+  const sysvarPath = path.join(tmpDir, "sysvar_spoof.rs");
+  const sysvarSrc = `use anchor_lang::prelude::*;
+#[program]
+pub mod check_rent {
+    use super::*;
+    pub fn check(ctx: Context<CheckRent>) -> Result<()> {
+        msg!("{}", ctx.accounts.rent.key());
+        Ok(())
+    }
+}
+#[derive(Accounts)]
+pub struct CheckRent<'info> {
+    pub rent: AccountInfo<'info>,
+}
+`;
+  fs.writeFileSync(sysvarPath, sysvarSrc, "utf-8");
+  const sysvarDoc = makeTextDocument(sysvarPath, mock.Uri, mock.Position, mock.Range);
+  const sysvarReport = await api.auditDocument(sysvarDoc);
+  const sol013 = sysvarReport && sysvarReport.findings.find((f) => f.rule_id === "SOL-013");
+  assert(sol013, `Expected SOL-013 finding, got ${JSON.stringify(sysvarReport && sysvarReport.findings)}`);
+  const svLine0 = sol013.line - 1;
+  const svDiags = mock._state.diagnosticMap.get(sysvarPath) || [];
+  const svActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    sysvarDoc,
+    new mock.Range(svLine0, 0, svLine0, 40),
+    { diagnostics: svDiags }
+  );
+  const svQuickFix = svActions.find((a) => a.title.includes("Quick Fix [SOL-013]"));
+  assert(svQuickFix && svQuickFix.edit && svQuickFix.edit.edits.length === 1, "Expected QuickFix WorkspaceEdit for SOL-013");
+  assert(
+    svQuickFix.edit.edits[0].newText.includes("Sysvar<'info, Rent>"),
+    `Expected real SOL-013 Sysvar<'info, Rent> QuickFix, got: ${svQuickFix.edit.edits[0].newText}`
+  );
+
+  // 7. Verify explicit 'rust-syn' engine alias works cleanly (parity with CLI/API/pre-commit)
+  const scannerMod = require(path.join(EXT_ROOT, "out", "scanner.js"));
+  const rustSynReport = await scannerMod.runSolGuardScan(dupPath, "python3", SOLGUARD_ROOT, "rust-syn");
+  assert(
+    String(rustSynReport.engine || "").includes("rust"),
+    `Expected rust-syn engine identifier, got: ${rustSynReport.engine}`
+  );
+  assert(
+    rustSynReport.findings.some((f) => f.rule_id === "SOL-011"),
+    "Expected SOL-011 under explicit rust-syn engine"
+  );
+
+  // 8. Verify unsaved (isDirty) editor buffer audits in-memory text without requiring save-to-disk
+  const dirtyFixedLines = secureSrc.split(/\r?\n/);
+  const dirtyDoc = {
+    uri: mock.Uri.file(vulnPath), // Disk file is still vulnerable!
+    fileName: vulnPath,
+    languageId: "rust",
+    isDirty: true,
+    lineCount: dirtyFixedLines.length,
+    lineAt(idx) {
+      const t = dirtyFixedLines[idx] || "";
+      return {
+        lineNumber: idx,
+        text: t,
+        range: new mock.Range(new mock.Position(idx, 0), new mock.Position(idx, t.length)),
+      };
+    },
+    getText() {
+      return secureSrc;
+    },
+  };
+  const dirtyReport = await api.auditDocument(dirtyDoc);
+  assert(dirtyReport, "Expected non-null dirty-buffer audit report");
+  assert.strictEqual(
+    dirtyReport.total_findings,
+    0,
+    `Expected 0 findings when unsaved buffer fixes disk vulns, got ${JSON.stringify(dirtyReport.findings)}`
+  );
+  assert.strictEqual(dirtyReport.security_score, 100, "Expected 100/100 score on dirty fixed buffer");
+
+  // 9. Verify pure-Python fallback also attaches pinpoint Vulnerable Target on hover/patch
+  const pyReport = await scannerMod.runSolGuardScan(vulnPath, "python3", SOLGUARD_ROOT, "python");
+  assert.strictEqual(pyReport.engine, "python-stdlib", `Expected python-stdlib engine, got ${pyReport.engine}`);
+  const pySol001 = pyReport.findings.find((f) => f.rule_id === "SOL-001");
+  assert(
+    pySol001 && pySol001.patch && pySol001.patch.attack_path.target_label === "fn withdraw() -> Withdraw.authority",
+    `Expected pinpoint Python attack_path target_label, got ${JSON.stringify(pySol001 && pySol001.patch && pySol001.patch.attack_path)}`
+  );
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  console.log(
+    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-011,SOL-013) hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
+  );
+}
+
+run().catch((err) => {
+  console.error("VSCODE_EXTENSION_TEST FAIL:", err);
+  process.exit(1);
+});

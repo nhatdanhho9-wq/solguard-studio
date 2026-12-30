@@ -1,0 +1,11 @@
+{
+  "case_id": "sol004_typed_program__secure",
+  "suite": "solguard_v2",
+  "category": "sol004_typed_program",
+  "variant": "secure",
+  "vuln_class": "Arbitrary CPI",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio"
+}

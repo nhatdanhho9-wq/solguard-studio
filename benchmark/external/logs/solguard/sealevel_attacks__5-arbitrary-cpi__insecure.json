@@ -1,0 +1,91 @@
+{
+  "elapsed_ms": 12.51,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 35,
+    "security_score": 0,
+    "grade": "F",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 2,
+      "MEDIUM": 4,
+      "LOW": 0
+    },
+    "total_findings": 7,
+    "findings": [
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.source` Missing `/// CHECK:` Safety Invariant",
+        "line": 31,
+        "file": "src/lib.rs",
+        "snippet": "source: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants."
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.destination` Missing `/// CHECK:` Safety Invariant",
+        "line": 32,
+        "file": "src/lib.rs",
+        "snippet": "destination: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants."
+      },
+      {
+        "rule_id": "SOL-001",
+        "severity": "CRITICAL",
+        "title": "Missing Signer Verification on `Cpi.authority`",
+        "line": 33,
+        "file": "src/lib.rs",
+        "snippet": "authority: AccountInfo<'info>,",
+        "root_cause": "`authority` is declared as `AccountInfo<'info>` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
+        "fix": "Replace with `pub authority: Signer<'info>,` to enforce cryptographic Ed25519 signature validation."
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.authority` Missing `/// CHECK:` Safety Invariant",
+        "line": 33,
+        "file": "src/lib.rs",
+        "snippet": "authority: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants."
+      },
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Arbitrary CPI Program Spoofing via Untyped `Cpi.token_program`",
+        "line": 34,
+        "file": "src/lib.rs",
+        "snippet": "token_program: AccountInfo<'info>,",
+        "root_cause": "`token_program` uses `AccountInfo<'info>` instead of typed `Program<'info, Token>` (or `#[account(address = ...)]`). An attacker can supply a malicious program ID during CPI.",
+        "fix": "Use typed `pub token_program: Program<'info, Token>,` or constrain `#[account(address = expected_program::ID)]`."
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Cpi.token_program` Missing `/// CHECK:` Safety Invariant",
+        "line": 34,
+        "file": "src/lib.rs",
+        "snippet": "token_program: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants."
+      },
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Raw `invoke()` CPI Without Typed `CpiContext` Verification",
+        "line": 11,
+        "file": "src/lib.rs",
+        "snippet": "solana_program::program::invoke(",
+        "root_cause": "Raw `solana_program::program::invoke` bypasses Anchor's `Program<'info, T>` program-ID validation, risking arbitrary CPI redirection.",
+        "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`."
+      }
+    ]
+  }
+}

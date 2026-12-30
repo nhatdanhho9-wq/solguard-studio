@@ -1,49 +1,56 @@
 # SolGuard Studio — Labeled Benchmark & Accuracy Report (`F06`)
-Generated: `2026-12-28 16:18:09 +07` | Dataset: `44` labeled Anchor programs (`coral-xyz/sealevel-attacks` + `solguard_extended`) | Total scan time: `100.34 ms`
+Generated: `2026-12-30 02:27:33 +07` | Dataset: `92` labeled Anchor programs (`coral-xyz/sealevel-attacks` + `solguard_extended` + `solguard_v2`) | Total scan time: `504.52 ms`
 
 ## 1. Executive Summary (Measured Truth — Zero Fabricated Numbers)
 
 | Benchmark Slice | TP | FP | FN | TN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **In-Scope Rules (`SOL-001..010`, Anchor Idiomatic)** | 12 | 1 | 3 | 11 | 92.3% | 80.0% | 85.7% |
-| **In-Scope Rules (incl. Raw-`AccountInfo` Manual `secure/` Variants)** | 12 | 7 | 3 | 13 | 63.2% | 80.0% | 70.6% |
-| **Full `coral-xyz/sealevel-attacks` (All 11 Classes / 35 Programs)** | 11 | 9 | 2 | 13 | 55.0% | 84.6% | 66.7% |
-| **Rule-Level Micro Overall (`SOL-001..010` In-Scope Idiomatic)** | 12 | 2 | 3 | — | 85.7% | 80.0% | 82.8% |
+| **In-Scope Rules (`SOL-001..013`, Anchor Idiomatic)** | 42 | 0 | 0 | 39 | 100.0% | 100.0% | 100.0% |
+| **In-Scope Rules (incl. Raw-`AccountInfo` Manual `secure/` Variants)** | 42 | 1 | 0 | 49 | 97.7% | 100.0% | 98.8% |
+| **Full `coral-xyz/sealevel-attacks` (All 11 Classes / 35 Programs)** | 13 | 1 | 0 | 21 | 92.9% | 100.0% | 96.3% |
+| **Rule-Level Micro Overall (`SOL-001..013` In-Scope Idiomatic)** | 42 | 0 | 0 | — | 100.0% | 100.0% | 100.0% |
 
-- **Production Real-World Corpus (`benchmark_sandbox/real_corpus`):** `111` real Anchor `.rs` files (`9768` LOC) scanned in `740.74 ms` -> **`3` total findings** (`2` genuine Token-2022 `SetAuthority` advisories + `1` CPI signer advisory; down from `48` before F05 precision hardening).
+- **Production Real-World Corpus (`benchmark_sandbox/real_corpus`):** `111` real Anchor `.rs` files (`9768` LOC) scanned in `1670.81 ms` -> **`4` total findings** (rule mix: `{'SOL-008': 2, 'SOL-003': 1, 'SOL-009': 1}`; down from `48` before F05 precision hardening; gate is `<= 8`).
 
-## 2. Per-Rule Accuracy (`SOL-001..SOL-010`, In-Scope Idiomatic Cases)
+## 2. Per-Rule Accuracy (`SOL-001..SOL-013`, In-Scope Idiomatic Cases)
 
 | Rule | TP | FP | FN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|
-| `SOL-001` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| `SOL-002` | 1 | 1 | 0 | 50.0% | 100.0% | 66.7% |
-| `SOL-003` | 0 | 0 | 1 | 100.0% | 0.0% | 0.0% |
-| `SOL-004` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| `SOL-005` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| `SOL-006` | 2 | 0 | 1 | 100.0% | 66.7% | 80.0% |
-| `SOL-007` | 3 | 1 | 0 | 75.0% | 100.0% | 85.7% |
-| `SOL-008` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| `SOL-009` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| `SOL-010` | 1 | 0 | 1 | 100.0% | 50.0% | 66.7% |
+| `SOL-001` | 4 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-002` | 4 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-003` | 6 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-004` | 4 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-005` | 3 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-006` | 5 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-007` | 4 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-008` | 2 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-009` | 3 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-010` | 4 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-011` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-012` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| `SOL-013` | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 
-## 3. External Security Tool Comparison (Honest Schema — Zero Fabricated External Numbers)
+## 3. External Security Tool Comparison (Measured Head-to-Head on Exact Same 92 Cases)
 
-| Tool | Category | Precision (In-Scope Idiomatic) | Recall (In-Scope Idiomatic) | F1 | Setup Effort | Status / Notes |
+> Full case-by-case matrix, DX friction audit, and raw per-tool execution logs: [`benchmark/external/EXTERNAL_COMPARISON.md`](external/EXTERNAL_COMPARISON.md).
+
+| Tool | Category | Precision (In-Scope Idiomatic) | Recall (In-Scope Idiomatic) | F1 | Setup Effort | Measured Status / Notes |
 |---|---|---:|---:|---:|---|---|
-| **SolGuard Studio (v1.0.0)** | Zero-dependency Static AST Analyzer + SARIF 2.1.0 CLI + Mainnet RPC Inspector | 92.3% | 80.0% | 85.7% | 0 dependencies (Python 3 stdlib, 1 GitHub Action file) | Measured live on 44 labeled cases in 100.34 ms |
-| **Sec3 X-Ray (sec3-product/x-ray)** | C++ Static Analyzer CLI (50+ SVE rules) | Pending | Pending | Pending | Requires Sec3 X-Ray binary/Docker toolchain | Pending external run on identical dataset (zero fabricated numbers) |
-| **Ackee Trident (Ackee-Blockchain/trident)** | Rust Fuzzing Framework for Anchor Programs | Pending | Pending | Pending | Requires custom Rust fuzz targets + cargo build-sbf | Dynamic fuzzing complements static PR checks; not directly comparable without per-case harnesses |
-| **Anchor Sentinel** | Solana/Anchor Security Tooling | Pending | Pending | Pending | External toolchain setup | Pending external run on identical dataset (zero fabricated numbers) |
+| **SolGuard v2.0 (Rust syn AST) (v2.0.0 (syn 2.0, 13 rules))** | Compiled Rust syn 2.0 AST Analyzer (SOL-001..SOL-013, unified diffs, AccountGraph, SARIF 2.1.0) | 100.0% | 100.0% | 100.0% | Single compiled native binary (`solguard-ast`, zero runtime deps; auto-used with Python fallback) | Measured live on 92/92 cases in 471.99 ms (all-idiomatic F1=100.0%; real_corpus: 6 findings) |
+| **SolGuard v2.0 (Python Stdlib) (v2.0.0 (13 rules))** | Pure-Stdlib Python Anchor AST Analyzer (SOL-001..SOL-013 zero-dep fallback) | 100.0% | 100.0% | 100.0% | Zero deps (Python 3 stdlib; scans single .rs or full workspace instantly) | Measured live on 92/92 cases in 632.17 ms (all-idiomatic F1=100.0%; real_corpus: 4 findings) |
+| **Sec3 X-Ray (v0.0.6)** | C++ / LLVM-IR Pointer & Dataflow Analyzer (18 SVE rules in v0.0.6 OSS) | 100.0% | 47.6% | 64.5% | 20 MB prebuilt x86_64 tarball + libomp.so; requires Cargo.toml/Xargo.toml in target dir | Measured live on 92/92 cases in 82217.76 ms (all-idiomatic F1=64.5%; real_corpus: blocked (rc=0 (no Cargo.toml or build failure))) |
+| **Auditware Radar (3439053)** | Rust syn 2.0 (PyO3 rust_syn.so) + Python DSL Engine (45 Rust/Anchor YAML templates) | 75.6% | 73.8% | 74.7% | Upstream CLI requires Docker Compose stack (Django + Postgres + RabbitMQ + Celery); native execution requires compiling PyO3 rust_syn.so | Measured live on 92/92 cases in 44930.44 ms (all-idiomatic F1=74.7%; real_corpus: 70 findings) |
+| **Solana Fender (solana_fender 0.5.4)** | Rust syn 2.0 + anchor-syn AST Analyzer (19 Sealevel/Anchor analyzers) | 61.2% | 71.4% | 65.9% | Requires Rust >= 1.85 (`cargo build --release`, edition2024 deps) | Measured live on 92/92 cases in 1953.37 ms (all-idiomatic F1=65.9%; real_corpus: 142 findings) |
+| **Solsec (solsec 0.2.1)** | Rust Regex/Pattern Static Analyzer + Fuzzing CLI | 62.1% | 42.9% | 50.7% | Requires Rust >= 1.85 (`cargo build --release`) | Measured live on 92/92 cases in 4729.28 ms (all-idiomatic F1=50.7%; real_corpus: 87 findings) |
+| **Anchor Sentinel (sentinel 0.5.0)** | Rust Anchor IDL + syn AST Analyzer (14 rules) | 50.0% | 45.2% | 47.5% | Requires Rust >= 1.85 and an Anchor IDL. The tool itself still exits without target/idl/*.json. This harness projects each #[derive(Accounts)] struct into IDL 0.30 (account name, signer, mut only) so the labeled snippets, which are not anchor-buildable, can be measured. That projection is not an official anchor build IDL. | Measured live on 92/92 cases in 10142.11 ms (all-idiomatic F1=47.5%; real_corpus: 0 findings) |
+| **Rust cargo clippy (clippy 0.1.101 (4fe83d837d 2026-12-22))** | Rustc Compiler Linter (general Rust lints; 0 Solana/Anchor account-validation rules) | N/A (Blocked) | N/A (Blocked) | N/A (Blocked) | Requires full `Cargo.toml` + `anchor-lang`/`solana-program` crate graph (~300 crates) compiled via rustc; zero Anchor security lints | Blocked (0/92 runnable): error: no matching package named `anchor-lang` found |
 
 ## 4. Honest Failure Analysis (Real Bugs Found & Remaining Gaps)
 
 1. **Real AST Bug Caught & Fixed by This Benchmark:** Initial dry-run against `coral-xyz/sealevel-attacks` revealed that `rust_ast.py` previously required `pub` visibility on `#[derive(Accounts)]` fields, silently missing non-`pub` Anchor fields (`authority: AccountInfo<'info>`) across `0-signer-authorization`, `1-account-data-matching`, `2-owner-checks`, `3-type-cosplay`, and `5-arbitrary-cpi`. Fixed in `rust_ast.py` while keeping production corpus noise at `3` advisories across `111` real `.rs` files.
-2. **Why `sealevel-attacks/*/secure` Variants Trigger Advisories (FP vs `secure/`):** Coral's `secure/` examples deliberately retain raw `AccountInfo<'info>` without `/// CHECK:` comments and verify `is_signer` / `owner` / `token_program.key` imperatively in instruction bodies, whereas Coral's `recommended/` examples use idiomatic Anchor types (`Signer<'info>`, `Account<'info, T>`, `Program<'info, Token>`). SolGuard intentionally flags raw untyped `AccountInfo` lacking Anchor constraints/comments — achieving clean results on `10/11` `recommended/` programs while flagging manual-native `secure/` patterns.
-3. **Honest False Negatives & Out-of-Scope Gaps:**
-   - `8-pda-sharing/insecure`: Uses `#[account(has_one = ...)]` on a `TokenPool` without `seeds = [...]` while signing CPI with `pool.mint` in the instruction body — SolGuard's `SOL-010` currently inspects `#[account(seeds = ...)]` declarations rather than dataflow tracing `with_signer(&[seeds])` back to pool uniqueness.
-   - `9-closing-accounts/insecure-still-still` & `recommended`: Subtle force-defund / reload revival patterns require cross-instruction dataflow.
-   - `4-initialization`, `6-duplicate-mutable-accounts`, `10-sysvar-address-checking`: Not yet in SolGuard v1.0's 10-rule catalog (reported transparently rather than hidden).
+2. **Manual `secure/` proofs (measured):** Coral's `secure/` examples keep raw `AccountInfo` and check the invariant in the instruction body. SolGuard treats a field as proven for a complete check: `accounts.<field>.is_signer`, an `spl` `unpack` plus `accounts.<field>.owner`, a Borsh `try_from_slice` plus `discriminant`/`discriminator`/`is_initialized`, a `key`/`require_eq!` compare to `::ID` or `sysvar::`, a lamport-sink write, a `CLOSED_ACCOUNT_DISCRIMINATOR` compare on data borrowed from that field, or accounts that are only metas of an SPL instruction whose program id is pinned to `::ID` / a typed `Program` before `invoke` (and whose data is not read in the handler). A program-owner compare alone does not clear type-cosplay. A later `ix.program_id =` drops the pin. One `secure/` case stays a false positive: `1-account-data-matching__secure` matches unpacked token data owner, not `spl_token::ID`. That body is the vulnerable twin of `2-owner-checks__insecure`, so clearing it would hide a real missing owner check.
+3. **v1.1 accuracy pass (measured, not claimed):** `SOL-003` now matches compound `+=`/`-=`/`*=`/`/=` on financial state. `SOL-002` treats Anchor `close = ...` as a real constraint. `SOL-007` does not flag the lamport sink named by that `close`. `SOL-006` still flags manual lamport zeroing when `CLOSED_ACCOUNT_DISCRIMINATOR` is written but the program has no `discriminator != CLOSED_ACCOUNT_DISCRIMINATOR` force-defund guard (`9-closing-accounts/insecure-still-still`); the secure twin keeps the guard and is not flagged `SOL-006`. `SOL-010` flags `with_signer` seed lists that use `.mint.as_ref()` without a unique authority or withdraw-destination key (`8-pda-sharing/insecure`).
+4. **Sealevel classes now in the Python catalog (measured):** `SOL-011` flags two mutable accounts of the same custom type with no `key() !=` / `require_keys_neq!` / early-return alias guard (`6-duplicate-mutable-accounts/insecure`). `SOL-012` flags manual `try_from_slice` + `serialize` on raw `AccountInfo` with no `is_initialized` or `discriminator` guard (`4-initialization/insecure`). `SOL-013` flags a sysvar-named raw `AccountInfo` with no `Sysvar<'info, T>`, `address`, or `sysvar::<name>::ID` check (`10-sysvar-address-checking/insecure`). The idiomatic `recommended/` twins and the guarded `secure/` twins do not raise these rules. Full `sealevel-attacks` (35 programs, including manual `secure/`) is scored in `benchmark/external/EXTERNAL_COMPARISON.md`.
 
 ## 5. Full Case-by-Case Breakdown
 
@@ -51,48 +58,96 @@ Generated: `2026-12-28 16:18:09 +07` | Dataset: `44` labeled Anchor programs (`c
 |---|---|---:|---:|---|---|---:|---|
 | `0-signer-authorization__insecure` | sealevel_attacks | Yes | Yes | SOL-001 | SOL-001, SOL-007 | 62 | `TP` |
 | `0-signer-authorization__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
-| `0-signer-authorization__secure` | sealevel_attacks | No | Yes | — | SOL-001, SOL-007 | 62 | `FP` |
+| `0-signer-authorization__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `1-account-data-matching__insecure` | sealevel_attacks | Yes | Yes | SOL-007 | SOL-007 | 90 | `TP` |
 | `1-account-data-matching__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `1-account-data-matching__secure` | sealevel_attacks | No | Yes | — | SOL-007 | 90 | `FP` |
-| `10-sysvar-address-checking__insecure` | sealevel_attacks | Yes | No | — | SOL-007 | 90 | `TP_ADVISORY` |
-| `10-sysvar-address-checking__recommended` | sealevel_attacks | No | No | — | — | 100 | `TN` |
-| `10-sysvar-address-checking__secure` | sealevel_attacks | No | No | — | SOL-007 | 90 | `FP` |
+| `10-sysvar-address-checking__insecure` | sealevel_attacks | Yes | Yes | SOL-013 | SOL-007, SOL-013 | 72 | `TP` |
+| `10-sysvar-address-checking__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `10-sysvar-address-checking__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `2-owner-checks__insecure` | sealevel_attacks | Yes | Yes | SOL-007 | SOL-007 | 90 | `TP` |
 | `2-owner-checks__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
-| `2-owner-checks__secure` | sealevel_attacks | No | Yes | — | SOL-007 | 90 | `FP` |
+| `2-owner-checks__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `3-type-cosplay__insecure` | sealevel_attacks | Yes | Yes | SOL-007 | SOL-007 | 90 | `TP` |
 | `3-type-cosplay__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
-| `3-type-cosplay__secure` | sealevel_attacks | No | Yes | — | SOL-007 | 90 | `FP` |
-| `4-initialization__insecure` | sealevel_attacks | Yes | No | — | SOL-007 | 90 | `TP_ADVISORY` |
-| `4-initialization__recommended` | sealevel_attacks | No | No | — | — | 100 | `TN` |
-| `4-initialization__secure` | sealevel_attacks | No | No | — | SOL-007 | 90 | `FP` |
+| `3-type-cosplay__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `4-initialization__insecure` | sealevel_attacks | Yes | Yes | SOL-012 | SOL-007, SOL-012 | 62 | `TP` |
+| `4-initialization__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `4-initialization__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `5-arbitrary-cpi__insecure` | sealevel_attacks | Yes | Yes | SOL-004 | SOL-001, SOL-004, SOL-007 | 0 | `TP` |
 | `5-arbitrary-cpi__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
-| `5-arbitrary-cpi__secure` | sealevel_attacks | No | Yes | — | SOL-001, SOL-004, SOL-007 | 0 | `FP` |
-| `6-duplicate-mutable-accounts__insecure` | sealevel_attacks | Yes | No | — | — | 100 | `FN_OUT_OF_SCOPE` |
-| `6-duplicate-mutable-accounts__recommended` | sealevel_attacks | No | No | — | — | 100 | `TN` |
-| `6-duplicate-mutable-accounts__secure` | sealevel_attacks | No | No | — | — | 100 | `TN` |
+| `5-arbitrary-cpi__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `6-duplicate-mutable-accounts__insecure` | sealevel_attacks | Yes | Yes | SOL-011 | SOL-011 | 82 | `TP` |
+| `6-duplicate-mutable-accounts__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `6-duplicate-mutable-accounts__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `7-bump-seed-canonicalization__insecure` | sealevel_attacks | Yes | Yes | SOL-005 | SOL-005 | 82 | `TP` |
 | `7-bump-seed-canonicalization__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `7-bump-seed-canonicalization__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
-| `8-pda-sharing__insecure` | sealevel_attacks | Yes | Yes | SOL-010 | — | 100 | `FN` |
+| `8-pda-sharing__insecure` | sealevel_attacks | Yes | Yes | SOL-010 | SOL-010 | 82 | `TP` |
 | `8-pda-sharing__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
 | `8-pda-sharing__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
-| `9-closing-accounts__insecure` | sealevel_attacks | Yes | Yes | SOL-006 | SOL-006, SOL-007 | 80 | `TP` |
-| `9-closing-accounts__insecure-still` | sealevel_attacks | Yes | Yes | SOL-006 | SOL-006, SOL-007 | 80 | `TP` |
-| `9-closing-accounts__insecure-still-still` | sealevel_attacks | Yes | Yes | SOL-006 | SOL-007 | 90 | `TP_ADVISORY` |
-| `9-closing-accounts__recommended` | sealevel_attacks | No | Yes | — | SOL-002, SOL-007 | 62 | `FP` |
-| `9-closing-accounts__secure` | sealevel_attacks | No | Yes | — | SOL-007 | 70 | `FP` |
+| `9-closing-accounts__insecure` | sealevel_attacks | Yes | Yes | SOL-006 | SOL-006 | 90 | `TP` |
+| `9-closing-accounts__insecure-still` | sealevel_attacks | Yes | Yes | SOL-006 | SOL-006 | 90 | `TP` |
+| `9-closing-accounts__insecure-still-still` | sealevel_attacks | Yes | Yes | SOL-006 | SOL-006 | 90 | `TP` |
+| `9-closing-accounts__recommended` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `9-closing-accounts__secure` | sealevel_attacks | No | Yes | — | — | 100 | `TN` |
+| `sol001_explicit_signer_attr__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol001_has_one_signer_bypass__insecure` | solguard_extended | Yes | Yes | SOL-001 | SOL-001 | 72 | `TP` |
+| `sol001_signer_option_and_lookup__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol001_unchecked_admin_init__insecure` | solguard_extended | Yes | Yes | SOL-001 | SOL-001 | 72 | `TP` |
+| `sol002_address_constraint_binding__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol002_close_with_has_one__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol002_inequality_constraint_trap__insecure` | solguard_extended | Yes | Yes | SOL-002 | SOL-002 | 72 | `TP` |
 | `sol002_missing_has_one__insecure` | solguard_extended | Yes | Yes | SOL-002 | SOL-002 | 72 | `TP` |
 | `sol002_missing_has_one__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
-| `sol003_unchecked_arithmetic__insecure` | solguard_extended | Yes | Yes | SOL-003 | — | 100 | `FN` |
+| `sol002_sibling_rbac_pda__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol002_unconstrained_config_update__insecure` | solguard_extended | Yes | Yes | SOL-002 | SOL-002 | 72 | `TP` |
+| `sol002_unconstrained_escrow_mut__insecure` | solguard_extended | Yes | Yes | SOL-002 | SOL-002 | 72 | `TP` |
+| `sol003_checked_saturating_and_loop__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol003_staking_reward_mul__insecure` | solguard_extended | Yes | Yes | SOL-003 | SOL-003 | 82 | `TP` |
+| `sol003_supply_add_assign__insecure` | solguard_extended | Yes | Yes | SOL-003 | SOL-003 | 82 | `TP` |
+| `sol003_unchecked_arithmetic__insecure` | solguard_extended | Yes | Yes | SOL-003 | SOL-003 | 82 | `TP` |
 | `sol003_unchecked_arithmetic__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol004_mutated_spl_ix_program_id__insecure` | solguard_extended | Yes | Yes | SOL-004 | SOL-004 | 82 | `TP` |
+| `sol004_typed_spl_invoke_signed__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol004_untyped_dex_cpi__insecure` | solguard_extended | Yes | Yes | SOL-004 | SOL-004 | 64 | `TP` |
+| `sol005_find_program_address__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol005_user_bump_create_pda__insecure` | solguard_extended | Yes | Yes | SOL-005 | SOL-005 | 82 | `TP` |
+| `sol006_modern_assign_realloc_close__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol006_realloc_only_no_assign__insecure` | solguard_extended | Yes | Yes | SOL-006 | SOL-006 | 90 | `TP` |
+| `sol007_double_slash_comment_trap__insecure` | solguard_extended | Yes | Yes | SOL-007 | SOL-007 | 90 | `TP` |
+| `sol007_multiline_doc_check__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
 | `sol008_token2022_permanent_delegate__insecure` | solguard_extended | Yes | Yes | SOL-008 | SOL-008 | 82 | `TP` |
 | `sol008_token2022_permanent_delegate__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol008_token_interface_validated_hook__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol008_transfer_hook_unvalidated_cpi__insecure` | solguard_extended | Yes | Yes | SOL-008 | SOL-008 | 64 | `TP` |
+| `sol009_canonical_pda_helper_cpi__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
 | `sol009_cpi_signer_propagation__insecure` | solguard_extended | Yes | Yes | SOL-009 | SOL-009 | 82 | `TP` |
+| `sol009_helper_untyped_cpi_target__insecure` | solguard_extended | Yes | Yes | SOL-009 | SOL-009 | 82 | `TP` |
+| `sol010_distinct_singleton_pdas__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol010_duplicate_unscoped_pda_seeds__insecure` | solguard_extended | Yes | Yes | SOL-010 | SOL-010 | 82 | `TP` |
 | `sol010_pda_missing_bump__insecure` | solguard_extended | Yes | Yes | SOL-010 | SOL-010 | 82 | `TP` |
 | `sol010_pda_missing_bump__secure` | solguard_extended | No | Yes | — | — | 100 | `TN` |
+| `sol001_typed_signer__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol001_unchecked_authority__insecure` | solguard_v2 | Yes | Yes | SOL-001 | SOL-001, SOL-007 | 62 | `TP` |
+| `sol002_anchor_close_accountinfo__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol002_anchor_close_signer__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol003_comment_and_string_trap__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol003_compound_add__insecure` | solguard_v2 | Yes | Yes | SOL-003 | SOL-003 | 82 | `TP` |
+| `sol003_compound_mul__insecure` | solguard_v2 | Yes | Yes | SOL-003 | SOL-003 | 82 | `TP` |
+| `sol003_compound_mul__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol003_compound_sub__insecure` | solguard_v2 | Yes | Yes | SOL-003 | SOL-003 | 82 | `TP` |
+| `sol003_compound_sub__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol004_typed_program__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol004_unchecked_program__insecure` | solguard_v2 | Yes | Yes | SOL-004 | SOL-004, SOL-007 | 72 | `TP` |
+| `sol005_create_program_address__insecure` | solguard_v2 | Yes | Yes | SOL-005 | SOL-005 | 82 | `TP` |
+| `sol005_find_program_address__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol006_discriminator_with_defund__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol006_discriminator_without_defund__insecure` | solguard_v2 | Yes | Yes | SOL-006 | SOL-006 | 90 | `TP` |
+| `sol009_canonical_bump_signer__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
+| `sol009_user_bump_signer__insecure` | solguard_v2 | Yes | Yes | SOL-009 | SOL-009 | 82 | `TP` |
+| `sol010_mint_shared_signer__insecure` | solguard_v2 | Yes | Yes | SOL-010 | SOL-010 | 82 | `TP` |
+| `sol010_unique_destination_signer__secure` | solguard_v2 | No | Yes | — | — | 100 | `TN` |
 
 ## Reproduce Locally
 ```bash

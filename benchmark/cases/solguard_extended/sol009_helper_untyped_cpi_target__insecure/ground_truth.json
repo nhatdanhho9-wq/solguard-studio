@@ -1,0 +1,13 @@
+{
+  "case_id": "sol009_helper_untyped_cpi_target__insecure",
+  "suite": "solguard_extended",
+  "category": "sol009_helper_untyped_cpi_target",
+  "variant": "insecure",
+  "vuln_class": "Helper CPI new_with_signer Targeting Untyped &AccountInfo Program",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-009"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

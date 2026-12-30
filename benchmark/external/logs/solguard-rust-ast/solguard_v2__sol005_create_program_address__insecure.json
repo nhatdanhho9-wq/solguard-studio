@@ -1,0 +1,83 @@
+{
+  "elapsed_ms": 4.65,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 14,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-005",
+        "severity": "HIGH",
+        "title": "Non-Canonical PDA Derivation (`create_program_address`)",
+        "line": 6,
+        "col": 23,
+        "end_line": 6,
+        "file": "src/lib.rs",
+        "snippet": "let address = Pubkey::create_program_address(&[b\"data\", &[bump]], ctx.program_id)?;",
+        "root_cause": "`create_program_address` accepts non-canonical bump seeds (< 255), enabling attackers to derive duplicate PDAs for the same logical user/vault.",
+        "fix": "Use Anchor `seeds = [...], bump` constraints or `Pubkey::find_program_address` and store the canonical bump.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -6,1 +6,1 @@\n-let address = Pubkey::create_program_address(&[b\"data\", &[bump]], ctx.program_id)?;\n+let address = Pubkey::find_program_address(&[b\"data\", &[bump]], ctx.program_id)?;\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "set_value",
+          "accounts_struct": "BumpSeed",
+          "vulnerable_field": null,
+          "missing_constraint": "Pubkey::find_program_address / canonical bump",
+          "exploit_steps": [
+            "Attacker calls `set_value` with a secondary valid bump seed (< canonical bump).",
+            "`create_program_address` derives a distinct off-curve address for the same seeds.",
+            "Attacker bypasses per-user uniqueness constraints or initializes shadow state."
+          ],
+          "impact": "Duplicate shadow PDAs bypassing rate limits, locks, or uniqueness invariants."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "BumpSeed",
+          "file": "src/lib.rs",
+          "line": 12,
+          "fields": [
+            {
+              "name": "signer",
+              "ty": "Signer<'info>",
+              "line": 13,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "set_value",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 9,
+          "context_struct": "BumpSeed",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

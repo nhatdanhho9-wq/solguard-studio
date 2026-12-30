@@ -1,0 +1,92 @@
+{
+  "elapsed_ms": 4.93,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 15,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-008",
+        "severity": "HIGH",
+        "title": "Unvalidated Token-2022 `PermanentDelegate` Extension Authority",
+        "line": 6,
+        "col": 20,
+        "end_line": 6,
+        "file": "src/lib.rs",
+        "snippet": "let _ext = spl_token_2022::extension::permanent_delegate::get_permanent_delegate(&ctx.accounts.mint);",
+        "root_cause": "Token-2022 `PermanentDelegate` grants its configured authority power to block transfers or seize/redelegate tokens from any holder; no validation or whitelist of that authority is enforced.",
+        "fix": "Constrain the extension authority with `#[account(address = trusted_authority::ID)]` and validate config via `require!`/`assert!` before enabling the extension.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -6,1 +6,2 @@\n-let _ext = spl_token_2022::extension::permanent_delegate::get_permanent_delegate(&ctx.accounts.mint);\n+require_keys_eq!(extension_authority, expected_trusted_authority, ErrorCode::UntrustedExtensionAuthority);\n+let _ext = spl_token_2022::extension::permanent_delegate::get_permanent_delegate(&ctx.accounts.mint);\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "accept_mint",
+          "accounts_struct": "AcceptMint",
+          "vulnerable_field": null,
+          "missing_constraint": "require_keys_eq! / extension authority allowlist",
+          "exploit_steps": [
+            "`accept_mint` configures or modifies Token-2022 `PermanentDelegate` without validating the authority.",
+            "An untrusted PermanentDelegate can burn/transfer any holder's tokens, or a malicious TransferHook can brick all transfers."
+          ],
+          "impact": "Unilateral seizure of user Token-2022 balances or permanent transfer DoS."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "AcceptMint",
+          "file": "src/lib.rs",
+          "line": 11,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 12,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "mint",
+              "ty": "AccountInfo<'info>",
+              "line": 14,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "accept_mint",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 8,
+          "context_struct": "AcceptMint",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

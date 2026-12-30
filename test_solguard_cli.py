@@ -72,14 +72,14 @@ class TestSolGuardCLI(unittest.TestCase):
         self.assertTrue(os.access(CLI_PATH, os.X_OK), "solguard_cli.py must be executable")
         res_text = _run_cli("rules")
         self.assertEqual(res_text.returncode, 0, res_text.stderr)
-        for i in range(1, 11):
+        for i in range(1, 14):
             self.assertIn(f"SOL-{i:03d}", res_text.stdout)
 
         res_json = _run_cli("rules", "--format", "json")
         self.assertEqual(res_json.returncode, 0, res_json.stderr)
         payload = json.loads(res_json.stdout)
         ids = [r["id"] for r in payload["rules"]]
-        self.assertEqual(ids, [f"SOL-{i:03d}" for i in range(1, 11)])
+        self.assertEqual(ids, [f"SOL-{i:03d}" for i in range(1, 14)])
 
     def test_scan_vulnerable_multifile_dir_text_json_sarif(self) -> None:
         # text
@@ -108,13 +108,13 @@ class TestSolGuardCLI(unittest.TestCase):
         run = sarif["runs"][0]
         driver = run["tool"]["driver"]
         self.assertEqual(driver["name"], "SolGuard")
-        self.assertEqual([r["id"] for r in driver["rules"]], [f"SOL-{i:03d}" for i in range(1, 11)])
+        self.assertEqual([r["id"] for r in driver["rules"]], [f"SOL-{i:03d}" for i in range(1, 14)])
 
         results = run["results"]
         self.assertEqual(len(results), j["total_findings"])
         self.assertGreaterEqual(len(results), 10)
         for item in results:
-            self.assertRegex(item["ruleId"], r"^SOL-0(?:0[1-9]|10)$")
+            self.assertRegex(item["ruleId"], r"^SOL-0(?:0[1-9]|1[0-3])$")
             self.assertIn(item["level"], ("error", "warning", "note"))
             self.assertTrue(item["message"]["text"])
             phys = item["locations"][0]["physicalLocation"]
@@ -137,7 +137,7 @@ class TestSolGuardCLI(unittest.TestCase):
         self.assertEqual(r_sarif.returncode, 0, r_sarif.stderr)
         sarif = json.loads(r_sarif.stdout)
         self.assertEqual(sarif["version"], "2.1.0")
-        self.assertEqual(len(sarif["runs"][0]["tool"]["driver"]["rules"]), 10)
+        self.assertEqual(len(sarif["runs"][0]["tool"]["driver"]["rules"]), 13)
         self.assertEqual(sarif["runs"][0]["results"], [])
 
     def test_fail_on_exit_codes_across_thresholds(self) -> None:

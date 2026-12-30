@@ -1,0 +1,109 @@
+{
+  "elapsed_ms": 4.66,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 18,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-013",
+        "severity": "HIGH",
+        "title": "Unverified Sysvar Account `CheckSysvarAddress.rent` (Sysvar Spoofing)",
+        "line": 17,
+        "col": 5,
+        "end_line": 17,
+        "file": "src/lib.rs",
+        "snippet": "rent: AccountInfo<'info>,",
+        "root_cause": "Sysvar `rent` is declared as raw `AccountInfo<'info>` without `Sysvar<'info, Rent>`, `#[account(address = ...)]`, or runtime `sysvar::rent::check_id`. An attacker can pass a spoofed account containing forged rent data.",
+        "fix": "Replace with `pub rent: Sysvar<'info, Rent>,` or add `#[account(address = anchor_lang::solana_program::sysvar::rent::ID)]`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -17,1 +17,1 @@\n-rent: AccountInfo<'info>,\n+    pub rent: Sysvar<'info, Rent>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "check_sysvar_address",
+          "accounts_struct": "CheckSysvarAddress",
+          "vulnerable_field": "rent",
+          "missing_constraint": "Sysvar<'info, Rent>",
+          "exploit_steps": [
+            "Attacker crafts a fake account with arbitrary forged rent bytes.",
+            "Attacker passes the fake account as `rent` into `check_sysvar_address`.",
+            "Program trusts spoofed sysvar values (e.g., forged timestamp/rent/instructions)."
+          ],
+          "impact": "Bypass of time locks, instruction introspection, or rent checks."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `CheckSysvarAddress.rent` Missing `/// CHECK:` Safety Invariant",
+        "line": 17,
+        "col": 5,
+        "end_line": 17,
+        "file": "src/lib.rs",
+        "snippet": "rent: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -17,1 +17,2 @@\n-rent: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `rent` before use\n+rent: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "check_sysvar_address",
+          "accounts_struct": "CheckSysvarAddress",
+          "vulnerable_field": "rent",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `rent`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "CheckSysvarAddress",
+          "file": "src/lib.rs",
+          "line": 16,
+          "fields": [
+            {
+              "name": "rent",
+              "ty": "AccountInfo<'info>",
+              "line": 17,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "check_sysvar_address",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 12,
+          "context_struct": "CheckSysvarAddress",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

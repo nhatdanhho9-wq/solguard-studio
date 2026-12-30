@@ -1,0 +1,85 @@
+name: SolGuard PR Inline Security Review Bot
+
+on:
+  pull_request:
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "**/Anchor.toml"
+  workflow_call:
+    inputs:
+      target_path:
+        description: "Anchor directory or Rust file to audit"
+        required: false
+        default: "programs"
+        type: string
+      fail_on:
+        description: "Minimum severity to request changes / fail CI (critical|high|medium|none)"
+        required: false
+        default: "high"
+        type: string
+      engine:
+        description: "Static engine (auto|python|rust-syn)"
+        required: false
+        default: "auto"
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  solguard-pr-review:
+    name: SolGuard Inline PR Review & SARIF
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head with base history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run SolGuard Static Scan (JSON + SARIF 2.1.0)
+        id: scan
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.target_path || 'programs' }}
+          ENGINE: ${{ inputs.engine || 'auto' }}
+        run: |
+          if [ ! -e "$TARGET_PATH" ]; then
+            TARGET_PATH="."
+          fi
+          python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format json --fix-preview --fail-on none -o solguard-report.json
+          python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format sarif --fix-preview --fail-on none -o solguard-results.sarif
+          echo "target_path=$TARGET_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Upload SARIF 2.1.0 to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: solguard-results.sarif
+          category: solguard-anchor-pr
+
+      - name: Post Inline Rust Fix Suggestions on PR Diff
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FAIL_ON: ${{ inputs.fail_on || 'high' }}
+          TARGET_PATH: ${{ steps.scan.outputs.target_path }}
+        run: |
+          git diff --unified=0 "$BASE_SHA" "$GITHUB_SHA" -- '*.rs' > pr_diff.patch || true
+          python3 pr_comment_bot.py "$TARGET_PATH" \
+            --report-json solguard-report.json \
+            --diff-file pr_diff.patch \
+            --fail-on "$FAIL_ON" \
+            --post

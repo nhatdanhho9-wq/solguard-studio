@@ -1,0 +1,13 @@
+{
+  "case_id": "sol003_supply_add_assign__insecure",
+  "suite": "solguard_extended",
+  "category": "sol003_supply_add_assign",
+  "variant": "insecure",
+  "vuln_class": "Unchecked Compound Addition (+=) on Pool Supply",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-003"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

@@ -13,12 +13,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-try:
-    from playwright.sync_api import sync_playwright
-    HAS_PLAYWRIGHT = True
-except ImportError:
-    sync_playwright = None
-    HAS_PLAYWRIGHT = False
+from playwright.sync_api import sync_playwright
 
 from auditor import SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
 from server import SAMPLE_TOKEN2022_MULTIFILE, SolGuardHandler
@@ -90,7 +85,6 @@ def _launch_chromium(pw):
     )
 
 
-@unittest.skipUnless(HAS_PLAYWRIGHT, 'optional playwright not installed')
 class TestSolGuardPlaywrightUI(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -252,7 +246,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     "() => document.getElementById('scoreNum').innerText.trim() === '100'"
                 )
                 self.assertIn("GRADE A+", page.locator("#scoreGrade").inner_text().upper())
-                self.assertIn("ALL 10 ANCHOR GATES PASSED", page.locator("#sevCounts").inner_text())
+                self.assertIn("ALL 13 ANCHOR GATES PASSED", page.locator("#sevCounts").inner_text())
                 with page.expect_download() as dl_sec_info:
                     page.click("#btnExportMarkdown")
                 dl_sec = dl_sec_info.value

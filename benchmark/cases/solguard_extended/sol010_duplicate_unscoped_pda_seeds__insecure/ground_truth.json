@@ -1,0 +1,13 @@
+{
+  "case_id": "sol010_duplicate_unscoped_pda_seeds__insecure",
+  "suite": "solguard_extended",
+  "category": "sol010_duplicate_unscoped_pda_seeds",
+  "variant": "insecure",
+  "vuln_class": "Duplicate Unscoped PDA Seeds Across Distinct Accounts",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-010"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

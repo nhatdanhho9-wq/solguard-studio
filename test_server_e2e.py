@@ -72,17 +72,17 @@ class TestSolGuardServerE2E(unittest.TestCase):
         data = json.loads(body)
         self.assertTrue(data["ok"])
         self.assertEqual(data["service"], "solguard-stvn")
-        self.assertEqual(data["rules_count"], 10)
+        self.assertEqual(data["rules_count"], 13)
 
-    def test_rules_catalog_returns_all_10_rules(self):
+    def test_rules_catalog_returns_all_13_rules(self):
         status, _, body = self._request("GET", "/api/rules")
         self.assertEqual(status, 200)
         data = json.loads(body)
         self.assertTrue(data["ok"])
-        self.assertEqual(data["count"], 10)
-        self.assertEqual(len(data["rules"]), 10)
+        self.assertEqual(data["count"], 13)
+        self.assertEqual(len(data["rules"]), 13)
         ids = [r["id"] for r in data["rules"]]
-        self.assertEqual(ids, [f"SOL-{i:03d}" for i in range(1, 11)])
+        self.assertEqual(ids, [f"SOL-{i:03d}" for i in range(1, 14)])
         for rule in data["rules"]:
             self.assertIn("name", rule)
             self.assertIn("severity", rule)
@@ -290,11 +290,145 @@ pub mod hardened_vault {
         }
         md_clean = format_markdown_report(report)
         table_lines = [ln for ln in md_clean.splitlines() if ln.startswith("| `SOL-")]
-        self.assertEqual(len(table_lines), 10)
+        self.assertEqual(len(table_lines), 13)
         for row in table_lines:
             # Strip escaped pipes before counting column delimiters (5 cols => 6 unescaped pipes)
             unescaped = row.replace("\\|", "")
             self.assertEqual(unescaped.count("|"), 6, f"Broken Markdown table row: {row}")
+
+    def test_v2_studio_endpoints_benchmark_realworld_rust_engine_and_vsix(self):
+        # /inspector route served alongside Studio
+        st_insp, hdr_insp, body_insp = self._request("GET", "/inspector")
+        self.assertEqual(st_insp, 200)
+        self.assertIn("text/html", hdr_insp.get("Content-Type", ""))
+        self.assertIn("SolGuard", body_insp)
+
+        # /api/benchmark returns real measured 92-case multi-tool data
+        st_b, _, body_b = self._request("GET", "/api/benchmark")
+        self.assertEqual(st_b, 200)
+        bench = json.loads(body_b)
+        self.assertTrue(bench["ok"])
+        self.assertIsNotNone(bench["external"])
+        self.assertGreaterEqual(bench["external"]["total_cases"], 92)
+        tool_ids = {t["id"] for t in bench["external"]["tools"]}
+        self.assertTrue({"solguard-rust-ast", "solguard", "sec3-xray", "auditware-radar", "solana-fender"}.issubset(tool_ids))
+
+        # /api/real-world-audits returns measured 8-protocol summary including Rust syn full audit metrics
+        st_rw, _, body_rw = self._request("GET", "/api/real-world-audits")
+        self.assertEqual(st_rw, 200)
+        rw = json.loads(body_rw)
+        self.assertTrue(rw["ok"])
+        self.assertGreaterEqual(rw["repos_audited"], 8)
+        self.assertGreater(rw.get("total_rust_audit_ms") or 0, 0)
+        self.assertIsNotNone(rw["repos"][0].get("rust_ast_audit"))
+
+        # POST /api/audit with python exposes consistent engine + engine_used + pinpoint attack_path targets
+        st_py, _, body_py = self._request(
+            "POST",
+            "/api/audit",
+            {"filename": "vulnerable_vault.rs", "source": SAMPLE_VULNERABLE_VAULT, "engine": "python"},
+        )
+        self.assertEqual(st_py, 200)
+        py_data = json.loads(body_py)
+        self.assertEqual(py_data.get("engine"), "python-stdlib")
+        self.assertEqual(py_data.get("engine_used"), "python-stdlib")
+        py_ap = py_data["findings"][0]["attack_path"]
+        self.assertEqual(py_ap.get("instruction"), "withdraw")
+        self.assertEqual(py_ap.get("accounts_struct"), "Withdraw")
+        self.assertEqual(py_ap.get("vulnerable_field"), "vault")
+        self.assertTrue(py_ap.get("mitigation"))
+        self.assertTrue(py_ap.get("state_impact"))
+
+        # POST /api/audit with rust-syn returns 13-rule engine + unified patch + account_graph + full attack_path
+        st_rs, _, body_rs = self._request(
+            "POST",
+            "/api/audit",
+            {"filename": "vulnerable_vault.rs", "source": SAMPLE_VULNERABLE_VAULT, "engine": "rust-syn"},
+        )
+        self.assertEqual(st_rs, 200)
+        rs_data = json.loads(body_rs)
+        self.assertIn("rust", rs_data.get("engine", ""))
+        self.assertIn("rust", rs_data.get("engine_used", ""))
+        self.assertIn("account_graph", rs_data)
+        self.assertTrue(rs_data["findings"][0]["patch"]["unified_diff"])
+        rs_ap = rs_data["findings"][0]["attack_path"]
+        self.assertTrue(rs_ap["exploit_steps"])
+        self.assertEqual(rs_ap.get("instruction"), "withdraw")
+        self.assertEqual(rs_ap.get("accounts_struct"), "Withdraw")
+        self.assertEqual(rs_ap.get("vulnerable_field"), "vault")
+        self.assertTrue(rs_ap.get("mitigation"))
+        self.assertTrue(rs_ap.get("state_impact"))
+
+        # POST /api/audit accepts rust & auto engine aliases identically to rust-syn
+        for eng_alias in ("rust", "auto"):
+            st_al, _, body_al = self._request(
+                "POST",
+                "/api/audit",
+                {"filename": "vulnerable_vault.rs", "source": SAMPLE_VULNERABLE_VAULT, "engine": eng_alias},
+            )
+            self.assertEqual(st_al, 200)
+            al_data = json.loads(body_al)
+            self.assertIn("rust", al_data.get("engine_used", ""), f"Expected rust engine for alias={eng_alias}: {al_data}")
+
+        # POST /api/export-markdown honors engine=rust-syn (13 rules) and GitHub repo metadata
+        st_md_rs, _, md_rs = self._request(
+            "POST",
+            "/api/export-markdown",
+            {"filename": "vulnerable_vault.rs", "source": SAMPLE_VULNERABLE_VAULT, "engine": "rust-syn"},
+        )
+        self.assertEqual(st_md_rs, 200)
+        self.assertIn("Rust `syn 2.0` AST", md_rs)
+        self.assertIn("| `SOL-013` |", md_rs)
+
+        gh_rep = {
+            "repo": {
+                "slug": "paxosglobal/solana-programs",
+                "name": "solana-programs",
+                "url": "https://github.com/paxosglobal/solana-programs",
+                "commit_short": "90325c53ddb2",
+                "subdir": "programs",
+            },
+            "files_scanned": ["programs/a.rs"],
+            "lines_scanned": 42,
+            "security_score": 100,
+            "grade": "A+",
+            "total_findings": 0,
+            "counts": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0},
+            "engine_used": "solguard-ast-rust-syn-2.0",
+            "findings": [],
+        }
+        st_md_gh, hdr_md_gh, md_gh = self._request("POST", "/api/export-markdown", {"report": gh_rep})
+        self.assertEqual(st_md_gh, 200)
+        self.assertIn("solana-programs-audit-report.md", hdr_md_gh.get("Content-Disposition", ""))
+        self.assertIn("paxosglobal/solana-programs", md_gh)
+        self.assertIn("`90325c53ddb2`", md_gh)
+
+        # Packaged .vsix download returns binary OPC archive
+        req = urllib.request.Request(f"{self.base_url}/downloads/solguard-vscode-2.0.0.vsix", method="GET")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            raw = resp.read()
+            self.assertGreater(len(raw), 5000)
+            self.assertEqual(raw[:2], b"PK")
+
+    def test_github_auditor_python_mode_enriches_pinpoint_attack_path_targets(self):
+        from auditor import audit_anchor_project
+        from github_auditor import _enrich_report
+
+        files = [{"filename": "programs/vault/src/lib.rs", "source": SAMPLE_VULNERABLE_VAULT}]
+        report = audit_anchor_project(files)
+        _enrich_report(report, files)
+        self.assertGreater(len(report["findings"]), 0)
+        sol002_targets = {
+            (f["attack_path"].get("instruction"), f["attack_path"].get("accounts_struct"), f["attack_path"].get("vulnerable_field"))
+            for f in report["findings"]
+            if f["rule_id"] == "SOL-002"
+        }
+        self.assertIn(("withdraw", "Withdraw", "vault"), sol002_targets)
+        self.assertIn(("close_vault", "CloseVault", "vault"), sol002_targets)
+        sol003_first = next(f for f in report["findings"] if f["rule_id"] == "SOL-003")
+        self.assertEqual(sol003_first["attack_path"].get("instruction"), "withdraw")
+        self.assertEqual(sol003_first["attack_path"].get("accounts_struct"), "Withdraw")
 
 
 if __name__ == "__main__":

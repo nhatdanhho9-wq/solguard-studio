@@ -1,0 +1,95 @@
+{
+  "elapsed_ms": 3.56,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 26,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-002",
+        "severity": "CRITICAL",
+        "title": "Missing Ownership / `has_one` Constraint on Mutable `SetTreasury.config`",
+        "line": 18,
+        "col": 9,
+        "end_line": 18,
+        "file": "src/lib.rs",
+        "snippet": "pub config: Account<'info, GlobalConfig>,",
+        "root_cause": "Mutable state account `config` (`Account<'info, GlobalConfig>`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
+        "fix": "Add `#[account(mut, seeds = [b\"config\", caller.key().as_ref()], bump = config.bump, has_one = caller)]`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -18,1 +18,2 @@\n-pub config: Account<'info, GlobalConfig>,\n+#[account(mut, seeds = [b\"config\", caller.key().as_ref()], bump = config.bump, has_one = caller)]\n+pub config: Account<'info, GlobalConfig>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "set_treasury",
+          "accounts_struct": "SetTreasury",
+          "vulnerable_field": "config",
+          "missing_constraint": "has_one = caller / canonical seeds",
+          "exploit_steps": [
+            "Attacker signs with their own keypair and substitutes any victim `GlobalConfig` account into `config`.",
+            "Anchor verifies only type discriminator & mutability, not ownership by `caller`.",
+            "Instruction mutates or drains victim's `config` state."
+          ],
+          "impact": "Cross-user account substitution and unauthorized state/fund takeover."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "SetTreasury",
+          "file": "src/lib.rs",
+          "line": 16,
+          "fields": [
+            {
+              "name": "config",
+              "ty": "Account<'info, GlobalConfig>",
+              "line": 18,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "caller",
+              "ty": "Signer<'info>",
+              "line": 19,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "set_treasury",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 12,
+          "context_struct": "SetTreasury",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

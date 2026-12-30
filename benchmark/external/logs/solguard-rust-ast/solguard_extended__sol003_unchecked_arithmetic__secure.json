@@ -1,0 +1,76 @@
+{
+  "elapsed_ms": 4.8,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "UpdateBal",
+          "file": "src/lib.rs",
+          "line": 11,
+          "fields": [
+            {
+              "name": "vault",
+              "ty": "Account<'info, VaultState>",
+              "line": 13,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "has_one = authority"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 14,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "withdraw",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 8,
+          "context_struct": "UpdateBal",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "UpdateBal",
+          "from_field": "vault",
+          "kind": "has_one",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

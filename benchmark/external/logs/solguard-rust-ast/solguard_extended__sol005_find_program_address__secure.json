@@ -1,0 +1,66 @@
+{
+  "elapsed_ms": 4.97,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "VerifyEscrow",
+          "file": "src/lib.rs",
+          "line": 20,
+          "fields": [
+            {
+              "name": "owner",
+              "ty": "Signer<'info>",
+              "line": 21,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "escrow",
+              "ty": "Account<'info, EscrowPda>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "verify_escrow_pda",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 16,
+          "context_struct": "VerifyEscrow",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

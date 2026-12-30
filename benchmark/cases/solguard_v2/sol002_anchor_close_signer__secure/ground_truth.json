@@ -1,0 +1,11 @@
+{
+  "case_id": "sol002_anchor_close_signer__secure",
+  "suite": "solguard_v2",
+  "category": "sol002_anchor_close_signer",
+  "variant": "secure",
+  "vuln_class": "Missing Owner Constraint",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio"
+}

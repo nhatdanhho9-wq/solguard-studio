@@ -1,0 +1,109 @@
+{
+  "elapsed_ms": 6.16,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 62,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-001",
+        "severity": "CRITICAL",
+        "title": "Missing Signer Verification on `LogMessage.authority`",
+        "line": 16,
+        "col": 5,
+        "end_line": 16,
+        "file": "src/lib.rs",
+        "snippet": "authority: AccountInfo<'info>,",
+        "root_cause": "`authority` is declared as `AccountInfo<'info>` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
+        "fix": "Replace with `pub authority: Signer<'info>,` to enforce cryptographic Ed25519 signature validation.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -16,1 +16,1 @@\n-authority: AccountInfo<'info>,\n+authority: Signer<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "log_message",
+          "accounts_struct": "LogMessage",
+          "vulnerable_field": "authority",
+          "missing_constraint": "Signer<'info> or #[account(signer)]",
+          "exploit_steps": [
+            "Attacker invokes `log_message` passing victim's pubkey as `authority` without signing.",
+            "Anchor skips Ed25519 signature verification because `authority` has raw type `AccountInfo<'info>`.",
+            "Instruction executes privileged action under spoofed authority."
+          ],
+          "impact": "Complete privilege escalation / unauthorized fund drain."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `LogMessage.authority` Missing `/// CHECK:` Safety Invariant",
+        "line": 16,
+        "col": 5,
+        "end_line": 16,
+        "file": "src/lib.rs",
+        "snippet": "authority: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -16,1 +16,2 @@\n-authority: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `authority` before use\n+authority: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "log_message",
+          "accounts_struct": "LogMessage",
+          "vulnerable_field": "authority",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `authority`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "LogMessage",
+          "file": "src/lib.rs",
+          "line": 15,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "AccountInfo<'info>",
+              "line": 16,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "log_message",
+          "file": "src/lib.rs",
+          "start_line": 8,
+          "end_line": 11,
+          "context_struct": "LogMessage",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}

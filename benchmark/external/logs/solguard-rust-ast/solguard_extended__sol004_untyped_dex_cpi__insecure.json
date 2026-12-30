@@ -1,0 +1,121 @@
+{
+  "elapsed_ms": 5.3,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 27,
+    "security_score": 64,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 2,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Arbitrary CPI Program Spoofing via Untyped `RouteSwap.dex_program`",
+        "line": 26,
+        "col": 9,
+        "end_line": 26,
+        "file": "src/lib.rs",
+        "snippet": "pub dex_program: UncheckedAccount<'info>,",
+        "root_cause": "`dex_program` uses `UncheckedAccount<'info>` instead of typed `Program<'info, Token>` (or `#[account(address = ...)]`). An attacker can supply a malicious program ID during CPI.",
+        "fix": "Use typed `pub dex_program: Program<'info, Token>,` or constrain `#[account(address = expected_program::ID)]`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -26,1 +26,1 @@\n-pub dex_program: UncheckedAccount<'info>,\n+pub dex_program: Program<'info, Token>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "route_swap",
+          "accounts_struct": "RouteSwap",
+          "vulnerable_field": "dex_program",
+          "missing_constraint": "Program<'info, T> or #[account(address = ...)]",
+          "exploit_steps": [
+            "Attacker deploys a fake program and passes its ID as `dex_program`.",
+            "Target instruction performs CPI against the attacker-controlled program ID.",
+            "Fake program succeeds without transferring tokens or forwards PDA signer privileges to drain accounts."
+          ],
+          "impact": "Arbitrary CPI redirection / spoofed transfers / PDA signer hijack."
+        }
+      },
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Raw `invoke()` CPI Without Typed `CpiContext` Verification",
+        "line": 17,
+        "col": 9,
+        "end_line": 17,
+        "file": "src/lib.rs",
+        "snippet": "invoke(&ix, &[ctx.accounts.payer.to_account_info()])?;",
+        "root_cause": "Raw `solana_program::program::invoke` bypasses Anchor's `Program<'info, T>` program-ID validation, risking arbitrary CPI redirection.",
+        "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -17,1 +17,1 @@\n-invoke(&ix, &[ctx.accounts.payer.to_account_info()])?;\n+// Replace raw invoke() with typed Anchor CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "route_swap",
+          "accounts_struct": "RouteSwap",
+          "vulnerable_field": null,
+          "missing_constraint": "CpiContext::new with typed Program<'info, T>",
+          "exploit_steps": [
+            "`route_swap` builds an unverified Instruction and calls raw `invoke`.",
+            "Attacker substitutes a malicious program ID into the CPI target account.",
+            "Malicious program executes with caller's signer/PDA authority."
+          ],
+          "impact": "Arbitrary CPI execution and unauthorized asset transfers."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "RouteSwap",
+          "file": "src/lib.rs",
+          "line": 23,
+          "fields": [
+            {
+              "name": "payer",
+              "ty": "Signer<'info>",
+              "line": 24,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "dex_program",
+              "ty": "UncheckedAccount<'info>",
+              "line": 26,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": true,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "route_swap",
+          "file": "src/lib.rs",
+          "start_line": 11,
+          "end_line": 19,
+          "context_struct": "RouteSwap",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "invoke"
+          ]
+        }
+      ],
+      "edges": []
+    }
+  }
+}

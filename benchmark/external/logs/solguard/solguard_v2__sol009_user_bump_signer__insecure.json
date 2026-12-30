@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 7.58,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 21,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-009",
+        "severity": "HIGH",
+        "title": "Unsafe CPI Signer Propagation",
+        "line": 14,
+        "file": "src/lib.rs",
+        "snippet": "let _cpi = CpiContext::new_with_signer(",
+        "root_cause": "`CpiContext::new_with_signer` uses user-controlled signer seed parameter `user_bump`, enabling CPI authority spoofing or arbitrary PDA signer derivation.",
+        "fix": "Use a typed `Program<'info, T>` target and canonical PDA seeds bound by `#[account(seeds = [...], bump = account.bump)]`, never caller-supplied bump/seed parameters."
+      }
+    ]
+  }
+}

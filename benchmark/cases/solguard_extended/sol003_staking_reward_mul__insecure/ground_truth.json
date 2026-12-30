@@ -1,0 +1,13 @@
+{
+  "case_id": "sol003_staking_reward_mul__insecure",
+  "suite": "solguard_extended",
+  "category": "sol003_staking_reward_mul",
+  "variant": "insecure",
+  "vuln_class": "Unchecked Multiplication on Staking Reward Calculation",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-003"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

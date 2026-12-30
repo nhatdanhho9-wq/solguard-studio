@@ -1,0 +1,55 @@
+{
+  "elapsed_ms": 5.57,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-009",
+        "severity": "HIGH",
+        "title": "Unsafe CPI Signer Propagation",
+        "line": 17,
+        "col": 19,
+        "end_line": 25,
+        "file": "src/lib.rs",
+        "snippet": "let cpi_ctx = CpiContext::new_with_signer(",
+        "root_cause": "`CpiContext::new_with_signer` uses unchecked target program account `token_program`, enabling CPI authority spoofing or arbitrary PDA signer derivation.",
+        "fix": "Use a typed `Program<'info, T>` target and canonical PDA seeds bound by `#[account(seeds = [...], bump = account.bump)]`, never caller-supplied bump/seed parameters.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -17,1 +17,2 @@\n-let cpi_ctx = CpiContext::new_with_signer(\n+// Use typed Program<'info, T> and stored canonical `account.bump` in signer seeds\n+let cpi_ctx = CpiContext::new_with_signer(\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "helper_signed_transfer",
+          "accounts_struct": null,
+          "vulnerable_field": "token_program",
+          "missing_constraint": "Typed Program<'info, T> + canonical stored bump",
+          "exploit_steps": [
+            "`helper_signed_transfer` propagates PDA signer authority via `CpiContext::new_with_signer`.",
+            "Vulnerability: unchecked target program account `token_program`.",
+            "Attacker redirects signed CPI or signs on behalf of an unintended PDA."
+          ],
+          "impact": "Hijacked PDA signature authorizing unauthorized CPI transfers."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [],
+      "instructions": [],
+      "edges": []
+    }
+  }
+}

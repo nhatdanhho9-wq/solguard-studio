@@ -1,0 +1,11 @@
+{
+  "case_id": "sol001_explicit_signer_attr__secure",
+  "suite": "solguard_extended",
+  "category": "sol001_explicit_signer_attr",
+  "variant": "secure",
+  "vuln_class": "Explicit #[account(signer)] Constraint (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "network": "mainnet",
+  "slot": 487500273,
+  "latency_ms": 1118,
+  "address": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+  "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+  "executable": true,
+  "sol_balance": 7.047267256,
+  "kind": "Executable Solana Program",
+  "lamports_raw": "7047267256",
+  "sol_formatted": "7.047267256",
+  "checks": [
+    {
+      "status": "INFO",
+      "title": "Upgrade authority",
+      "detail": "CvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ"
+    }
+  ],
+  "authorities": [
+    {
+      "label": "Upgrade authority",
+      "group": "programData",
+      "field": "authority",
+      "state": "Set",
+      "address": "CvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ"
+    }
+  ],
+  "extensions": [],
+  "security_score": null,
+  "grade": null,
+  "program_data": "4Ec7ZxZS6Sbdg5UGSLHbAnM7GQHp2eFd4KYWRexAipQT",
+  "program_data_retries": 1,
+  "program_data_header_bytes": 45,
+  "program_data_slot": 487500276,
+  "deployment_slot": 484256245,
+  "upgrade_authority_state": "Set",
+  "upgrade_authority": "CvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ"
+}

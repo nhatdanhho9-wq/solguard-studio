@@ -1,0 +1,129 @@
+{
+  "elapsed_ms": 4.97,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 62,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-001",
+        "severity": "CRITICAL",
+        "title": "Missing Signer Verification on `Withdraw.authority`",
+        "line": 14,
+        "col": 9,
+        "end_line": 14,
+        "file": "src/lib.rs",
+        "snippet": "pub authority: AccountInfo<'info>,",
+        "root_cause": "`authority` is declared as `AccountInfo<'info>` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
+        "fix": "Replace with `pub authority: Signer<'info>,` to enforce cryptographic Ed25519 signature validation.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -14,1 +14,1 @@\n-pub authority: AccountInfo<'info>,\n+pub authority: Signer<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "withdraw",
+          "accounts_struct": "Withdraw",
+          "vulnerable_field": "authority",
+          "missing_constraint": "Signer<'info> or #[account(signer)]",
+          "exploit_steps": [
+            "Attacker invokes `withdraw` passing victim's pubkey as `authority` without signing.",
+            "Anchor skips Ed25519 signature verification because `authority` has raw type `AccountInfo<'info>`.",
+            "Instruction executes privileged action under spoofed authority."
+          ],
+          "impact": "Complete privilege escalation / unauthorized fund drain."
+        }
+      },
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `Withdraw.authority` Missing `/// CHECK:` Safety Invariant",
+        "line": 14,
+        "col": 9,
+        "end_line": 14,
+        "file": "src/lib.rs",
+        "snippet": "pub authority: AccountInfo<'info>,",
+        "root_cause": "`AccountInfo<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -14,1 +14,2 @@\n-pub authority: AccountInfo<'info>,\n+/// CHECK: Verify owner and key invariants for `authority` before use\n+pub authority: AccountInfo<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "withdraw",
+          "accounts_struct": "Withdraw",
+          "vulnerable_field": "authority",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `authority`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "Withdraw",
+          "file": "src/lib.rs",
+          "line": 11,
+          "fields": [
+            {
+              "name": "vault",
+              "ty": "Account<'info, VaultState>",
+              "line": 13,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "has_one = authority"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "AccountInfo<'info>",
+              "line": 14,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "withdraw",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 8,
+          "context_struct": "Withdraw",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "Withdraw",
+          "from_field": "vault",
+          "kind": "has_one",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

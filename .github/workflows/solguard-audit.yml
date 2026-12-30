@@ -26,6 +26,11 @@ on:
         required: false
         default: "solguard-results.sarif"
         type: string
+      engine:
+        description: "Static engine (auto|python|rust-syn)"
+        required: false
+        default: "auto"
+        type: string
   workflow_call:
     inputs:
       target_path:
@@ -43,6 +48,11 @@ on:
         required: false
         default: "solguard-results.sarif"
         type: string
+      engine:
+        description: "Static engine (auto|python|rust-syn)"
+        required: false
+        default: "auto"
+        type: string
 
 permissions:
   contents: read
@@ -57,10 +67,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Run SolGuard Anchor Security Audit
         id: solguard
@@ -69,18 +79,19 @@ jobs:
           TARGET_PATH: ${{ inputs.target_path || 'programs' }}
           FAIL_ON: ${{ inputs.fail_on || 'high' }}
           SARIF_FILE: ${{ inputs.sarif_file || 'solguard-results.sarif' }}
+          ENGINE: ${{ inputs.engine || 'auto' }}
         run: |
           if [ ! -e "$TARGET_PATH" ]; then
             echo "Target '$TARGET_PATH' not found; falling back to repository root '.'"
             TARGET_PATH="."
           fi
           set +e
-          python3 solguard_cli.py scan "$TARGET_PATH" --format sarif --fail-on "$FAIL_ON" --output "$SARIF_FILE"
+          python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format sarif --fix-preview --fail-on "$FAIL_ON" --output "$SARIF_FILE"
           EXIT_CODE=$?
           set -e
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
           echo "sarif_file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
-          python3 solguard_cli.py scan "$TARGET_PATH" --format text --fail-on none
+          python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format text --fix-preview --fail-on none
 
       - name: Upload SARIF to GitHub Code Scanning
         if: always() && steps.solguard.outputs.sarif_file != ''

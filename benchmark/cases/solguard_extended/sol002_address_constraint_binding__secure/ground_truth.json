@@ -1,0 +1,11 @@
+{
+  "case_id": "sol002_address_constraint_binding__secure",
+  "suite": "solguard_extended",
+  "category": "sol002_address_constraint_binding",
+  "variant": "secure",
+  "vuln_class": "Mutable Account Bound via address = Constraint (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

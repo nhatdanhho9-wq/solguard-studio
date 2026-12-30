@@ -1,0 +1,134 @@
+{
+  "elapsed_ms": 5.97,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 45,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-010",
+        "severity": "HIGH",
+        "title": "Shared Unscoped PDA Signer Seed (`pool.mint`) Without PDA Constraint",
+        "line": 13,
+        "col": 25,
+        "end_line": 13,
+        "file": "src/lib.rs",
+        "snippet": "token::transfer(ctx.accounts.transfer_ctx().with_signer(&[seeds]), amount)",
+        "root_cause": "PDA signer seeds in `withdraw_tokens` use shared global domain `pool.mint` without a user/destination-scoped key and `pool` lacks `#[account(seeds = [...], bump = ...)]`. Different pools/users share the same PDA authority, enabling cross-pool vault drain.",
+        "fix": "Scope signer seeds to a unique owner/destination key (e.g. `withdraw_destination.key().as_ref()`) and enforce `#[account(seeds = [...], bump = pool.bump)]` on `pool`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -13,1 +13,2 @@\n-token::transfer(ctx.accounts.transfer_ctx().with_signer(&[seeds]), amount)\n+// Scope PDA seeds to unique destination/authority + enforce #[account(seeds = [...], bump = pool.bump)]\n+token::transfer(ctx.accounts.transfer_ctx().with_signer(&[seeds]), amount)\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "withdraw_tokens",
+          "accounts_struct": "WithdrawTokens",
+          "vulnerable_field": "pool",
+          "missing_constraint": "#[account(seeds = [withdraw_destination.key().as_ref()], bump = pool.bump)]",
+          "exploit_steps": [
+            "Attacker initializes a fake `pool` pointing to victim's vault and attacker's withdrawal destination, sharing the same `mint`.",
+            "`withdraw_tokens` signs the token transfer using only `pool.mint` + bump.",
+            "Shared PDA authority approves draining victim's vault into attacker's account."
+          ],
+          "impact": "Cross-pool PDA authority sharing enabling full drain of sibling vaults."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "WithdrawTokens",
+          "file": "src/lib.rs",
+          "line": 18,
+          "fields": [
+            {
+              "name": "pool",
+              "ty": "Account<'info, TokenPool>",
+              "line": 20,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "has_one = withdraw_destination"
+              ]
+            },
+            {
+              "name": "vault",
+              "ty": "Account<'info, TokenAccount>",
+              "line": 21,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "withdraw_destination",
+              "ty": "Account<'info, TokenAccount>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 23,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "token_program",
+              "ty": "Program<'info, Token>",
+              "line": 24,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "withdraw_tokens",
+          "file": "src/lib.rs",
+          "start_line": 10,
+          "end_line": 14,
+          "context_struct": "WithdrawTokens",
+          "is_program_instruction": true,
+          "cpi_calls": [
+            "with_signer"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "WithdrawTokens",
+          "from_field": "pool",
+          "kind": "has_one",
+          "to_target": "withdraw_destination"
+        }
+      ]
+    }
+  }
+}

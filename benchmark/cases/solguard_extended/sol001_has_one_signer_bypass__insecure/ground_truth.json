@@ -1,0 +1,13 @@
+{
+  "case_id": "sol001_has_one_signer_bypass__insecure",
+  "suite": "solguard_extended",
+  "category": "sol001_has_one_signer_bypass",
+  "variant": "insecure",
+  "vuln_class": "Signer Bypass via has_one = signer Attribute Trap",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-001"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

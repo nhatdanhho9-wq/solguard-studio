@@ -1,0 +1,13 @@
+{
+  "case_id": "sol004_mutated_spl_ix_program_id__insecure",
+  "suite": "solguard_extended",
+  "category": "sol004_mutated_spl_ix_program_id",
+  "variant": "insecure",
+  "vuln_class": "SPL Instruction Builder With Post-Construction program_id Mutation",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-004"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

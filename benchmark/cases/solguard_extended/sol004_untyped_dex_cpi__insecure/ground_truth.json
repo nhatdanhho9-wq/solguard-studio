@@ -1,0 +1,13 @@
+{
+  "case_id": "sol004_untyped_dex_cpi__insecure",
+  "suite": "solguard_extended",
+  "category": "sol004_untyped_dex_cpi",
+  "variant": "insecure",
+  "vuln_class": "Arbitrary CPI via Untyped DEX Program AccountInfo",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-004"
+  ],
+  "source_repo": "solguard-studio-v2"
+}

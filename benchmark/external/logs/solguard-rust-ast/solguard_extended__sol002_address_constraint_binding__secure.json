@@ -1,0 +1,95 @@
+{
+  "elapsed_ms": 5.39,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 38,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "CreditTreasury",
+          "file": "src/lib.rs",
+          "line": 21,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "hub",
+              "ty": "Account<'info, HubState>",
+              "line": 24,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "bump = hub.bump",
+                "seeds = [b\"hub\", authority.key().as_ref()]"
+              ]
+            },
+            {
+              "name": "treasury",
+              "ty": "Account<'info, TreasuryAccount>",
+              "line": 26,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "address = hub.treasury"
+              ]
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "credit_treasury",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 17,
+          "context_struct": "CreditTreasury",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "CreditTreasury",
+          "from_field": "hub",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        },
+        {
+          "from_struct": "CreditTreasury",
+          "from_field": "treasury",
+          "kind": "address",
+          "to_target": "hub.treasury"
+        }
+      ]
+    }
+  }
+}

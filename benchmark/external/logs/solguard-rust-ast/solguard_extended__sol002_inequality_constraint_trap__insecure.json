@@ -1,0 +1,139 @@
+{
+  "elapsed_ms": 5.24,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 40,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-002",
+        "severity": "CRITICAL",
+        "title": "Missing Ownership / `has_one` Constraint on Mutable `ResetVault.target_vault`",
+        "line": 19,
+        "col": 9,
+        "end_line": 19,
+        "file": "src/lib.rs",
+        "snippet": "pub target_vault: Account<'info, VaultConfig>,",
+        "root_cause": "Mutable state account `target_vault` (`Account<'info, VaultConfig>`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
+        "fix": "Add `#[account(mut, seeds = [b\"target_vault\", authority.key().as_ref()], bump = target_vault.bump, has_one = authority)]`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -19,1 +19,2 @@\n-pub target_vault: Account<'info, VaultConfig>,\n+#[account(mut, seeds = [b\"target_vault\", authority.key().as_ref()], bump = target_vault.bump, has_one = authority)]\n+pub target_vault: Account<'info, VaultConfig>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "reset_vault",
+          "accounts_struct": "ResetVault",
+          "vulnerable_field": "target_vault",
+          "missing_constraint": "has_one = authority / canonical seeds",
+          "exploit_steps": [
+            "Attacker signs with their own keypair and substitutes any victim `VaultConfig` account into `target_vault`.",
+            "Anchor verifies only type discriminator & mutability, not ownership by `authority`.",
+            "Instruction mutates or drains victim's `target_vault` state."
+          ],
+          "impact": "Cross-user account substitution and unauthorized state/fund takeover."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "ResetVault",
+          "file": "src/lib.rs",
+          "line": 16,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 17,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "target_vault",
+              "ty": "Account<'info, VaultConfig>",
+              "line": 19,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "decoy",
+              "ty": "Account<'info, DecoyAccount>",
+              "line": 21,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "constraint = decoy.key() != target_vault.key()"
+              ]
+            },
+            {
+              "name": "role_pda",
+              "ty": "Account<'info, RoleAccount>",
+              "line": 23,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "bump",
+                "seeds = [b\"role\", decoy.key().as_ref(), authority.key().as_ref()]"
+              ]
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "reset_vault",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 12,
+          "context_struct": "ResetVault",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "ResetVault",
+          "from_field": "decoy",
+          "kind": "neq_guard",
+          "to_target": "target_vault"
+        },
+        {
+          "from_struct": "ResetVault",
+          "from_field": "role_pda",
+          "kind": "seed_ref",
+          "to_target": "decoy"
+        },
+        {
+          "from_struct": "ResetVault",
+          "from_field": "role_pda",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

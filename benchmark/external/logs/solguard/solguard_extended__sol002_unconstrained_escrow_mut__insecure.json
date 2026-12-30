@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 8.15,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 26,
+    "security_score": 72,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 1,
+      "HIGH": 0,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-002",
+        "severity": "CRITICAL",
+        "title": "Missing Ownership / `has_one` Constraint on Mutable `UpdateEscrow.escrow`",
+        "line": 18,
+        "file": "src/lib.rs",
+        "snippet": "pub escrow: Account<'info, EscrowState>,",
+        "root_cause": "Mutable state account `escrow` (`Account<'info, EscrowState>`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
+        "fix": "Add `#[account(mut, seeds = [b\"escrow\", authority.key().as_ref()], bump = escrow.bump, has_one = authority)]`."
+      }
+    ]
+  }
+}

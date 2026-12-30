@@ -1,0 +1,102 @@
+{
+  "elapsed_ms": 4.74,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 26,
+    "security_score": 90,
+    "grade": "A",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 1
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-007",
+        "severity": "MEDIUM",
+        "title": "Unchecked Account `ReadOracle.pyth_feed` Missing `/// CHECK:` Safety Invariant",
+        "line": 19,
+        "col": 9,
+        "end_line": 19,
+        "file": "src/lib.rs",
+        "snippet": "pub pyth_feed: UncheckedAccount<'info>,",
+        "root_cause": "`UncheckedAccount<'info>` bypasses Anchor owner and type validation without documenting or enforcing why the account is safe.",
+        "fix": "Prefer strongly typed `Account<'info, T>`, `Signer<'info>`, or `Program<'info, P>`; otherwise document & verify owner/key invariants.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -19,1 +19,2 @@\n-pub pyth_feed: UncheckedAccount<'info>,\n+/// CHECK: Verify owner and key invariants for `pyth_feed` before use\n+pub pyth_feed: UncheckedAccount<'info>,\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "read_oracle",
+          "accounts_struct": "ReadOracle",
+          "vulnerable_field": "pyth_feed",
+          "missing_constraint": "Typed Account<'info, T> or /// CHECK: invariant",
+          "exploit_steps": [
+            "Attacker passes an arbitrary account owned by another program as `pyth_feed`.",
+            "Anchor skips discriminator and owner verification on raw AccountInfo/UncheckedAccount.",
+            "Instruction may deserialize spoofed bytes (type cosplay / owner bypass)."
+          ],
+          "impact": "Account owner spoofing, type cosplay, or data substitution."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "ReadOracle",
+          "file": "src/lib.rs",
+          "line": 16,
+          "fields": [
+            {
+              "name": "pyth_feed",
+              "ty": "UncheckedAccount<'info>",
+              "line": 19,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": true,
+              "has_check_comment": false,
+              "constraints": [
+                "address = config.feed"
+              ]
+            },
+            {
+              "name": "config",
+              "ty": "Account<'info, OracleConfig>",
+              "line": 20,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "read_oracle",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 12,
+          "context_struct": "ReadOracle",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "ReadOracle",
+          "from_field": "pyth_feed",
+          "kind": "address",
+          "to_target": "config.feed"
+        }
+      ]
+    }
+  }
+}

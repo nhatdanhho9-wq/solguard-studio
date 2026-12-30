@@ -1,0 +1,135 @@
+{
+  "elapsed_ms": 5.8,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 21,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-009",
+        "severity": "HIGH",
+        "title": "Unsafe CPI Signer Propagation",
+        "line": 14,
+        "col": 16,
+        "end_line": 18,
+        "file": "src/lib.rs",
+        "snippet": "let _cpi = CpiContext::new_with_signer(",
+        "root_cause": "`CpiContext::new_with_signer` uses user-controlled signer seed parameter `user_bump`, enabling CPI authority spoofing or arbitrary PDA signer derivation.",
+        "fix": "Use a typed `Program<'info, T>` target and canonical PDA seeds bound by `#[account(seeds = [...], bump = account.bump)]`, never caller-supplied bump/seed parameters.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -14,1 +14,2 @@\n-let _cpi = CpiContext::new_with_signer(\n+// Use typed Program<'info, T> and stored canonical `account.bump` in signer seeds\n+let _cpi = CpiContext::new_with_signer(\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "prod_op",
+          "accounts_struct": "ProdVaultOp",
+          "vulnerable_field": null,
+          "missing_constraint": "Typed Program<'info, T> + canonical stored bump",
+          "exploit_steps": [
+            "`prod_op` propagates PDA signer authority via `CpiContext::new_with_signer`.",
+            "Vulnerability: user-controlled signer seed parameter `user_bump`.",
+            "Attacker redirects signed CPI or signs on behalf of an unintended PDA."
+          ],
+          "impact": "Hijacked PDA signature authorizing unauthorized CPI transfers."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "ProdVaultOp",
+          "file": "src/lib.rs",
+          "line": 3,
+          "fields": [
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 5,
+              "is_mut": true,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "vault_common",
+              "ty": "Account<'info, VaultCommonState>",
+              "line": 7,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            },
+            {
+              "name": "authority_role",
+              "ty": "Account<'info, RoleState>",
+              "line": 9,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "bump",
+                "seeds = [b\"role\", vault_common.ac_role.as_ref(), authority.key().as_ref()]"
+              ]
+            },
+            {
+              "name": "token_program",
+              "ty": "Interface<'info, TokenInterface>",
+              "line": 10,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "prod_op",
+          "file": "src/lib.rs",
+          "start_line": 12,
+          "end_line": 21,
+          "context_struct": "ProdVaultOp",
+          "is_program_instruction": false,
+          "cpi_calls": [
+            "CpiContext::new_with_signer"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "ProdVaultOp",
+          "from_field": "authority_role",
+          "kind": "seed_ref",
+          "to_target": "vault_common"
+        },
+        {
+          "from_struct": "ProdVaultOp",
+          "from_field": "authority_role",
+          "kind": "seed_ref",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

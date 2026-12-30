@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SolGuard Studio v2.0 — Superteam Vietnam Demo Day Deck</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --card: #121826;
+    --border: #22304a;
+    --text: #e6edf7;
+    --muted: #93a4c3;
+    --accent: #14f195;
+    --accent2: #9945ff;
+    --warn: #ffb020;
+    --danger: #ff5c77;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  .deck {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 48px 64px 72px;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 24px;
+    background: radial-gradient(circle at 85% 15%, rgba(153,69,255,0.12), transparent 45%),
+                radial-gradient(circle at 15% 85%, rgba(20,241,149,0.08), transparent 45%),
+                var(--bg);
+  }
+  .slide.active { display: flex; }
+  .eyebrow {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 { font-size: 52px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+  h2 { font-size: 36px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+  p.lead { font-size: 20px; color: var(--muted); max-width: 920px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+  }
+  .card h3 { font-size: 18px; margin-bottom: 8px; color: #fff; }
+  .card p, .card li { font-size: 15px; color: var(--muted); }
+  .card ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .metric {
+    font-size: 40px;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1.1;
+  }
+  .metric.purple { color: #c084fc; }
+  .metric-label { font-size: 13px; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { background: #172033; color: #c7d4eb; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(20,241,149,0.14);
+    color: var(--accent);
+    border: 1px solid rgba(20,241,149,0.35);
+  }
+  .badge.warn { background: rgba(255,176,32,0.14); color: var(--warn); border-color: rgba(255,176,32,0.35); }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #1a2335;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.9em;
+    color: #93f5cb;
+  }
+  .nav {
+    position: fixed;
+    bottom: 18px;
+    left: 64px;
+    right: 64px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .nav button {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .nav button:hover { border-color: var(--accent); color: var(--accent); }
+  @media (max-width: 900px) {
+    .slide { padding: 24px 20px 64px; overflow-y: auto; justify-content: flex-start; }
+    h1 { font-size: 32px; }
+    h2 { font-size: 24px; }
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    .nav { left: 20px; right: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- Slide 1 -->
+  <section class="slide active">
+    <div class="eyebrow">Superteam Vietnam · Winter Challenge Demo Day</div>
+    <h1>SolGuard Studio v2.0</h1>
+    <p class="lead">Deterministic Solana/Anchor static security auditor, compiled Rust <code>syn 2.0</code> AST parser, one-click IDE/PR fixes, and live Mainnet Token-2022 authority inspector—built for small Solana teams without $50k audit budgets.</p>
+    <div class="grid-4">
+      <div class="card"><div class="metric">100.0%</div><div class="metric-label">F1 on All 81 Idiomatic Cases (92 Total)</div></div>
+      <div class="card"><div class="metric purple">37.9x</div><div class="metric-label">Faster Rust syn 2.0 Full Audit</div></div>
+      <div class="card"><div class="metric">103.8k</div><div class="metric-label">Real Solana LOC Audited (8 Repos)</div></div>
+      <div class="card"><div class="metric purple">$0</div><div class="metric-label">Opt-In Local RTX 3060 AI Triage</div></div>
+    </div>
+  </section>
+
+  <!-- Slide 2 -->
+  <section class="slide">
+    <div class="eyebrow">01 · The Problem &amp; Primary User</div>
+    <h2>Small Solana Teams Ship Blind Before Audits</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Who We Serve</h3>
+        <ul>
+          <li>Hackathon teams and early-stage Solana/Anchor startups shipping fast without $30k–$100k pre-launch audits.</li>
+          <li>Builders who need instant, low-noise security gates directly in <code>git commit</code>, VS Code, and GitHub PRs.</li>
+          <li>Protocol reviewers checking live Mainnet SPL / Token-2022 mint &amp; upgrade authorities before integrating a token.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why Existing Tooling Creates Friction</h3>
+        <ul>
+          <li>Heavy C++/Docker or custom fuzz-harness setup blocks rapid PR adoption.</li>
+          <li>Regex-only scripts drown teams in false positives on real Anchor idioms (RBAC PDAs, multi-line <code>/// CHECK:</code>, <code>Interface&lt;TokenInterface&gt;</code>).</li>
+          <li>Raw warnings without concrete exploit paths or ready-to-apply Rust diffs stall remediation.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 3 -->
+  <section class="slide">
+    <div class="eyebrow">02 · Head-to-Head Benchmark vs 6 External Tools (92 Labeled Cases)</div>
+    <h2>Measured Truth on Exact Same Dataset · Zero Fabricated Numbers</h2>
+    <table>
+      <thead>
+        <tr><th>Security Tool (Executed Live)</th><th class="num">Runnable</th><th class="num">All-Idio P</th><th class="num">All-Idio R</th><th class="num">All-Idio F1</th><th class="num">111-File Noise</th><th>Setup / Honest Trade-off</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>SolGuard v2.0 (Rust <code>syn 2.0</code>, 13 rules)</strong></td><td class="num"><strong>92/92</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>6 (147 ms)</strong></td><td>Single static binary; leads Radar on 35 Sealevel at 96.3% F1 (TP=13 FP=1); all 92 cases 98.8% F1</td></tr>
+        <tr><td><strong>SolGuard v2.0 (Python Stdlib, 13 rules)</strong></td><td class="num"><strong>92/92</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>100.0%</strong></td><td class="num"><strong>4 (1.83s)</strong></td><td>Zero deps; same 96.3% Sealevel F1 as Rust (up from v1.0 F1 85.7% on 44 cases)</td></tr>
+        <tr><td>Auditware Radar (<code>3439053</code>, 45 templates)</td><td class="num">92/92</td><td class="num">75.6%</td><td class="num">73.8%</td><td class="num">74.7%</td><td class="num">70 (5.82s)</td><td>92.9% F1 on 35 Sealevel (TP=13 FP=2); SolGuard leads that slice at 96.3%; 45 broader DeFi templates</td></tr>
+        <tr><td>Solana Fender (<code>v0.5.4</code>, 19 analyzers)</td><td class="num">92/92</td><td class="num">61.2%</td><td class="num">71.4%</td><td class="num">65.9%</td><td class="num">142 (144 ms)</td><td>Fast native Rust CLI, but high FP noise on clean Anchor code</td></tr>
+        <tr><td>Sec3 X-Ray (<code>v0.0.6</code>, 18 LLVM-IR SVE)</td><td class="num">92/92</td><td class="num">100.0%</td><td class="num">47.6%</td><td class="num">64.5%</td><td class="num">Blocked</td><td>100% precision on idiomatic Anchor; requires <code>Cargo.toml</code>; misses Token-2022/PDA</td></tr>
+        <tr><td>Solsec (<code>v0.2.1</code>) &amp; Anchor Sentinel (<code>v0.5.0</code>*)</td><td class="num">92 / 92*</td><td class="num">62.1% / 50.0%</td><td class="num">42.9% / 45.2%</td><td class="num">50.7% / 47.5%</td><td class="num">87 / 0*</td><td>Solsec: high FP noise; Sentinel*: requires <code>target/idl/*.json</code> (measured via IDL 0.30 projection)</td></tr>
+      </tbody>
+    </table>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Targeted v1.0 &rarr; v2.0 Accuracy Fixes</h3>
+        <ul>
+          <li><code>SOL-003</code> (0% &rarr; 100%): compound <code>+=</code>/<code>-=</code>/<code>*=</code>/<code>/=</code> arithmetic; <code>SOL-002</code> (50% &rarr; 100%): Anchor <code>close =</code>.</li>
+          <li><code>SOL-006</code> (66.7% &rarr; 100%): manual closure without <code>force_defund</code>; <code>SOL-010</code> (50% &rarr; 100%): mint-only PDA sharing.</li>
+          <li>Both Rust <code>syn 2.0</code> and Python stdlib now cover <code>SOL-011..013</code> (duplicate mutable accounts, reinitialization, sysvar spoofing).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Honest Where External Tools Win</h3>
+        <ul>
+          <li><strong>Auditware Radar</strong> ships 45 broader DeFi templates beyond <code>SOL-001..013</code>. On Coral's 35-program <code>sealevel-attacks</code> slice it scores <strong>92.9% F1</strong> (TP=13 FP=2). Both SolGuard engines lead that slice at <strong>96.3% F1</strong> (TP=13 FP=1 FN=0 TN=21). Radar still emits <strong>70</strong> alerts vs our <strong>4–6</strong> on 111 real files.</li>
+          <li><strong>Sec3 X-Ray</strong> hits <strong>100% precision</strong> on idiomatic Anchor via LLVM-IR dataflow; <strong>Solana Fender</strong> hits 100% recall on 35 Sealevel (at 15 FPs). All 93/93 raw logs per tool live under <code>benchmark/external/logs/</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 4 -->
+  <section class="slide">
+    <div class="eyebrow">03 · Real-World Validation (8 Public Solana Protocols)</div>
+    <h2>459 Files · 103,888 LOC Audited in 1.17s (Rust syn) · Closed-Loop FP Fix</h2>
+    <table>
+      <thead>
+        <tr><th>Protocol (Pinned Commit)</th><th>Category</th><th class="num">Files</th><th class="num">LOC</th><th class="num">Py (13r)</th><th class="num">Rust syn (13r)</th><th>Triaged Reality</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>paxosglobal/solana-programs</code> (<code>90325c53</code>)</td><td>Stablecoin</td><td class="num">13</td><td class="num">624</td><td class="num">0 (154 ms)</td><td class="num"><strong>0 (13 ms)</strong></td><td><span class="badge">Clean 0 FP</span></td></tr>
+        <tr><td><code>midas-apps/contracts-solana</code> (<code>8a6c3943</code>)</td><td>RWA Vault</td><td class="num">85</td><td class="num">6,970</td><td class="num">3 (1.33s)</td><td class="num"><strong>3 (93 ms)</strong></td><td>2 real T2022 advisories; <code>SOL-003</code> cleared by release overflow-checks</td></tr>
+        <tr><td><code>Squads-Protocol/v4</code> (<code>8c41b259</code>)</td><td>Multisig</td><td class="num">41</td><td class="num">5,792</td><td class="num">9 (922 ms)</td><td class="num"><strong>8 (104 ms)</strong></td><td>Intentional multisig CPI + stored bump CU opt</td></tr>
+        <tr><td><code>jito-foundation/restaking</code> (<code>3ca67182</code>)</td><td>Restaking</td><td class="num">26</td><td class="num">1,717</td><td class="num">2 (332 ms)</td><td class="num"><strong>2 (47 ms)</strong></td><td>Native Shank non-Anchor <code>invoke_signed</code></td></tr>
+        <tr><td><code>marinade-finance/liquid-staking</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks cleared 38/84 <code>SOL-003</code>; PDA authorities remain</td></tr>
+        <tr><td><code>raydium-io/raydium-clmm</code> (<code>7eb1844e</code>)</td><td>CLMM DEX</td><td class="num">70</td><td class="num">27,676</td><td class="num">23 (10.63s)</td><td class="num"><strong>28 (329 ms)</strong></td><td>Release overflow-checks cleared 39/15 <code>SOL-003</code></td></tr>
+        <tr><td><code>orca-so/whirlpools</code> (<code>044d0828</code>)</td><td>CLMM AMM</td><td class="num">171</td><td class="num">53,070</td><td class="num">221 (29.7s)</td><td class="num"><strong>160 (469 ms)</strong></td><td><span class="badge">overflow-checks = false, so SOL-003 stays (7 Py / 22 Rust)</span></td></tr>
+        <tr><td><code>drift-labs/protocol-v2</code> (faucet / full)</td><td>Perp DEX</td><td class="num">1 / 187</td><td class="num">143 / 152.9k</td><td class="num">6 (84 ms)</td><td class="num"><strong>4 (9 ms) / 118 (1.36s)</strong></td><td>Full Drift keeps 19 <code>SOL-003</code> (no release overflow-checks)</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Slide 5 -->
+  <section class="slide">
+    <div class="eyebrow">04 · 10x Developer Experience &amp; Zero-Effort Adoption</div>
+    <h2>Meet Builders Where They Code</h2>
+    <div class="grid-3">
+      <div class="card">
+        <h3>VS Code Extension (<code>.vsix</code>)</h3>
+        <ul>
+          <li>Real-time squiggles on open &amp; save</li>
+          <li>Attack-Path hover explanations</li>
+          <li>One-click <code>WorkspaceEdit</code> Rust quick-fix</li>
+          <li>Status bar live security score</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>CLI, Pre-Commit &amp; PR Bot</h3>
+        <ul>
+          <li><code>solguard_cli.py scan --fix-preview</code></li>
+          <li>OASIS SARIF 2.1.0 + GitHub Code Scanning</li>
+          <li>Diff-scoped PR inline <code>```suggestion</code> bot</li>
+          <li>1-command <code>install-pre-commit.sh</code></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Opt-In Local GPU AI Triage</h3>
+        <ul>
+          <li>Dedicated RTX 3060 running <code>Qwen2.5-Coder-3B</code></li>
+          <li><strong>$0 API cost</strong>, 100% private on-prem</li>
+          <li>Strict separation: deterministic static findings never mutated by LLM</li>
+          <li>Graceful offline fallback</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 6 -->
+  <section class="slide">
+    <div class="eyebrow">05 · Live Mainnet RPC &amp; Token-2022 Inspector</div>
+    <h2>Verify On-Chain Authorities Before You Integrate</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Real Mainnet-Beta JSON-RPC (Zero Mock Data)</h3>
+        <ul>
+          <li>Finalized commitment reads with explicit distinction between <em>missing data</em> and <em>explicit null (revoked)</em>.</li>
+          <li><strong>PYUSD (Token-2022 live probe):</strong> decoded all <strong>8 active extensions</strong> (including <code>PermanentDelegate</code>, <code>TransferHook</code>, <code>ConfidentialTransfer</code>, <code>MetadataPointer</code>) and 12 role/program fields.</li>
+          <li><strong>Jupiter v6 (BPF Loader v3):</strong> resolves <code>ProgramData</code> PDA and active upgrade authority at live finalized slot.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>End-to-End Verification Discipline</h3>
+        <ul>
+          <li>Automated Playwright verification on Desktop (<code>1440&times;900</code>) and Mobile (<code>390&times;844</code>) with <code>0</code> console errors and <code>0px</code> horizontal overflow.</li>
+          <li>Reproducible one-command suite (<code>bash verify.sh</code>) covering unit tests, CLI/SARIF, HTTP E2E, Playwright UI, 111-file corpus gate, and 92-case benchmark gate.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 7 -->
+  <section class="slide">
+    <div class="eyebrow">06 · Roadmap &amp; Ask</div>
+    <h2>Next 30 Days: From Hackathon Tool to Default Anchor Gate</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Engineering Next Steps (Driven by Real-World Audit Data)</h3>
+        <ul>
+          <li><strong>Shipped from real-world &amp; Sealevel triage:</strong> <code>#[error_code]</code> enum filtering + pinned SPL/System CPI proofs (Orca <code>284 &rarr; 160</code> in <code>441 ms</code>) and imperative raw-<code>AccountInfo</code> guard tracing (35-program Sealevel F1 <code>76.5% &rarr; 96.3%</code> in both Rust <code>syn</code> &amp; Python).</li>
+          <li><strong>Shipped:</strong> workspace <code>[profile.release] overflow-checks = true</code> clears <code>SOL-003</code> (<code>102</code> Rust / <code>78</code> Python on the 8-repo set; Orca stays flagged because it sets <code>false</code>). Next: PDA authority cross-refs.</li>
+          <li>Expand DeFi coverage with oracle staleness, rounding-direction, and CPI-reentrancy AST templates.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Ask for Superteam Vietnam &amp; Solana Builders</h3>
+        <ul>
+          <li>Install our 1-file GitHub Action or <code>.vsix</code> on 5–10 active Anchor repos and report any false positives.</li>
+          <li>Contribute tricky Anchor security patterns to our open MIT-licensed 92-case benchmark.</li>
+          <li>Try it live &amp; inspect every line on GitHub: <code>solguard-studio</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</div>
+<div class="nav">
+  <div>SolGuard Studio v2.0 · Superteam Vietnam Winter Challenge</div>
+  <div style="display:flex;gap:10px;align-items:center;">
+    <span id="counter">1 / 7</span>
+    <button onclick="go(-1)">&larr; Prev</button>
+    <button onclick="go(1)">Next &rarr;</button>
+  </div>
+</div>
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let idx = 0;
+  function show(n) {
+    idx = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    document.getElementById('counter').textContent = (idx + 1) + ' / ' + slides.length;
+  }
+  function go(d) { show(idx + d); }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ') go(1);
+    if (e.key === 'ArrowLeft') go(-1);
+  });
+</script>
+</body>
+</html>

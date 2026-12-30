@@ -1,0 +1,11 @@
+{
+  "case_id": "sol010_distinct_singleton_pdas__secure",
+  "suite": "solguard_extended",
+  "category": "sol010_distinct_singleton_pdas",
+  "variant": "secure",
+  "vuln_class": "Distinct Singleton PDAs With Canonical Bumps (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

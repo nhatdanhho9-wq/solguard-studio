@@ -1,0 +1,11 @@
+{
+  "case_id": "sol003_checked_saturating_and_loop__secure",
+  "suite": "solguard_extended",
+  "category": "sol003_checked_saturating_and_loop",
+  "variant": "secure",
+  "vuln_class": "Checked/Saturating Math + Non-Financial Loop Counter (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

@@ -1,0 +1,103 @@
+{
+  "elapsed_ms": 5.46,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 17,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-003",
+        "severity": "HIGH",
+        "title": "Unchecked Arithmetic on Financial State Variable",
+        "line": 6,
+        "col": 9,
+        "end_line": 6,
+        "file": "src/lib.rs",
+        "snippet": "ctx.accounts.vault.balance -= amount;",
+        "root_cause": "Raw `-=` arithmetic in `withdraw` wraps silently on overflow/underflow in release Solana SBF builds (unless `overflow-checks = true`), allowing balance wrap-around to `u64::MAX`.",
+        "fix": "Use `.checked_sub(amount).ok_or(ErrorCode::InsufficientBalance)?` / `.checked_add(...)` AND enable `overflow-checks = true` in `Cargo.toml`.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -6,1 +6,1 @@\n-ctx.accounts.vault.balance -= amount;\n+ctx.accounts.vault.balance = ctx.accounts.vault.balance.checked_sub(amount).ok_or(ErrorCode::MathOverflow)?;\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "withdraw",
+          "accounts_struct": "UpdateBal",
+          "vulnerable_field": "ctx",
+          "missing_constraint": "checked_add / checked_sub / checked_mul",
+          "exploit_steps": [
+            "Attacker supplies crafted amount to `withdraw` triggering `-=` wrap-around.",
+            "In release SBF bytecode, unsigned integer underflow wraps 0 - 1 to u64::MAX.",
+            "Attacker withdraws full vault liquidity using inflated balance."
+          ],
+          "impact": "Integer underflow/overflow leading to total vault insolvency."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "UpdateBal",
+          "file": "src/lib.rs",
+          "line": 11,
+          "fields": [
+            {
+              "name": "vault",
+              "ty": "Account<'info, VaultState>",
+              "line": 13,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "has_one = authority"
+              ]
+            },
+            {
+              "name": "authority",
+              "ty": "Signer<'info>",
+              "line": 14,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "withdraw",
+          "file": "src/lib.rs",
+          "start_line": 5,
+          "end_line": 8,
+          "context_struct": "UpdateBal",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "UpdateBal",
+          "from_field": "vault",
+          "kind": "has_one",
+          "to_target": "authority"
+        }
+      ]
+    }
+  }
+}

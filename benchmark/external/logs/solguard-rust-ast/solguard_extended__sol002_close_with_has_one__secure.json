@@ -1,0 +1,85 @@
+{
+  "elapsed_ms": 4.67,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 26,
+    "security_score": 100,
+    "grade": "A+",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 0,
+    "findings": [],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "ClosePosition",
+          "file": "src/lib.rs",
+          "line": 15,
+          "fields": [
+            {
+              "name": "position",
+              "ty": "Account<'info, PositionState>",
+              "line": 17,
+              "is_mut": true,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut",
+                "close = owner",
+                "has_one = owner"
+              ]
+            },
+            {
+              "name": "owner",
+              "ty": "Signer<'info>",
+              "line": 19,
+              "is_mut": true,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": [
+                "mut"
+              ]
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "close_position",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 11,
+          "context_struct": "ClosePosition",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": [
+        {
+          "from_struct": "ClosePosition",
+          "from_field": "position",
+          "kind": "close",
+          "to_target": "owner"
+        },
+        {
+          "from_struct": "ClosePosition",
+          "from_field": "position",
+          "kind": "has_one",
+          "to_target": "owner"
+        }
+      ]
+    }
+  }
+}

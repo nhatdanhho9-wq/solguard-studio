@@ -1,0 +1,31 @@
+{
+  "elapsed_ms": 8.36,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 45,
+    "security_score": 90,
+    "grade": "A",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "MEDIUM": 1,
+      "LOW": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-006",
+        "severity": "MEDIUM",
+        "title": "Unsafe Manual Account Closure (Account Revival Attack)",
+        "line": 19,
+        "file": "src/lib.rs",
+        "snippet": "**account.lamports.borrow_mut() = 0;",
+        "root_cause": "Zeroing lamports manually without Anchor `close = ...` leaves the account revivable: refunded lamports in the same transaction restore rent exemption, and a typed `Account<T>` re-serializes stale data on exit unless a force-defund path checks `CLOSED_ACCOUNT_DISCRIMINATOR` before moving lamports.",
+        "fix": "Use Anchor's declarative `#[account(mut, close = destination)]`. If you must close manually, zero data, write `CLOSED_ACCOUNT_DISCRIMINATOR`, and ship a `force_defund` instruction that rejects any account whose discriminator is not closed."
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "sol009_canonical_pda_helper_cpi__secure",
+  "suite": "solguard_extended",
+  "category": "sol009_canonical_pda_helper_cpi",
+  "variant": "secure",
+  "vuln_class": "Helper CPI new_with_signer Using find_program_address + Interface<TokenInterface> (FP Trap)",
+  "is_vulnerable": false,
+  "in_scope": true,
+  "expected_rules": [],
+  "source_repo": "solguard-studio-v2"
+}

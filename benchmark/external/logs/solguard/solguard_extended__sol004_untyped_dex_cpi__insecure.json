@@ -1,0 +1,41 @@
+{
+  "elapsed_ms": 7.28,
+  "result": {
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 27,
+    "security_score": 64,
+    "grade": "C",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 2,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "total_findings": 2,
+    "findings": [
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Arbitrary CPI Program Spoofing via Untyped `RouteSwap.dex_program`",
+        "line": 26,
+        "file": "src/lib.rs",
+        "snippet": "pub dex_program: UncheckedAccount<'info>,",
+        "root_cause": "`dex_program` uses `UncheckedAccount<'info>` instead of typed `Program<'info, Token>` (or `#[account(address = ...)]`). An attacker can supply a malicious program ID during CPI.",
+        "fix": "Use typed `pub dex_program: Program<'info, Token>,` or constrain `#[account(address = expected_program::ID)]`."
+      },
+      {
+        "rule_id": "SOL-004",
+        "severity": "HIGH",
+        "title": "Raw `invoke()` CPI Without Typed `CpiContext` Verification",
+        "line": 17,
+        "file": "src/lib.rs",
+        "snippet": "invoke(&ix, &[ctx.accounts.payer.to_account_info()])?;",
+        "root_cause": "Raw `solana_program::program::invoke` bypasses Anchor's `Program<'info, T>` program-ID validation, risking arbitrary CPI redirection.",
+        "fix": "Use Anchor `CpiContext::new(ctx.accounts.token_program.to_account_info(), ...)` with a typed `Program<'info, T>`."
+      }
+    ]
+  }
+}

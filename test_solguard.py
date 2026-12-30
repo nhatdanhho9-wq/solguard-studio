@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for SolGuard Anchor Static Auditor and Solana RPC Security Evaluator."""
 import os
+import pathlib
 import shutil
 import tempfile
 import unittest
@@ -412,6 +413,8 @@ pub struct ConstraintBypass<'info> {
     pub vault_b: Account<'info, VaultState>,
     #[account(mut, close = owner)]
     pub vault_c: Account<'info, VaultState>,
+    #[account(mut)]
+    pub vault_d: Account<'info, VaultState>,
     /// CHECK: seeds literal "address" must not satisfy address constraint
     #[account(seeds = [b"address"])]
     pub token_program: UncheckedAccount<'info>,
@@ -422,7 +425,11 @@ pub struct ConstraintBypass<'info> {
         self.assertTrue(any("vault_a" in t for t in sol010_titles), f"Missing SOL-010 for vault_a: {sol010_titles}")
         self.assertTrue(any("vault_b" in t for t in sol010_titles), f"Missing SOL-010 for vault_b: {sol010_titles}")
         sol002_titles = [f["title"] for f in res["findings"] if f["rule_id"] == "SOL-002"]
-        self.assertTrue(any("vault_c" in t for t in sol002_titles), f"Missing SOL-002 for vault_c: {sol002_titles}")
+        # Anchor `close =` is a real lifecycle constraint (sealevel recommended close).
+        # It must not count as has_one, and it must not itself raise SOL-002.
+        # A bare `mut` account (vault_d) still must.
+        self.assertFalse(any("vault_c" in t for t in sol002_titles), f"close= must not raise SOL-002: {sol002_titles}")
+        self.assertTrue(any("vault_d" in t for t in sol002_titles), f"Missing SOL-002 for vault_d: {sol002_titles}")
         sol004_titles = [f["title"] for f in res["findings"] if f["rule_id"] == "SOL-004"]
         self.assertTrue(any("token_program" in t for t in sol004_titles), f"Missing SOL-004 for token_program: {sol004_titles}")
 
@@ -773,6 +780,93 @@ pub fn run_mutated(ctx: Context<MutatedInvoke>, amount: u64, decimals: u8) -> Re
 '''
         self.assertTrue(any(f["rule_id"] == "SOL-004" for f in audit_anchor_source(bad_src)["findings"]))
 
+    def test_pinned_spl_cpi_clears_only_the_secure_arbitrary_cpi_case(self):
+        root = pathlib.Path(__file__).resolve().parent / "benchmark" / "cases" / "sealevel_attacks"
+
+        def rules(name: str):
+            src = (root / name / "src" / "lib.rs").read_text(encoding="utf-8")
+            return [f["rule_id"] for f in audit_anchor_source(src, f"{name}.rs")["findings"]]
+
+        self.assertEqual(rules("5-arbitrary-cpi__secure"), [])
+        insecure = rules("5-arbitrary-cpi__insecure")
+        self.assertIn("SOL-004", insecure)
+        self.assertIn("SOL-007", insecure)
+        self.assertIn("SOL-001", insecure)
+        self.assertEqual(rules("2-owner-checks__secure"), [])
+        self.assertEqual(rules("2-owner-checks__insecure"), ["SOL-007"])
+        self.assertEqual(rules("1-account-data-matching__insecure"), ["SOL-007"])
+        # Same data-owner compare as owner-checks insecure. Clearing it would hide that miss.
+        self.assertEqual(rules("1-account-data-matching__secure"), ["SOL-007"])
+
+        late_pin = r'''
+use anchor_lang::prelude::*;
+use anchor_lang::solana_program;
+#[derive(Accounts)]
+pub struct Cpi<'info> {
+    source: AccountInfo<'info>,
+    destination: AccountInfo<'info>,
+    authority: AccountInfo<'info>,
+    token_program: AccountInfo<'info>,
+}
+pub fn cpi_late(ctx: Context<Cpi>, amount: u64) -> ProgramResult {
+    solana_program::program::invoke(
+        &spl_token::instruction::transfer(
+            ctx.accounts.token_program.key,
+            ctx.accounts.source.key,
+            ctx.accounts.destination.key,
+            ctx.accounts.authority.key,
+            &[],
+            amount,
+        )?,
+        &[ctx.accounts.source.clone(), ctx.accounts.destination.clone(), ctx.accounts.authority.clone()],
+    )?;
+    if &spl_token::ID != ctx.accounts.token_program.key {
+        return Err(ProgramError::IncorrectProgramId);
+    }
+    Ok(())
+}
+'''
+        late_rules = {f["rule_id"] for f in audit_anchor_source(late_pin, "late.rs")["findings"]}
+        self.assertIn("SOL-004", late_rules)
+        self.assertIn("SOL-007", late_rules)
+        self.assertIn("SOL-001", late_rules)
+
+        trusted_read = r'''
+use anchor_lang::prelude::*;
+use anchor_lang::solana_program;
+use anchor_lang::solana_program::program_pack::Pack;
+use spl_token::state::Account as SplTokenAccount;
+#[derive(Accounts)]
+pub struct Cpi<'info> {
+    source: AccountInfo<'info>,
+    destination: AccountInfo<'info>,
+    authority: Signer<'info>,
+    token_program: AccountInfo<'info>,
+}
+pub fn cpi_read(ctx: Context<Cpi>, amount: u64) -> ProgramResult {
+    if &spl_token::ID != ctx.accounts.token_program.key {
+        return Err(ProgramError::IncorrectProgramId);
+    }
+    let token = SplTokenAccount::unpack(&ctx.accounts.source.data.borrow())?;
+    msg!("{}", token.amount);
+    solana_program::program::invoke(
+        &spl_token::instruction::transfer(
+            ctx.accounts.token_program.key,
+            ctx.accounts.source.key,
+            ctx.accounts.destination.key,
+            ctx.accounts.authority.key,
+            &[],
+            amount,
+        )?,
+        &[ctx.accounts.source.clone(), ctx.accounts.destination.clone(), ctx.accounts.authority.clone()],
+    )?;
+    Ok(())
+}
+'''
+        read_hits = [f["title"] for f in audit_anchor_source(trusted_read, "read.rs")["findings"] if f["rule_id"] == "SOL-007"]
+        self.assertTrue(any("source" in t for t in read_hits), read_hits)
+        self.assertFalse(any("destination" in t for t in read_hits), read_hits)
+
     def test_f05_sol006_modern_closure_positive_and_negative(self):
         safe_src = r'''
 pub fn close_modern(acc: &mut AccountInfo<'_>, dst: &mut AccountInfo<'_>, system_program: &Program<System>) -> Result<()> {
@@ -863,6 +957,44 @@ pub fn transfer_ok<'info>(
 
         bad_src = safe_src.replace("&Interface<'info, TokenInterface>", "&AccountInfo<'info>")
         self.assertTrue(any(f["rule_id"] == "SOL-008" for f in audit_anchor_source(bad_src)["findings"]))
+
+    def test_sol008_error_enum_variant_is_not_extension_authority(self):
+        src = r'''
+use anchor_lang::prelude::*;
+
+#[error_code]
+pub enum WhirlpoolError {
+    NoExtraAccountsForTransferHook, // 0x17a2 (6050)
+    InvalidPermanentDelegate,
+}
+
+pub fn set_ok(ctx: Context<OkIx>) -> Result<()> {
+    require!(ctx.accounts.authority.is_signer, WhirlpoolError::NoExtraAccountsForTransferHook);
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct OkIx<'info> {
+    pub authority: Signer<'info>,
+}
+'''
+        hits = [f for f in audit_anchor_source(src)["findings"] if f["rule_id"] == "SOL-008"]
+        self.assertEqual(hits, [], hits)
+
+        bad = r'''
+use anchor_lang::prelude::*;
+pub fn accept_mint(ctx: Context<AcceptMint>) -> Result<()> {
+    let _ext = spl_token_2022::extension::permanent_delegate::get_permanent_delegate(&ctx.accounts.mint);
+    Ok(())
+}
+#[derive(Accounts)]
+pub struct AcceptMint<'info> {
+    pub authority: Signer<'info>,
+    /// CHECK: mint read only
+    pub mint: AccountInfo<'info>,
+}
+'''
+        self.assertTrue(any(f["rule_id"] == "SOL-008" for f in audit_anchor_source(bad)["findings"]))
 
     def test_f05_sol009_snake_bump_and_helper_positive_and_negative(self):
         safe_src = r'''
@@ -962,6 +1094,148 @@ pub fn prod_op(ctx: Context<ProdVaultOp>, amount: u64) -> Result<()> {
         # Mutation 4: accept caller-supplied bump in Context handler => SOL-009
         m4 = base_ok.replace("amount: u64)", "amount: u64, user_bump: u8)").replace("&[vault_pda_bump_seed]", "&[user_bump]")
         self.assertIn("SOL-009", {f["rule_id"] for f in audit_anchor_source(m4)["findings"]})
+
+    def test_v11_historical_recall_and_precision_gaps(self):
+        """v1.0 holes: SOL-003 recall 0, SOL-002 precision 50, SOL-006 recall 66.7, SOL-010 recall 50."""
+        root = os.path.join(os.path.dirname(__file__), "benchmark", "cases")
+
+        def rules(rel: str):
+            res = audit_anchor_project(os.path.join(root, rel))
+            return {f["rule_id"] for f in res["findings"]}
+
+        self.assertIn("SOL-003", rules("solguard_extended/sol003_unchecked_arithmetic__insecure"))
+        self.assertNotIn("SOL-003", rules("solguard_extended/sol003_unchecked_arithmetic__secure"))
+        recommended = rules("sealevel_attacks/9-closing-accounts__recommended")
+        self.assertEqual(recommended, set(), recommended)
+        self.assertIn("SOL-006", rules("sealevel_attacks/9-closing-accounts__insecure-still-still"))
+        self.assertNotIn("SOL-006", rules("sealevel_attacks/9-closing-accounts__secure"))
+        self.assertIn("SOL-006", rules("sealevel_attacks/9-closing-accounts__insecure"))
+        self.assertIn("SOL-010", rules("sealevel_attacks/8-pda-sharing__insecure"))
+        self.assertEqual(rules("sealevel_attacks/8-pda-sharing__secure"), set())
+        self.assertEqual(rules("sealevel_attacks/8-pda-sharing__recommended"), set())
+        self.assertIn("SOL-010", rules("solguard_extended/sol010_pda_missing_bump__insecure"))
+        self.assertEqual(rules("solguard_extended/sol010_pda_missing_bump__secure"), set())
+
+        self.assertIn("SOL-011", rules("sealevel_attacks/6-duplicate-mutable-accounts__insecure"))
+        self.assertNotIn("SOL-011", rules("sealevel_attacks/6-duplicate-mutable-accounts__secure"))
+        self.assertNotIn("SOL-011", rules("sealevel_attacks/6-duplicate-mutable-accounts__recommended"))
+        self.assertIn("SOL-012", rules("sealevel_attacks/4-initialization__insecure"))
+        self.assertNotIn("SOL-012", rules("sealevel_attacks/4-initialization__secure"))
+        self.assertNotIn("SOL-012", rules("sealevel_attacks/4-initialization__recommended"))
+        self.assertIn("SOL-013", rules("sealevel_attacks/10-sysvar-address-checking__insecure"))
+        self.assertNotIn("SOL-013", rules("sealevel_attacks/10-sysvar-address-checking__secure"))
+        self.assertNotIn("SOL-013", rules("sealevel_attacks/10-sysvar-address-checking__recommended"))
+
+        # Manual body proofs clear the secure twin and must not clear the insecure twin.
+        self.assertEqual(rules("sealevel_attacks/0-signer-authorization__secure"), set())
+        self.assertIn("SOL-001", rules("sealevel_attacks/0-signer-authorization__insecure"))
+        self.assertEqual(rules("sealevel_attacks/2-owner-checks__secure"), set())
+        self.assertIn("SOL-007", rules("sealevel_attacks/2-owner-checks__insecure"))
+        self.assertEqual(rules("sealevel_attacks/3-type-cosplay__secure"), set())
+        self.assertIn("SOL-007", rules("sealevel_attacks/3-type-cosplay__insecure"))
+        self.assertEqual(rules("sealevel_attacks/4-initialization__secure"), set())
+        self.assertEqual(rules("sealevel_attacks/10-sysvar-address-checking__secure"), set())
+        self.assertEqual(rules("sealevel_attacks/9-closing-accounts__secure"), set())
+        self.assertTrue(rules("sealevel_attacks/1-account-data-matching__secure"))
+        self.assertIn("SOL-007", rules("sealevel_attacks/1-account-data-matching__insecure"))
+        self.assertIn("SOL-004", rules("sealevel_attacks/5-arbitrary-cpi__insecure"))
+        self.assertEqual(rules("sealevel_attacks/5-arbitrary-cpi__secure"), set())
+
+    def test_inline_attributes_and_compact_accounts_structs(self):
+        """Ensure inline `#[account(...)] pub field: Type,` and single-line structs are parsed identically to Rust syn."""
+        inline_sol011 = r'''
+use anchor_lang::prelude::*;
+#[program] pub mod m { pub fn upd(ctx: Context<Upd>, a: u64) -> Result<()> { ctx.accounts.user_a.data = a; ctx.accounts.user_b.data = a; Ok(()) } }
+#[derive(Accounts)] pub struct Upd<'info> { #[account(mut)] pub user_a: Account<'info, User>, #[account(mut)] pub user_b: Account<'info, User>, }
+#[account] pub struct User { pub data: u64 }
+'''
+        r11 = {f["rule_id"] for f in audit_anchor_source(inline_sol011)["findings"]}
+        self.assertTrue({"SOL-002", "SOL-011"}.issubset(r11), r11)
+
+        inline_sol012 = r'''
+use anchor_lang::prelude::*;
+#[program] pub mod m { pub fn init(ctx: Context<Init>) -> Result<()> { let mut u = User::try_from_slice(&ctx.accounts.user.data.borrow())?; u.authority = ctx.accounts.authority.key(); u.serialize(&mut *ctx.accounts.user.data.borrow_mut())?; Ok(()) } }
+#[derive(Accounts)] pub struct Init<'info> { #[account(mut)] pub user: AccountInfo<'info>, pub authority: Signer<'info>, }
+'''
+        r12 = {f["rule_id"] for f in audit_anchor_source(inline_sol012)["findings"]}
+        self.assertTrue({"SOL-007", "SOL-012"}.issubset(r12), r12)
+
+        inline_safe = r'''
+use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct SafeInline<'info> {
+    #[account(mut, has_one = authority, constraint = user_a.key() != user_b.key())] pub user_a: Account<'info, User>,
+    #[account(mut, has_one = authority)] pub user_b: Account<'info, User>,
+    pub authority: Signer<'info>,
+}
+'''
+        self.assertEqual(audit_anchor_source(inline_safe)["findings"], [])
+
+    def test_sol003_respects_release_overflow_checks(self):
+        """Release overflow-checks drop SOL-003. Dev-only and explicit false do not.
+        A workspace profile wins over a member manifest. In-memory snippets stay flagged.
+        """
+        src = (
+            "use anchor_lang::prelude::*;\n"
+            "#[program]\n"
+            "pub mod arith {\n"
+            "    use super::*;\n"
+            "    pub fn withdraw(ctx: Context<W>, amount: u64) -> Result<()> {\n"
+            "        ctx.accounts.vault.balance -= amount;\n"
+            "        Ok(())\n"
+            "    }\n"
+            "}\n"
+            "#[derive(Accounts)]\n"
+            "pub struct W<'info> {\n"
+            "    #[account(mut, has_one = authority)]\n"
+            "    pub vault: Account<'info, VaultState>,\n"
+            "    pub authority: Signer<'info>,\n"
+            "}\n"
+            "#[account]\n"
+            "pub struct VaultState { pub authority: Pubkey, pub balance: u64 }\n"
+        )
+        bare = audit_anchor_source(src)
+        self.assertIn("SOL-003", {f["rule_id"] for f in bare["findings"]})
+        self.assertNotIn("release_overflow_checks", bare)
+
+        def write_tree(root, cargo_text, member_cargo=None):
+            root = pathlib.Path(root)
+            (root / "programs" / "vault" / "src").mkdir(parents=True)
+            (root / "Cargo.toml").write_text(cargo_text, encoding="utf-8")
+            (root / ".git").mkdir()
+            if member_cargo is not None:
+                (root / "programs" / "vault" / "Cargo.toml").write_text(member_cargo, encoding="utf-8")
+            (root / "programs" / "vault" / "src" / "lib.rs").write_text(src, encoding="utf-8")
+            return root
+
+        with tempfile.TemporaryDirectory() as tmp:
+            enabled = write_tree(
+                pathlib.Path(tmp) / "on",
+                "[workspace]\nmembers = [\"programs/*\"]\n\n[profile.release]\noverflow-checks = true\n",
+                "[package]\nname = \"vault\"\nversion = \"0.1.0\"\n\n[profile.release]\noverflow-checks = false\n",
+            )
+            hit = audit_anchor_project(str(enabled / "programs"))
+            self.assertNotIn("SOL-003", {f["rule_id"] for f in hit["findings"]}, hit["findings"])
+            self.assertTrue(hit.get("release_overflow_checks"))
+            self.assertGreaterEqual(hit.get("sol003_suppressed", 0), 1)
+            # Other rules on this snippet must stay empty: only the wrap was suppressed.
+            self.assertEqual(hit["findings"], [])
+
+            disabled = write_tree(
+                pathlib.Path(tmp) / "off",
+                "[workspace]\nmembers = [\"programs/*\"]\n\n[profile.release]\noverflow-checks = false\n",
+                "[package]\nname = \"vault\"\nversion = \"0.1.0\"\n\n[profile.release]\noverflow-checks = true\n",
+            )
+            still = audit_anchor_project(str(disabled / "programs"))
+            self.assertIn("SOL-003", {f["rule_id"] for f in still["findings"]})
+            self.assertNotIn("release_overflow_checks", still)
+
+            dev_only = write_tree(
+                pathlib.Path(tmp) / "dev",
+                "[package]\nname = \"vault\"\nversion = \"0.1.0\"\n\n[profile.dev]\noverflow-checks = true\n",
+            )
+            dev_hit = audit_anchor_project(str(dev_only / "programs"))
+            self.assertIn("SOL-003", {f["rule_id"] for f in dev_hit["findings"]})
 
 
 if __name__ == "__main__":

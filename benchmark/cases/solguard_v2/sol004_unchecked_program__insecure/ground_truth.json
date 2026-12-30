@@ -1,0 +1,13 @@
+{
+  "case_id": "sol004_unchecked_program__insecure",
+  "suite": "solguard_v2",
+  "category": "sol004_unchecked_program",
+  "variant": "insecure",
+  "vuln_class": "Arbitrary CPI",
+  "is_vulnerable": true,
+  "in_scope": true,
+  "expected_rules": [
+    "SOL-004"
+  ],
+  "source_repo": "solguard-studio"
+}

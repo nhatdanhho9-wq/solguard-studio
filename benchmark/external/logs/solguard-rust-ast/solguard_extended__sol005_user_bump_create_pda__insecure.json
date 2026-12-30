@@ -1,0 +1,93 @@
+{
+  "elapsed_ms": 4.98,
+  "result": {
+    "engine": "solguard-ast-rust-syn-2.0",
+    "engine_version": "2.0.0",
+    "filename": "src/lib.rs",
+    "files_scanned": [
+      "src/lib.rs"
+    ],
+    "lines_scanned": 28,
+    "security_score": 82,
+    "grade": "B",
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "LOW": 0,
+      "MEDIUM": 0
+    },
+    "total_findings": 1,
+    "findings": [
+      {
+        "rule_id": "SOL-005",
+        "severity": "HIGH",
+        "title": "Non-Canonical PDA Derivation (`create_program_address`)",
+        "line": 10,
+        "col": 23,
+        "end_line": 13,
+        "file": "src/lib.rs",
+        "snippet": "let derived = Pubkey::create_program_address(",
+        "root_cause": "`create_program_address` accepts non-canonical bump seeds (< 255), enabling attackers to derive duplicate PDAs for the same logical user/vault.",
+        "fix": "Use Anchor `seeds = [...], bump` constraints or `Pubkey::find_program_address` and store the canonical bump.",
+        "fix_preview": "--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -10,1 +10,1 @@\n-let derived = Pubkey::create_program_address(\n+let derived = Pubkey::find_program_address(\n",
+        "confidence": "HIGH",
+        "attack_path": {
+          "instruction": "verify_escrow_pda",
+          "accounts_struct": "VerifyEscrow",
+          "vulnerable_field": null,
+          "missing_constraint": "Pubkey::find_program_address / canonical bump",
+          "exploit_steps": [
+            "Attacker calls `verify_escrow_pda` with a secondary valid bump seed (< canonical bump).",
+            "`create_program_address` derives a distinct off-curve address for the same seeds.",
+            "Attacker bypasses per-user uniqueness constraints or initializes shadow state."
+          ],
+          "impact": "Duplicate shadow PDAs bypassing rate limits, locks, or uniqueness invariants."
+        }
+      }
+    ],
+    "parse_warnings": [],
+    "account_graph": {
+      "structs": [
+        {
+          "name": "VerifyEscrow",
+          "file": "src/lib.rs",
+          "line": 20,
+          "fields": [
+            {
+              "name": "owner",
+              "ty": "Signer<'info>",
+              "line": 21,
+              "is_mut": false,
+              "is_signer": true,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            },
+            {
+              "name": "escrow",
+              "ty": "Account<'info, EscrowPda>",
+              "line": 22,
+              "is_mut": false,
+              "is_signer": false,
+              "is_unchecked": false,
+              "has_check_comment": false,
+              "constraints": []
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "name": "verify_escrow_pda",
+          "file": "src/lib.rs",
+          "start_line": 9,
+          "end_line": 16,
+          "context_struct": "VerifyEscrow",
+          "is_program_instruction": true,
+          "cpi_calls": []
+        }
+      ],
+      "edges": []
+    }
+  }
+}
