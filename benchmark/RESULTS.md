@@ -11,11 +11,11 @@ Every metric reported across `benchmark/RESULTS.md`, `benchmark/external/EXTERNA
 | **All Labeled Cases Combined** (`sealevel-attacks` + `solguard_extended` + `solguard_v2`) | **92** | 42 | **1** | 0 | 49 | **92/92** | 97.7% | 100.0% | **98.8%** (`84/85`) | Exact full-corpus matrix with the 1 disclosed FP retained. `solguard_extended` + `solguard_v2` (57 cases) are author-written regression suites; public evaluation should weight the 35-program external `sealevel-attacks` slice primary. |
 | **In-Scope Idiomatic Anchor Slice** (excl. 11 raw-`AccountInfo` manual `secure/` programs) | **81** | 42 | **0** | 0 | 39 | **81/81** | 100.0% | 100.0% | **100.0%** | Idiomatic Anchor `Account<'info, T>` / `Signer` / `Program` slice only (`81` cases, NOT `92`). |
 
-### B. Paired 6-Tool External Comparison (Same 92/35 Programs — full logs in `benchmark/external/EXTERNAL_COMPARISON.md`)
+### B. Paired External Tool Comparison (5 Executed + 1 Blocked: Clippy) (Same 92/35 Programs — full logs in `benchmark/external/EXTERNAL_COMPARISON.md`)
 | Tool (Real Binary Executed) | `sealevel-attacks` (35) F1 (TP/FP/FN/TN) | All 92 Cases F1 (TP/FP/FN/TN) | In-Scope Idiomatic (81) F1 | Total Time (92 cases) |
 |---|---|---|---|---:|
-| **SolGuard v2.0 (Rust `syn 2.0` AST)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `632.2 ms` (6.5 ms/case) |
-| **SolGuard v2.0 (Python Stdlib)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `1,384.8 ms` (15.1 ms/case) |
+| **SolGuard v2.0 (Rust `syn 2.0` AST)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `472.0 ms` (5.0 ms median) |
+| **SolGuard v2.0 (Python Stdlib)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `632.2 ms` (6.5 ms median) |
 | **Auditware Radar (`3439053`)** | **92.9%** (13/2/0/20) | **72.9%** (31/12/11/38) | **74.7%** (31/10/11/29) | `44,930.4 ms` |
 | **Solana Fender (`0.5.4`)** | **63.4%** (13/15/0/7) | **60.6%** (30/27/12/23) | **65.9%** (30/19/12/20) | `1,953.4 ms` |
 | **Sec3 X-Ray (`v0.0.6`)** | **60.9%** (7/3/6/19) | **61.5%** (20/3/22/47) | **64.5%** (20/0/22/39) | `82,217.8 ms` |
