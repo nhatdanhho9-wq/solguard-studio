@@ -14,7 +14,7 @@
     --border: #213047;
     --border-strong: #2F4463;
     --text: #EAF0F8;
-    --muted: #8CA0BA;
+    --muted: #A8BCD6;
     --sol: #14F195;
     --violet: #A774FF;
     --crit: #FF4D6D;
@@ -147,9 +147,10 @@
   .file-tab.active { border-color: var(--sol); color: var(--sol); background: #0C1F1A; }
 
   textarea#code {
-    width: 100%; height: 610px; background: #060A10; color: #DCE7F5; border: none;
+    width: 100%; height: 610px; background: #060A10; color: #E2ECF8; border: none;
     padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 1.55;
     resize: vertical; outline: none; display: block;
+    white-space: pre; overflow-x: auto; tab-size: 4;
   }
 
   /* Score & Badges */
@@ -190,19 +191,20 @@
     min-width: 0;
   }
   .graph-node-head {
-    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;
-    margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1px solid #1A2538;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: nowrap;
+    margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1px solid #1A2538; min-width: 0;
   }
-  .graph-struct-name { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--sol); }
-  .graph-ix-tag { font-family: var(--mono); font-size: 11px; color: #D4BEFF; background: #1A1330; border: 1px solid #3B2963; padding: 1px 6px; border-radius: 5px; }
+  .graph-struct-name { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--sol); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .graph-ix-tag { font-family: var(--mono); font-size: 10.5px; color: #D8C4FF; background: #1A1330; border: 1px solid #3B2963; padding: 1px 6px; border-radius: 5px; white-space: nowrap; flex-shrink: 0; }
   .graph-field {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     padding: 4px 0; font-size: 11.5px; font-family: var(--mono); border-bottom: 1px dashed #162030;
-    flex-wrap: wrap;
+    flex-wrap: nowrap; min-width: 0;
   }
+  .graph-field > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .graph-field:last-child { border-bottom: none; }
   .graph-field.flagged { background: rgba(255, 77, 109, 0.08); margin: 0 -6px; padding: 4px 6px; border-radius: 5px; }
-  .gf-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .gf-chips { display: flex; gap: 4px; flex-wrap: nowrap; flex-shrink: 0; }
   .chip {
     font-size: 10px; font-family: var(--mono); padding: 1px 5px; border-radius: 4px;
     border: 1px solid var(--border); background: #111926; color: var(--muted);
@@ -384,20 +386,39 @@
     .rpc-grid, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 720px) {
-    header { padding: 12px 14px; }
-    nav.workbench-nav { padding: 8px 14px; gap: 5px; }
-    .tab { padding: 7px 10px; font-size: 12.5px; }
-    main { padding: 14px 12px 28px; }
-    .score-bar { grid-template-columns: 1fr; gap: 10px; padding: 12px 14px; }
-    .card-head { padding: 11px 14px; }
-    .card-body { padding: 12px 14px; }
-    .findings { padding: 12px 14px; max-height: none; }
-    .rules-grid { grid-template-columns: 1fr; padding: 12px 14px; }
-    .input-row { padding: 12px 14px; }
+    header { padding: 8px 12px; gap: 6px; }
+    .brand { gap: 8px; }
+    .logo { width: 28px; height: 28px; font-size: 13px; border-radius: 7px; }
+    .brand h1 { font-size: 15px; }
+    .brand .sub { display: none; }
+    .header-badges {
+      flex-wrap: nowrap; overflow-x: auto; width: 100%; gap: 6px; padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    .header-badges::-webkit-scrollbar, nav.workbench-nav::-webkit-scrollbar { display: none; }
+    .pill { padding: 3px 8px; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+    nav.workbench-nav {
+      flex-wrap: nowrap; overflow-x: auto; padding: 6px 12px; gap: 4px;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    .tab { padding: 6px 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+    main { padding: 10px 10px 24px; }
+    .grid { gap: 12px; }
+    .score-bar { grid-template-columns: 92px 1fr; gap: 10px; padding: 10px 12px; }
+    .score-num { font-size: 26px; }
+    .card-head { padding: 8px 12px; gap: 6px; }
+    .card-head h2, .card-head h3 { font-size: 13.5px; }
+    .btn-row { gap: 5px; }
+    .engine-bar { padding: 7px 12px; gap: 6px; }
+    .seg-btn { padding: 4px 8px; font-size: 11px; }
+    .card-body { padding: 10px 12px; }
+    .findings { padding: 10px 12px; max-height: none; }
+    .rules-grid { grid-template-columns: 1fr; padding: 10px 12px; }
+    .input-row { padding: 10px 12px; }
     input#rpcAddr, input#ghUrl, input#ghSubdir, input#ghBranch { width: 100%; flex: 1 1 100%; }
-    .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 12px 14px; }
-    textarea#code { height: 300px; padding: 12px 14px; font-size: 12px; }
-    button.btn, a.btn { padding: 6px 10px; font-size: 12px; }
+    .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 10px 12px; }
+    textarea#code { height: 220px; padding: 10px 12px; font-size: 11.5px; line-height: 1.48; }
+    button.btn, a.btn { padding: 5px 8px; font-size: 11.5px; }
   }
 </style>
 </head>
@@ -460,7 +481,7 @@
         <span id="engineMetaHint" class="muted" style="font-family:var(--mono);font-size:11.5px">100% deterministic · zero LLM mutation</span>
       </div>
       <div id="fileTabsBar" class="file-tabs hidden"></div>
-      <textarea id="code" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor"></textarea>
+      <textarea id="code" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="off"></textarea>
     </div>
 
     <div class="card">
