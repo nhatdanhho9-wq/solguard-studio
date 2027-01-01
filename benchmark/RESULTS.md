@@ -1,8 +1,8 @@
 # SolGuard Studio — Labeled Benchmark & Accuracy Report (`F06`)
 
-## 0. Authoritative Metrics Reconciliation (Single Source of Truth — v2.0.1)
+## 0. Accuracy Counts and Wall-Clock Ledger (v2.0.1)
 
-Every metric reported across `benchmark/RESULTS.md`, `benchmark/external/EXTERNAL_COMPARISON.md`, and `demo_submission/REAL_WORLD_AUDIT_REPORT.md` reconciles identically as follows:
+Confusion-matrix counts (TP/FP/FN/TN and F1) in this file match `benchmark/results.json`, `benchmark/external/external_comparison.json`, and the protocol snapshot in `demo_submission/real_world_audit_results.json`. Wall-clock milliseconds do not collapse to one figure. Each SolGuard time belongs to one engine, one corpus, and one saved run (§0.D).
 
 ### A. Labeled Benchmark Slices (92 Total Programs = 81 In-Scope Idiomatic + 11 Raw-`AccountInfo` Manual `secure/`)
 | Benchmark Slice | Total Cases | TP | FP | FN | TN | Check (`TP+FP+FN+TN`) | Precision | Recall | F1 | Disclosure |
@@ -14,8 +14,8 @@ Every metric reported across `benchmark/RESULTS.md`, `benchmark/external/EXTERNA
 ### B. Paired External Tool Comparison (5 Executed + 1 Blocked: Clippy) (Same 92/35 Programs — full logs in `benchmark/external/EXTERNAL_COMPARISON.md`)
 | Tool (Real Binary Executed) | `sealevel-attacks` (35) F1 (TP/FP/FN/TN) | All 92 Cases F1 (TP/FP/FN/TN) | In-Scope Idiomatic (81) F1 | Total Time (92 cases) |
 |---|---|---|---|---:|
-| **SolGuard v2.0 (Rust `syn 2.0` AST)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `472.0 ms` (5.0 ms median) |
-| **SolGuard v2.0 (Python Stdlib)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `632.2 ms` (6.5 ms median) |
+| **SolGuard v2.0 (Rust `syn 2.0` AST)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `471.99 ms` (median `4.97 ms`) |
+| **SolGuard v2.0 (Python Stdlib)** | **96.3%** (13/1/0/21) | **98.8%** (42/1/0/49) | **100.0%** (42/0/0/39) | `632.17 ms` (median `6.52 ms`) |
 | **Auditware Radar (`3439053`)** | **92.9%** (13/2/0/20) | **72.9%** (31/12/11/38) | **74.7%** (31/10/11/29) | `44,930.4 ms` |
 | **Solana Fender (`0.5.4`)** | **63.4%** (13/15/0/7) | **60.6%** (30/27/12/23) | **65.9%** (30/19/12/20) | `1,953.4 ms` |
 | **Sec3 X-Ray (`v0.0.6`)** | **60.9%** (7/3/6/19) | **61.5%** (20/3/22/47) | **64.5%** (20/0/22/39) | `82,217.8 ms` |
@@ -23,16 +23,35 @@ Every metric reported across `benchmark/RESULTS.md`, `benchmark/external/EXTERNA
 | **Anchor Sentinel (`0.5.0`)** | **56.4%** (11/15/2/7) | **42.7%** (19/28/23/22) | **47.5%** (19/19/23/20) | `10,142.1 ms` |
 | **Rust `cargo clippy` (`0.1.101`)** | Blocked (0/35) | Blocked (0/92) | Blocked | `21,817.8 ms` (`anchor-lang` missing) |
 
+SolGuard cells in `Total Time (92 cases)` are the `external-paired` run in §0.D. The other tools in that column are the same paired run, rounded to 0.1 ms.
+
 ### C. Authoritative Real-World Protocol Snapshot (Supersedes Pre-Filter Intermediate Counts `386/363`)
 - **Pinned Revision Snapshot (`demo_submission/real_world_audit_results.json`, `2026-12-30 02:30:47 +07`):** **8 production Solana repos, `459` `.rs` files, `103,888` LOC**.
 - **Paired Totals & Speedup:** Pure Python Stdlib = **`308` findings in `44,574.89 ms` (44.57 s)** vs Compiled Rust `syn 2.0` (`solguard-ast`) = **`261` findings in `1,174.92 ms` (1.17 s)** -> exact **`37.9x` paired end-to-end speedup** (`44,574.89 / 1,174.92`).
 - **Honest Python-vs-Rust Divergence Disclosure:** Both engines agree `92/92` on labeled cases, but diverge by `47` net findings on large real-world repos (`Orca`: `221` Python vs `160` Rust because Rust `syn 2.0` AST skips `#[error_code]` enum variants more accurately; `Marinade`: `44` Python vs `56` Rust because AST resolves multi-line struct/arithmetic blocks regex heuristics miss). All raw counts on mature protocols require line-level triage (see `demo_submission/REAL_WORLD_AUDIT_REPORT.md`).
 
+### D. Wall-clock ledger
+
+Accuracy F1 in §0.A–C is stable across these runs. Wall-clock is not. `benchmark/results.json` is the later Python-only harness (`auditor.py`, engine `python-stdlib`). `benchmark/external/external_comparison.json` is the earlier paired run. Do not average them.
+
+| Run | Source | generated_at | Engine | Corpus | Elapsed ms | Findings |
+|---|---|---|---|---|---:|---|
+| `external-paired` | `benchmark/external/external_comparison.json` | `2026-12-30 02:16:59 +07` | `solguard-rust-ast` | `labeled-92` | 471.99 | n/a |
+| `external-paired` | `benchmark/external/external_comparison.json` | `2026-12-30 02:16:59 +07` | `solguard-rust-ast` | `real-corpus-111` | 146.96 | 6 (SOL-003:3, SOL-008:2, SOL-009:1) |
+| `external-paired` | `benchmark/external/external_comparison.json` | `2026-12-30 02:16:59 +07` | `solguard` | `labeled-92` | 632.17 | n/a |
+| `external-paired` | `benchmark/external/external_comparison.json` | `2026-12-30 02:16:59 +07` | `solguard` | `real-corpus-111` | 1825.49 | 4 (SOL-003:1, SOL-008:2, SOL-009:1) |
+| `python-labeled-rerun` | `benchmark/results.json` | `2026-12-30 02:27:36 +07` | `python-stdlib` | `labeled-92` | 561.38 | n/a |
+| `python-labeled-rerun` | `benchmark/results.json` | `2026-12-30 02:27:36 +07` | `python-stdlib` | `real-corpus-111` | 1722.67 | 4 (SOL-003:1, SOL-008:2, SOL-009:1) |
+
+The `external-paired` labeled medians are `4.97 ms` (Rust `solguard-rust-ast`) and `6.52 ms` (Python `solguard`). README, the pitch deck, and Studio Tab 3 round that run's 111-file corpus: Python `1825.49 ms` displays as `1.83s` (4 findings) and Rust `146.96 ms` displays as `147 ms` (6 findings). Those surfaces do not use the later `python-labeled-rerun` wall clock.
+
 ---
 
-Generated: `2026-12-30 02:27:33 +07` | Dataset: `92` labeled Anchor programs (`coral-xyz/sealevel-attacks` + `solguard_extended` + `solguard_v2`) | Total scan time: `504.52 ms`
+Case matrix below: `92` labeled programs (`coral-xyz/sealevel-attacks` + `solguard_extended` + `solguard_v2`). Confusion counts match `benchmark/results.json` (`generated_at` `2026-12-30 02:27:36 +07`). Wall-clock for that Python pass is the `python-labeled-rerun` row in §0.D.
 
 ## 1. Executive Summary (Measured Truth — Zero Fabricated Numbers)
+
+Labeled 92-case wall clock, by run: Python `python-labeled-rerun` `561.38 ms` (`benchmark/results.json`, `2026-12-30 02:27:36 +07`); external paired Python `632.17 ms` and Rust `solguard-rust-ast` `471.99 ms` (`external_comparison.json`, `2026-12-30 02:16:59 +07`). The confusion counts in the table are the same on both runs.
 
 | Benchmark Slice | TP | FP | FN | TN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -41,7 +60,7 @@ Generated: `2026-12-30 02:27:33 +07` | Dataset: `92` labeled Anchor programs (`c
 | **Full `coral-xyz/sealevel-attacks` (All 11 Classes / 35 Programs)** | 13 | 1 | 0 | 21 | 92.9% | 100.0% | 96.3% |
 | **Rule-Level Micro Overall (`SOL-001..013` In-Scope Idiomatic)** | 42 | 0 | 0 | — | 100.0% | 100.0% | 100.0% |
 
-- **Production Real-World Corpus (`benchmark_sandbox/real_corpus`):** `111` real Anchor `.rs` files (`9768` LOC) scanned in `1670.81 ms` -> **`4` total findings** (rule mix: `{'SOL-008': 2, 'SOL-003': 1, 'SOL-009': 1}`; down from `48` before F05 precision hardening; gate is `<= 8`).
+- **111-file private corpus (`benchmark_sandbox/real_corpus`, `9768` LOC):** Python findings stay **4** on both saved runs (`SOL-003`: 1, `SOL-008`: 2, `SOL-009`: 1; down from `48` before F05 precision hardening; gate is `<= 8`). External Python wall clock is `1825.49 ms`. The later Python `benchmark/results.json` wall clock is `1722.67 ms`. External Rust `syn 2.0` wall clock is `146.96 ms` with **6** findings (`SOL-003`: 3, `SOL-008`: 2, `SOL-009`: 1). README and the pitch round the external pair to `1.83s` and `147 ms`. See §0.D. Do not quote one corpus millisecond.
 
 ## 2. Per-Rule Accuracy (`SOL-001..SOL-013`, In-Scope Idiomatic Cases)
 

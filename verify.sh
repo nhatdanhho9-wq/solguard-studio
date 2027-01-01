@@ -37,6 +37,7 @@ fi
   benchmark/run_benchmark.py test_ui_playwright.py
 
 "$python" -m unittest discover -s . -p 'test_solguard*.py' -v
+"$python" -m unittest discover -s tests -p 'test_*.py' -v
 "$python" -m unittest test_server_e2e.py test_dx_tooling.py test_gpu_triage.py test_rust_engine.py -v
 "$python" -m unittest benchmark/external/test_external_benchmark.py -v
 

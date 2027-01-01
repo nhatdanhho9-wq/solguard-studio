@@ -419,6 +419,9 @@
     align-items: center;
   }
 
+  .judge-links { margin: 10px 0; }
+  #copyCommand { margin: 8px 0; }
+
   /* Bottom Slide Navigation */
   .nav {
     position: fixed;
@@ -545,7 +548,10 @@
     .deck { height:auto; flex:1; }
     .slide { position:static; overflow:visible; }
     .nav { position:sticky; bottom:0; }
-    #copyCommand { margin:6px 0; }
+    .cmd-strip { white-space: normal; }
+    .cmd-strip span { white-space: nowrap; }
+    .judge-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .judge-links a { justify-content: center; }
     .brand-sub { display: none; }
     .slide, body.scroll-mode .slide { padding: 18px 16px; }
     .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
@@ -810,12 +816,12 @@
           </thead>
           <tbody>
             <tr><td><code>paxosglobal/solana-programs</code> (<code>90325c53</code>)</td><td>Stablecoin</td><td class="num">13</td><td class="num">624</td><td class="num">0 (154 ms)</td><td class="num"><strong>0 (13 ms)</strong></td><td><span class="badge">Clean 0 FP</span></td></tr>
-            <tr><td><code>midas-apps/contracts-solana</code> (<code>8a6c3943</code>)</td><td>RWA Vault</td><td class="num">85</td><td class="num">6,970</td><td class="num">3 (1.33s)</td><td class="num"><strong>3 (93 ms)</strong></td><td>2 real T2022 advisories; <code>SOL-003</code> cleared by release overflow-checks</td></tr>
+            <tr><td><code>midas-apps/contracts-solana</code> (<code>8a6c3943</code>)</td><td>RWA Vault</td><td class="num">85</td><td class="num">6,970</td><td class="num">3 (1.33s)</td><td class="num"><strong>3 (93 ms)</strong></td><td>Two Token-2022 advisories. <code>SOL-003</code> cleared by release overflow-checks</td></tr>
             <tr><td><code>Squads-Protocol/v4</code> (<code>8c41b259</code>)</td><td>Multisig</td><td class="num">41</td><td class="num">5,792</td><td class="num">9 (922 ms)</td><td class="num"><strong>8 (104 ms)</strong></td><td>Intentional multisig CPI + stored bump CU opt</td></tr>
             <tr><td><code>jito-foundation/restaking</code> (<code>3ca67182</code>)</td><td>Restaking</td><td class="num">26</td><td class="num">1,717</td><td class="num">2 (332 ms)</td><td class="num"><strong>2 (47 ms)</strong></td><td>Native Shank non-Anchor <code>invoke_signed</code></td></tr>
-            <tr><td><code>marinade-finance/liquid-staking</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks cleared 38/84 <code>SOL-003</code>; PDA authorities remain</td></tr>
+            <tr><td><code>marinade-finance/liquid-staking-program</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks cleared 38/84 <code>SOL-003</code> findings. PDA authorities remain.</td></tr>
             <tr><td><code>raydium-io/raydium-clmm</code> (<code>7eb1844e</code>)</td><td>CLMM DEX</td><td class="num">70</td><td class="num">27,676</td><td class="num">23 (10.63s)</td><td class="num"><strong>28 (329 ms)</strong></td><td>Release overflow-checks cleared 39/15 <code>SOL-003</code></td></tr>
-            <tr><td><code>orca-so/whirlpools</code> (<code>044d0828</code>)</td><td>CLMM AMM</td><td class="num">171</td><td class="num">53,070</td><td class="num">221 (29.7s)</td><td class="num"><strong>160 (469 ms)</strong></td><td><span class="badge warn">overflow-checks=false keeps SOL-003</span>; <code>#[error_code]</code> filter cut 284 &rarr; 160 (-43.7%)</td></tr>
+            <tr><td><code>orca-so/whirlpools</code> (<code>044d0828</code>)</td><td>CLMM AMM</td><td class="num">171</td><td class="num">53,070</td><td class="num">221 (29.7s)</td><td class="num"><strong>160 (469 ms)</strong></td><td>Python fell from 284 to 221 findings after filtering <code>#[error_code]</code> variants and pinned CPI calls. Rust reported 160 in a separate run.</td></tr>
             <tr><td><code>drift-labs/protocol-v2</code> (faucet / full)</td><td>Perp DEX</td><td class="num">1 / 187</td><td class="num">143 / 152.9k</td><td class="num">6 (84 ms)</td><td class="num"><strong>4 (9 ms) / 118 (1.36s)</strong></td><td>Full 152,968 LOC monorepo audited in 1.36s (19 <code>SOL-003</code>, no release flag)</td></tr>
           </tbody>
         </table>
@@ -834,7 +840,7 @@
       <div class="grid-3">
         <div class="card">
           <h3>In VS Code</h3>
-          <p>The <code>.vsix</code> extension shows feedback while developers edit a Rust file. They can review suggested changes before saving.</p>
+          <p>By default, the <code>.vsix</code> extension checks Rust files on open and save after activation. If the status stays at <strong>Ready</strong>, save the file and check the <strong>Problems</strong> panel.</p>
         </div>
         <div class="card">
           <h3>On GitHub</h3>
@@ -890,25 +896,24 @@
       <div class="grid-2">
         <div class="card violet-border">
           <h3>What @danhsecvn shipped</h3>
-          <p>The repository shows the engineering work behind SolGuard. A Rust <code>syn 2.0</code> engine and a Python implementation cover the same 13 rules.</p>
-          <p>The browser, VS Code extension and PR bot bring the results into a developer’s existing review process.</p>
+          <p>Two engines implement the same 13 Anchor rules in Rust <code>syn 2.0</code> and Python. The VS Code extension and PR bot bring findings into code review.</p>
         </div>
         <div class="card accent-border">
           <h3>How to check the claims</h3>
-          <p>Review the <a href="https://github.com/nhatdanhho9-wq/solguard-studio/blob/main/benchmark/RESULTS.md">92 labeled cases and results ↗</a> for the accuracy figures.</p>
-          <p>The <a href="https://github.com/nhatdanhho9-wq/solguard-studio/blob/main/demo_submission/REAL_WORLD_AUDIT_REPORT.md">eight-protocol report ↗</a> covers 103,888 lines of code. Its 37.9x speedup applies to that workload.</p>
+          <p>Check the <a href="https://github.com/nhatdanhho9-wq/solguard-studio/blob/main/benchmark/RESULTS.md">92 labeled cases ↗</a> for accuracy and the <a href="https://github.com/nhatdanhho9-wq/solguard-studio/blob/main/demo_submission/REAL_WORLD_AUDIT_REPORT.md">eight-protocol report ↗</a> for the 37.9x Rust speedup on 103,888 lines.</p>
         </div>
       </div>
       <div class="card">
-        <h3>Judge 3-Minute Self-Serve Verification</h3>
-        <div class="cta-row" style="margin-bottom:10px;">
-          <a class="top-btn primary" href="/">1. Try Live Static Studio &amp; GitHub Auditor</a>
-          <a class="top-btn" href="/inspector">2. Inspect Live Mainnet PYUSD &amp; Jupiter v6</a>
-          <a class="top-btn violet" href="/downloads/solguard-vscode-2.0.0.vsix" download>3. Download VS Code .vsix</a>
-          <a class="top-btn" href="https://github.com/nhatdanhho9-wq/solguard-studio" target="_blank" rel="noopener noreferrer">4. View Public Repo &amp; 92-Case Logs ↗</a>
+        <h3>Try SolGuard in 3 minutes</h3>
+        <div class="cta-row judge-links">
+          <a class="top-btn primary" href="/">Try Studio</a>
+          <a class="top-btn" href="/inspector">Inspect PYUSD</a>
+          <a class="top-btn violet" href="/downloads/solguard-vscode-2.0.0.vsix" download>Download .vsix</a>
+          <a class="top-btn" href="https://github.com/nhatdanhho9-wq/solguard-studio" target="_blank" rel="noopener noreferrer">View source ↗</a>
         </div>
+        <p><strong>Optional full check.</strong> Install Git, Python 3.11+, Node.js, Rust with Cargo, Playwright in <code>.venv</code> and Chrome or Chromium. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#reproduce-the-92-cases-locally">Setup guide ↗</a></p>
         <button type="button" class="top-btn" id="copyCommand" aria-live="polite">Copy command</button>
-        <div class="cmd-strip">git clone https://github.com/nhatdanhho9-wq/solguard-studio.git && cd solguard-studio && bash verify.sh</div>
+        <div class="cmd-strip"><span>git clone https://github.com/</span><wbr><span>nhatdanhho9-wq/</span><wbr><span>solguard-studio.git</span> <span>&amp;&amp; cd solguard-studio</span> <span>&amp;&amp; bash verify.sh</span></div>
       </div>
     </div>
   </section>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SolGuard Studio v2.0 Web Server (Pure Python stdlib, persistent on 0.0.0.0:8080).
+"""SolGuard Studio v2.0.1 Web Server (Python stdlib, default 127.0.0.1:9188).
 
 Serves:
 - `/`                : SolGuard Studio v2.0 Workbench (Static Auditor + Attack-Path & Diff
@@ -54,11 +54,26 @@ EXT_BENCH_JSON = ROOT / "benchmark" / "external" / "external_comparison.json"
 LABELED_BENCH_JSON = ROOT / "benchmark" / "results.json"
 REAL_WORLD_JSON = (ROOT / "demo_submission" / "real_world_audit_results.json") if (ROOT / "demo_submission" / "real_world_audit_results.json").is_file() else (WORKSPACE_ROOT / "demo_submission" / "real_world_audit_results.json")
 PITCH_PATH = ROOT / "demo_submission" / "DEMO_DAY_DECK.html"
+HTML_ROUTES = {
+    "/": ROOT / "index.html",
+    "/index.html": ROOT / "index.html",
+    "/inspector": ROOT / "inspector.html",
+    "/inspector.html": ROOT / "inspector.html",
+    "/pitch": PITCH_PATH,
+}
 STUDIO_VERSION = "2.0.1"
 VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
 
 _GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
 _GPU_HEALTH_TTL_S = 10.0
+
+
+def _public_gpu_response(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Leave transport errors and the local service URL in the CLI only."""
+    result = {k: v for k, v in data.items() if k not in ("endpoint", "error")}
+    if data.get("error"):
+        result["error"] = "Local GPU unavailable."
+    return result
 
 
 def _get_cached_gpu_health(force: bool = False) -> Dict[str, Any]:
@@ -683,7 +698,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         p = urlparse(self.path).path
-        if p in ("/", "/index.html", "/inspector", "/inspector.html") or (p == "/pitch" and PITCH_PATH.is_file()):
+        if p in HTML_ROUTES and HTML_ROUTES[p].is_file():
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -702,12 +717,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = urlparse(self.path).path
-        if p in ("/", "/index.html"):
-            self._send_html((ROOT / "index.html").read_text(encoding="utf-8"))
-        elif p in ("/inspector", "/inspector.html"):
-            self._send_html((ROOT / "inspector.html").read_text(encoding="utf-8"))
-        elif p == "/pitch" and PITCH_PATH.is_file():
-            self._send_html(PITCH_PATH.read_text(encoding="utf-8"))
+        if p in HTML_ROUTES and HTML_ROUTES[p].is_file():
+            self._send_html(HTML_ROUTES[p].read_text(encoding="utf-8"))
         elif p == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")
@@ -715,6 +726,15 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         elif p == "/api/health":
             rust_bin = find_rust_engine_bin()
             gpu = _get_cached_gpu_health(force=False)
+            # Distinguish a running Python server from a complete Demo Day image.
+            assets = {
+                "studio_available": HTML_ROUTES["/"].is_file(),
+                "inspector_enabled": HTML_ROUTES["/inspector"].is_file(),
+                "pitch_available": PITCH_PATH.is_file(),
+                "benchmark_ready": EXT_BENCH_JSON.is_file() and LABELED_BENCH_JSON.is_file(),
+                "real_world_audits_ready": REAL_WORLD_JSON.is_file(),
+                "vsix_available": VSIX_PATH.is_file(),
+            }
             self._send_json({
                 "ok": True,
                 "service": "solguard-stvn",
@@ -723,10 +743,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 "rules_count": len(RULES_CATALOG),
                 "rust_engine_available": rust_bin is not None,
                 "rust_rules_count": 13 if rust_bin else 0,
-                "inspector_enabled": True,
-                "benchmark_ready": EXT_BENCH_JSON.is_file(),
-                "real_world_audits_ready": REAL_WORLD_JSON.is_file(),
-                "vsix_available": VSIX_PATH.is_file(),
+                **assets,
+                "release_ready": all(assets.values()) and rust_bin is not None,
                 "gpu_triage": {
                     "ready": bool(gpu.get("ready")),
                     "status": gpu.get("status", "offline"),
@@ -764,7 +782,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         elif p == "/api/real-world-audits":
             self._send_json(_load_real_world_payload())
         elif p == "/api/gpu-health":
-            self._send_json(_get_cached_gpu_health(force=True))
+            self._send_json(_public_gpu_response(_get_cached_gpu_health(force=True)))
         elif p == "/downloads/solguard-vscode-2.0.0.vsix":
             if VSIX_PATH.is_file():
                 self._send_bytes(
@@ -877,7 +895,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 return
             source = str(body.get("source") or "")
             res = triage_finding(finding, source=source)
-            self._send_json(res, 200)
+            self._send_json(_public_gpu_response(res), 200)
 
         elif p == "/api/export-markdown":
             engine = str(body.get("engine") or "python").strip().lower()

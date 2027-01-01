@@ -1,0 +1,97 @@
+"""Exercise the judge-facing deck against the published measurements and real server."""
+import json
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+import threading
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+from server import SolGuardHandler
+from test_ui_playwright import _launch_chromium
+
+
+class DeckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), SolGuardHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 3)
+        cls.addClassCleanup(server.server_close)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = f"http://127.0.0.1:{server.server_port}/pitch"
+        pw = sync_playwright().start()
+        cls.addClassCleanup(pw.stop)
+        cls.browser = _launch_chromium(pw)
+        cls.addClassCleanup(cls.browser.close)
+
+    def slide(self, number, width=390, height=844):
+        page = self.browser.new_page(viewport=dict(width=width, height=height))
+        self.addCleanup(page.close)
+        self.assertEqual(page.goto(f"{self.url}?slide={number}").status, 200)
+        self.assertEqual(page.inner_text("#counter"), f"{number} / 7")
+        return page
+
+    def test_protocols_match_measured_engines(self):
+        artifact = Path(__file__).resolve().parents[1] / "demo_submission/real_world_audit_results.json"
+        repos = json.loads(artifact.read_text())["repos"]
+        rows = self.slide(4).locator(".slide.active tbody tr")
+        self.assertEqual(rows.count(), len(repos))
+        for repo in repos:
+            with self.subTest(repo=repo["repo"]):
+                row = rows.filter(has_text=repo["repo"])
+                self.assertEqual(row.count(), 1)
+                cells = row.locator("td").all_text_contents()
+                self.assertEqual(cells[4].split()[0], str(repo["total_findings"]))
+                self.assertEqual(cells[5].split()[0], str(repo["rust_ast_audit"]["total_findings"]))
+                if repo["repo"] == "orca-so/whirlpools":
+                    note = cells[-1]
+                    self.assertRegex(note, r"Python[^.]*284[^.]*221")
+                    self.assertRegex(note, r"Rust[^.]*160")
+                    for token in ("#[error_code]", "pinned CPI"):
+                        self.assertIn(token, note)
+                    self.assertNotIn(";", note)
+
+    def test_extension_save_path(self):
+        text = self.slide(5).locator(".slide.active .card").first.inner_text()
+        for token in ("open", "save", "Problems", "Ready"):
+            self.assertIn(token, text)
+        self.assertNotRegex(text, r"before saving|while developers edit")
+
+    def test_setup_and_copy(self):
+        for width, height in ((390, 844), (1440, 900)):
+            with self.subTest(width=width):
+                page = self.slide(7, width, height)
+                page.context.grant_permissions(["clipboard-write", "clipboard-read"])
+                command = page.locator(".cmd-strip")
+                self.assertEqual(command.evaluate("el => el.scrollWidth - el.clientWidth"), 0)
+                box = command.bounding_box()
+                self.assertLessEqual(box["y"] + box["height"], page.locator(".nav").bounding_box()["y"])
+                self.assertTrue(command.evaluate("""el => {
+                    const range = document.createRange();
+                    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                    while (walker.nextNode()) {
+                        const node = walker.currentNode;
+                        for (const match of node.data.matchAll(/[a-z0-9]+(?:-[a-z0-9]+)+/gi)) {
+                            range.setStart(node, match.index);
+                            range.setEnd(node, match.index + match[0].length);
+                            if (range.getClientRects().length > 1) return false;
+                        }
+                    }
+                    return true;
+                }"""), "Hyphenated path segment split across lines")
+                for token in ("Node.js", "Rust", "Cargo", "Python", "Playwright", ".venv", "Chrome", "Chromium"):
+                    self.assertIn(token, page.inner_text(".slide.active"))
+                page.click("#copyCommand")
+                page.wait_for_selector('#copyCommand:text-is("Copied")')
+                self.assertEqual(page.evaluate("navigator.clipboard.readText()"),
+                                 "git clone https://github.com/nhatdanhho9-wq/solguard-studio.git "
+                                 "&& cd solguard-studio && bash verify.sh")
+
+    def test_clipboard_denied_selects_full_command(self):
+        page = self.slide(7)
+        page.context.grant_permissions([])
+        page.click("#copyCommand")
+        page.wait_for_selector('#copyCommand:has-text("manually")', timeout=3000)
+        self.assertEqual(page.evaluate("getSelection().toString()"), page.text_content(".cmd-strip"))

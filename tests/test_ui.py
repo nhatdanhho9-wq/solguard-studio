@@ -1,0 +1,568 @@
+"""Playwright regression gates for Studio (index.html) and Authority Inspector (inspector.html).
+
+Locks Council Round 003 UI blockers #B1, #B2, #B3, #B4, #B5 (Studio), and #B10 across
+desktop (1440x900) and mobile (390x844) on both server.py and inspector_server.py.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import unittest
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from playwright.sync_api import sync_playwright
+
+from inspector_server import Handler as StandaloneInspectorHandler
+from server import SolGuardHandler
+from test_ui_playwright import _launch_chromium
+
+
+PYUSD_ADDRESS = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo"
+PYUSD_MINT_AUTH = "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX"
+PYUSD_SHARED_AUTH = "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+TOKEN_2022_OWNER = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+
+BONK_ADDRESS = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+JUP_ADDRESS = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+JUP_UPGRADE_AUTH = "CvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ"
+
+
+def _mock_pyusd_payload() -> dict:
+    return {
+        "ok": True,
+        "network": "mainnet",
+        "address": PYUSD_ADDRESS,
+        "kind": "Token-2022 Mint",
+        "slot": 488543492,
+        "latency_ms": 146,
+        "supply_formatted": "684,898,841.190083",
+        "decimals": 6,
+        "sol_formatted": "2.078412094",
+        "owner": TOKEN_2022_OWNER,
+        "extensions_available": True,
+        "extensions": [
+            "mintCloseAuthority",
+            "permanentDelegate",
+            "transferFeeConfig",
+            "confidentialTransferMint",
+            "confidentialTransferFeeConfig",
+            "transferHook",
+            "metadataPointer",
+            "tokenMetadata",
+        ],
+        "authorities": [
+            {"label": "Mint authority", "group": "mint", "field": "mintAuthority", "state": "Set", "address": PYUSD_MINT_AUTH},
+            {"label": "Freeze authority", "group": "mint", "field": "freezeAuthority", "state": "Set", "address": PYUSD_SHARED_AUTH},
+            {"label": "Mint close authority", "group": "mintCloseAuthority", "field": "closeAuthority", "state": "Set", "address": PYUSD_SHARED_AUTH},
+            {"label": "Permanent delegate", "group": "permanentDelegate", "field": "delegate", "state": "Set", "address": PYUSD_SHARED_AUTH},
+            {"label": "Transfer hook settings", "group": "transferHook", "field": "authority", "state": "Set", "address": PYUSD_SHARED_AUTH},
+            {"label": "Transfer hook program", "group": "transferHook", "field": "programId", "state": "Unset", "address": None},
+        ],
+        "checks": [
+            {"status": "WARN", "title": "Mint authority active", "detail": f"Mint authority set to `{PYUSD_MINT_AUTH}`."},
+        ],
+    }
+
+
+def _mock_bonk_payload() -> dict:
+    return {
+        "ok": True,
+        "network": "mainnet",
+        "address": BONK_ADDRESS,
+        "kind": "SPL Token Mint",
+        "slot": 488543454,
+        "latency_ms": 124,
+        "supply_formatted": "87,994,143,550,539.99672",
+        "decimals": 5,
+        "sol_formatted": "0.002039280",
+        "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "authorities": [
+            {"label": "Mint authority", "group": "mint", "field": "mintAuthority", "state": "Unset", "address": None},
+            {"label": "Freeze authority", "group": "mint", "field": "freezeAuthority", "state": "Unset", "address": None},
+        ],
+        "checks": [
+            {"status": "INFO", "title": "Mint authority", "detail": "Unset"},
+            {"status": "INFO", "title": "Freeze authority", "detail": "Unset"},
+        ],
+    }
+
+
+def _mock_jup_payload() -> dict:
+    return {
+        "ok": True,
+        "network": "mainnet",
+        "address": JUP_ADDRESS,
+        "kind": "Upgradeable Program",
+        "slot": 488543510,
+        "latency_ms": 162,
+        "sol_formatted": "0.001141440",
+        "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+        "program_data": "4Ec7ZxZS6Sbdg5UGSLHbAnM7GQHp2eFd4KYWRexAipQT",
+        "program_data_slot": 488543510,
+        "deployment_slot": 484256245,
+        "upgrade_authority_state": "Set",
+        "upgrade_authority": JUP_UPGRADE_AUTH,
+        "authorities": [
+            {"label": "Upgrade authority", "group": "programData", "field": "upgradeAuthority", "state": "Set", "address": JUP_UPGRADE_AUTH},
+        ],
+        "checks": [
+            {"status": "WARN", "title": "Upgrade authority active", "detail": f"ProgramData upgradeable by `{JUP_UPGRADE_AUTH}`."},
+        ],
+    }
+
+
+class TestStudioAndInspectorUI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.studio_httpd = ThreadingHTTPServer(("127.0.0.1", 0), SolGuardHandler)
+        cls.studio_url = f"http://127.0.0.1:{cls.studio_httpd.server_port}"
+        cls.studio_thread = threading.Thread(target=cls.studio_httpd.serve_forever, daemon=True)
+        cls.studio_thread.start()
+        cls.addClassCleanup(cls.studio_thread.join, 3)
+        cls.addClassCleanup(cls.studio_httpd.server_close)
+        cls.addClassCleanup(cls.studio_httpd.shutdown)
+
+        cls.standalone_httpd = ThreadingHTTPServer(("127.0.0.1", 0), StandaloneInspectorHandler)
+        cls.standalone_url = f"http://127.0.0.1:{cls.standalone_httpd.server_port}"
+        cls.standalone_thread = threading.Thread(target=cls.standalone_httpd.serve_forever, daemon=True)
+        cls.standalone_thread.start()
+        cls.addClassCleanup(cls.standalone_thread.join, 3)
+        cls.addClassCleanup(cls.standalone_httpd.server_close)
+        cls.addClassCleanup(cls.standalone_httpd.shutdown)
+
+        cls.pw = sync_playwright().start()
+        cls.addClassCleanup(cls.pw.stop)
+        cls.browser = _launch_chromium(cls.pw)
+        cls.addClassCleanup(cls.browser.close)
+
+    def _new_page(self, width: int, height: int):
+        context = self.browser.new_context(
+            viewport={"width": width, "height": height},
+            permissions=["clipboard-read", "clipboard-write"],
+        )
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.set_default_timeout(20000)
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        return page, errors
+
+    def _mock_rpc_route(self, page) -> None:
+        def _handle(route):
+            body = json.loads(route.request.post_data or "{}")
+            addr = body.get("address", "")
+            if addr == BONK_ADDRESS:
+                payload = _mock_bonk_payload()
+            elif addr == JUP_ADDRESS:
+                payload = _mock_jup_payload()
+            else:
+                payload = _mock_pyusd_payload()
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(payload),
+            )
+
+        page.route("**/api/inspect-rpc", _handle)
+
+    def test_b1_b2_inspector_addresses_copy_and_vsix_link(self) -> None:
+        # Studio serves the downloadable .vsix package directly.
+        conn = HTTPConnection("127.0.0.1", self.studio_httpd.server_port, timeout=5)
+        try:
+            conn.request("GET", "/downloads/solguard-vscode-2.0.0.vsix")
+            resp = conn.getresponse()
+            body = resp.read()
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(body.startswith(b"PK"), "VSIX download must be a valid ZIP archive")
+        finally:
+            conn.close()
+
+        for server_name, base_url in (
+            ("studio", self.studio_url),
+            ("standalone", self.standalone_url),
+        ):
+            for width, height in ((1440, 900), (390, 844)):
+                with self.subTest(server=server_name, size=f"{width}x{height}"):
+                    page, errors = self._new_page(width, height)
+                    self._mock_rpc_route(page)
+                    resp = page.goto(f"{base_url}/inspector", wait_until="networkidle")
+                    self.assertEqual(resp.status, 200)
+                    page.wait_for_selector("#report:not([hidden])")
+                    page.wait_for_selector("#branches .node a")
+
+                    # #B2: Header contains Live Studio, VS Code .vsix download, and Pitch Deck unclipped
+                    expected_studio = "/" if server_name == "studio" else "https://solguard.dtmino.com/"
+                    expected_vsix = (
+                        "/downloads/solguard-vscode-2.0.0.vsix"
+                        if server_name == "studio"
+                        else "https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix"
+                    )
+                    self.assertEqual(page.locator("#studioLink").get_attribute("href"), expected_studio)
+                    self.assertEqual(page.locator("#vsixLink").get_attribute("href"), expected_vsix)
+                    self.assertEqual(page.locator("#pitchDeckLink").get_attribute("href"), "/pitch")
+                    for sel in ("#studioLink", "#vsixLink", "#pitchDeckLink"):
+                        loc = page.locator(sel)
+                        self.assertTrue(loc.is_visible(), sel)
+                        box = loc.bounding_box()
+                        self.assertIsNotNone(box)
+                        self.assertGreaterEqual(box["x"], -0.5, sel)
+                        self.assertLessEqual(box["x"] + box["width"], width + 1, sel)
+                        self.assertEqual(
+                            loc.evaluate("el => el.scrollWidth > el.clientWidth + 1"),
+                            False,
+                            f"{sel} text clipped at {width}x{height}",
+                        )
+
+                    # #B1: Every 44-char Solana address is completely rendered with 0px clipping
+                    addr_metrics = page.evaluate(
+                        """() => {
+                            const items = [...document.querySelectorAll('#account, #branches .node a, #facts a code')];
+                            return items.map(el => {
+                                const r = el.getBoundingClientRect();
+                                return {
+                                    text: el.textContent.trim(),
+                                    clipped: el.scrollWidth > el.clientWidth + 1,
+                                    right: r.right,
+                                    innerWidth: window.innerWidth,
+                                    lineCount: document.createRange ? (() => {
+                                        const rg = document.createRange();
+                                        rg.selectNodeContents(el);
+                                        return rg.getClientRects().length;
+                                    })() : 1,
+                                };
+                            });
+                        }"""
+                    )
+                    texts = [m["text"] for m in addr_metrics]
+                    for expected_addr in (PYUSD_ADDRESS, PYUSD_MINT_AUTH, PYUSD_SHARED_AUTH, TOKEN_2022_OWNER):
+                        self.assertIn(expected_addr, texts)
+                    for m in addr_metrics:
+                        self.assertFalse(m["clipped"], f"Address clipped at {width}x{height}: {m}")
+                        self.assertLessEqual(m["right"], width + 1, f"Address overflows viewport: {m}")
+
+                    # Desktop authority row must not collide with the right-aligned RPC field summary
+                    if width == 1440:
+                        overlaps = page.evaluate(
+                            """() => [...document.querySelectorAll('#branches .node')].filter(node => {
+                                const row = node.querySelector('.node-addr-row');
+                                const sum = node.querySelector('summary');
+                                if (!row || !sum) return false;
+                                return row.getBoundingClientRect().right > sum.getBoundingClientRect().left + 1;
+                            }).length"""
+                        )
+                        self.assertEqual(overlaps, 0)
+
+                    # Per-address copy buttons copy exact full 44-char addresses
+                    copy_btns = page.locator("#branches .node .copy-addr")
+                    self.assertEqual(copy_btns.count(), 2)
+                    copy_btns.nth(0).click()
+                    self.assertEqual(page.evaluate("navigator.clipboard.readText()"), PYUSD_MINT_AUTH)
+                    self.assertEqual(copy_btns.nth(0).inner_text().strip(), "Copied")
+                    copy_btns.nth(1).click()
+                    self.assertEqual(page.evaluate("navigator.clipboard.readText()"), PYUSD_SHARED_AUTH)
+                    page.click("#copyAccount")
+                    self.assertEqual(page.evaluate("navigator.clipboard.readText()"), PYUSD_ADDRESS)
+
+                    overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                    self.assertLessEqual(overflow, 0)
+                    self.assertEqual(errors, [])
+
+    def test_b4_tab1_presets_export_graph_chips_and_engine_pill(self) -> None:
+        page, errors = self._new_page(1440, 900)
+        page.goto(self.studio_url, wait_until="networkidle")
+        page.wait_for_selector("#findingsList .finding")
+        page.wait_for_selector("#accountGraphCards .graph-field")
+
+        def assert_active_preset(expected_id: str) -> None:
+            for bid in ("btnLoadVuln", "btnLoadSec", "btnLoadToken2022", "btnLoadMultiFile"):
+                pressed = page.locator(f"#{bid}").get_attribute("aria-pressed")
+                has_active = page.locator(f"#{bid}").evaluate("el => el.classList.contains('active')")
+                if bid == expected_id:
+                    self.assertEqual(pressed, "true", f"{bid} should be aria-pressed=true")
+                    self.assertTrue(has_active, f"{bid} should have .active")
+                else:
+                    self.assertEqual(pressed, "false", f"{bid} should be aria-pressed=false")
+                    self.assertFalse(has_active, f"{bid} should not have .active")
+
+        def assert_export_single_line() -> None:
+            head_box = page.locator("#panel-audit .report-head h2").bounding_box()
+            btn_box = page.locator("#btnExportMarkdown").bounding_box()
+            self.assertIsNotNone(head_box)
+            self.assertIsNotNone(btn_box)
+            self.assertLessEqual(
+                abs(head_box["y"] - btn_box["y"]),
+                10,
+                f"Export Markdown Report wrapped onto second row: h2={head_box}, btn={btn_box}",
+            )
+
+        def assert_field_chips_same_row(field_names: tuple[str, ...]) -> None:
+            res = page.evaluate(
+                """(names) => {
+                    const out = {};
+                    for (const row of document.querySelectorAll('#accountGraphCards .graph-field')) {
+                        const strong = row.querySelector('strong');
+                        if (!strong) continue;
+                        const name = strong.textContent.trim();
+                        if (!names.includes(name)) continue;
+                        const labelTop = strong.getBoundingClientRect().top;
+                        const chips = [...row.querySelectorAll('.gf-chips .chip')];
+                        out[name] = {
+                            chipCount: chips.length,
+                            maxDeltaY: chips.length ? Math.max(...chips.map(c => Math.abs(c.getBoundingClientRect().top - labelTop))) : 0,
+                        };
+                    }
+                    return out;
+                }""",
+                list(field_names),
+            )
+            for name in field_names:
+                self.assertIn(name, res, f"Missing Account-Constraint field {name}")
+                self.assertGreater(res[name]["chipCount"], 0)
+                self.assertLessEqual(
+                    res[name]["maxDeltaY"],
+                    8,
+                    f"Chips dropped to a new line for {name}: {res[name]}",
+                )
+
+        # Default load: Python active, Vulnerable Vault highlighted, badges inline
+        assert_active_preset("btnLoadVuln")
+        self.assertIn("Active: Python stdlib", page.locator("#rustEnginePill").inner_text())
+        assert_export_single_line()
+        assert_field_chips_same_row(("token_program", "destination"))
+
+        # Switch to Hardened Vault + Rust syn 2.0 AST
+        page.click("#btnLoadSec")
+        page.wait_for_function("() => document.getElementById('scoreNum').innerText.trim() === '100'")
+        assert_active_preset("btnLoadSec")
+        assert_field_chips_same_row(("recipient_ata",))
+
+        if not page.locator("#engBtnRust").is_disabled():
+            page.click("#engBtnRust")
+            page.wait_for_function(
+                "() => document.getElementById('auditMeta').innerText.includes('solguard-ast-rust-syn')"
+            )
+            self.assertIn("Active: Rust syn 2.0 AST", page.locator("#rustEnginePill").inner_text())
+            assert_export_single_line()
+
+        # Switch to Token-2022 Vuln and Multi-File Project
+        page.click("#btnLoadToken2022")
+        page.wait_for_function("() => document.getElementById('fname').innerText.includes('token2022_hook_vault.rs')")
+        assert_active_preset("btnLoadToken2022")
+        assert_export_single_line()
+        assert_field_chips_same_row(("token_program", "recipient"))
+
+        page.click("#btnLoadMultiFile")
+        page.wait_for_selector("#fileTabsBar .file-tab")
+        assert_active_preset("btnLoadMultiFile")
+        assert_export_single_line()
+
+        self.assertEqual(errors, [])
+
+    def test_b3_b5_tab5_vsix_copy_no_socket_error_and_unclipped(self) -> None:
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(size=f"{width}x{height}"):
+                page, errors = self._new_page(width, height)
+                page.route(
+                    "**/api/gpu-health",
+                    lambda route: route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(
+                            {
+                                "status": "offline",
+                                "ready": False,
+                                "reachable": False,
+                                "error": "URLError: <urlopen error [Errno 111] Connection refused>",
+                            }
+                        ),
+                    ),
+                )
+                page.goto(self.studio_url, wait_until="networkidle")
+                page.click("#tabBtnTests")
+                page.wait_for_selector("#panel-tests:not(.hidden)")
+                page.wait_for_function(
+                    "() => { const t = document.getElementById('testOutput').innerText; "
+                    "return t.includes('Ran ') && t.includes('OK'); }",
+                    timeout=20000,
+                )
+                page.wait_for_function(
+                    "() => !document.getElementById('gpuTelemetryBox').innerText.includes('Querying')"
+                )
+
+                # #B3: Honest open & save + Ready wording aligned with README and Slide 5
+                vsix_card_text = page.locator("#panel-tests .card").first.inner_text()
+                for token in ("Problems", "open & save", "Ready"):
+                    self.assertIn(token, vsix_card_text)
+                self.assertNotIn("Real-time", vsix_card_text)
+                self.assertNotIn("before saving", vsix_card_text)
+
+                # #B5: Zero raw socket error leakage in GPU telemetry box
+                gpu_box_text = page.locator("#gpuTelemetryBox").inner_text()
+                for leaked in ("Errno", "Connection refused", "URLError", "urlopen", "127.0.0.1"):
+                    self.assertNotIn(leaked, gpu_box_text, f"Raw socket leak in GPU box: {gpu_box_text}")
+
+                # #B5: Zero right-edge clipping in VS Code cmd, CLI cmds, GPU box, and unittest pre.term
+                clip_check = page.evaluate(
+                    """() => {
+                        const els = [...document.querySelectorAll('#panel-tests .cmd-box, #testOutput')];
+                        return els.map(el => ({
+                            id: el.id || el.textContent.trim().slice(0, 28),
+                            whiteSpace: getComputedStyle(el).whiteSpace,
+                            scrollWidth: el.scrollWidth,
+                            clientWidth: el.clientWidth,
+                            diff: el.scrollWidth - el.clientWidth,
+                        }));
+                    }"""
+                )
+                self.assertEqual(len(clip_check), 4)
+                for item in clip_check:
+                    self.assertEqual(item["whiteSpace"], "pre", item)
+                    self.assertLessEqual(item["diff"], 1, f"Tab 5 box clipped at {width}x{height}: {item}")
+
+                # Copy buttons work cleanly
+                copy_btns = page.locator("#panel-tests .copy-command")
+                copy_btns.nth(0).click()
+                self.assertEqual(
+                    page.evaluate("navigator.clipboard.readText()").strip(),
+                    "code --install-extension solguard-vscode-2.0.0.vsix",
+                )
+                copy_btns.nth(1).click()
+                cli_copied = page.evaluate("navigator.clipboard.readText()")
+                self.assertIn("--engine rust-syn", cli_copied)
+                self.assertIn("--fail-on high", cli_copied)
+
+                overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                self.assertLessEqual(overflow, 0)
+                self.assertEqual(errors, [])
+
+    def test_b5_tab3_mobile_dropdown_and_benchmark_columns_visible(self) -> None:
+        page, errors = self._new_page(390, 844)
+        page.goto(self.studio_url, wait_until="networkidle")
+        page.click("#tabBtnBenchmark")
+        page.wait_for_selector("#panel-benchmark:not(.hidden)")
+        page.wait_for_selector("#benchToolsTableWrap table tbody tr")
+        page.wait_for_selector("#caseMatrixWrap table tbody tr")
+
+        # Dataset Slice dropdown fits inside 390px without clipping text or arrow
+        sel_metrics = page.evaluate(
+            """() => {
+                const s = document.getElementById('benchSliceSel');
+                const r = s.getBoundingClientRect();
+                const cs = getComputedStyle(s);
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                const optWidths = [...s.options].map(o => ({
+                    text: o.textContent.trim(),
+                    textPx: ctx.measureText(o.textContent.trim()).width,
+                }));
+                const usableWidth = r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                return { right: r.right, usableWidth, optWidths };
+            }"""
+        )
+        self.assertLessEqual(sel_metrics["right"], 390 + 1)
+        for opt in sel_metrics["optWidths"]:
+            self.assertLessEqual(
+                opt["textPx"],
+                sel_metrics["usableWidth"] + 2,
+                f"Dataset Slice option too wide for mobile select: {opt} vs {sel_metrics['usableWidth']}",
+            )
+
+        # Head-to-Head, DX, and Real-World tables render all metrics inside 390px without clipping
+        for wrap_id in ("#benchToolsTableWrap", "#benchDxTableWrap", "#realWorldTableWrap"):
+            diff = page.eval_on_selector(wrap_id, "el => el.scrollWidth - el.clientWidth")
+            self.assertLessEqual(diff, 1, f"{wrap_id} overflowed horizontally on 390x844 (diff={diff})")
+
+        # Precision, Recall, F1 Score, 92-Case Total, and Median/Case are visible inside 390px
+        first_row_cells = page.evaluate(
+            """() => [...document.querySelectorAll('#benchToolsTableWrap tbody tr:first-child td')].map(td => ({
+                label: td.getAttribute('data-label'),
+                text: td.innerText.trim(),
+                width: td.getBoundingClientRect().width,
+                right: td.getBoundingClientRect().right,
+            }))"""
+        )
+        by_label = {c["label"]: c for c in first_row_cells}
+        for col in ("Runnable", "TP", "FP", "FN", "TN", "Precision", "Recall", "F1 Score", "92-Case Total", "Median/Case"):
+            self.assertIn(col, by_label, f"Missing column {col}")
+            self.assertGreater(by_label[col]["width"], 0)
+            self.assertLessEqual(by_label[col]["right"], 390 + 1, f"Column {col} clipped on mobile: {by_label[col]}")
+
+        # Changing slice still updates metrics cleanly
+        page.select_option("#benchSliceSel", "sealevel_attacks_all")
+        self.assertIn("96.3%", page.locator("#benchToolsTableWrap").inner_text())
+
+        # Case Matrix shows explicit horizontal scroll cue on mobile
+        self.assertTrue(page.locator("#caseMatrixScrollCue").is_visible())
+
+        overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        self.assertLessEqual(overflow, 0)
+        self.assertEqual(errors, [])
+
+    def test_b10_tab4_rpc_bonk_and_jupiter_single_line_desktop(self) -> None:
+        page, errors = self._new_page(1440, 900)
+        self._mock_rpc_route(page)
+        page.goto(self.studio_url, wait_until="networkidle")
+        page.click("#tabBtnRpc")
+        page.wait_for_selector("#panel-rpc:not(.hidden)")
+        page.wait_for_function(
+            f"() => document.getElementById('rpcSummary').innerText.includes('{BONK_ADDRESS}')"
+        )
+
+        def assert_single_line_addresses(expected_addrs: tuple[str, ...]) -> None:
+            metrics = page.evaluate(
+                """() => [...document.querySelectorAll('#rpcSummary .kv-addr .v')].map(el => {
+                    const rg = document.createRange();
+                    rg.selectNodeContents(el);
+                    return {
+                        text: el.textContent.trim(),
+                        rects: rg.getClientRects().length,
+                        diff: el.scrollWidth - el.clientWidth,
+                    };
+                })"""
+            )
+            found = {m["text"]: m for m in metrics}
+            for addr in expected_addrs:
+                self.assertIn(addr, found)
+                self.assertEqual(found[addr]["rects"], 1, f"Address wrapped on 1440x900: {found[addr]}")
+                self.assertLessEqual(found[addr]["diff"], 1, f"Address clipped on 1440x900: {found[addr]}")
+
+        assert_single_line_addresses((BONK_ADDRESS,))
+
+        # Switch to Jupiter v6: both Program Address and Upgrade Authority fit on 1 line each
+        page.locator("#presetBtns button", has_text="Jupiter v6").click()
+        page.wait_for_function(
+            f"() => document.getElementById('rpcSummary').innerText.includes('{JUP_UPGRADE_AUTH}')"
+        )
+        assert_single_line_addresses((JUP_ADDRESS, JUP_UPGRADE_AUTH))
+        self.assertEqual(
+            page.locator("#presetBtns button", has_text="Jupiter v6").get_attribute("aria-pressed"),
+            "true",
+        )
+        self.assertEqual(errors, [])
+
+    def test_tab2_empty_github_url_client_validation_zero_console_errors(self) -> None:
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(size=f"{width}x{height}"):
+                page, errors = self._new_page(width, height)
+                page.goto(self.studio_url, wait_until="networkidle")
+                page.click("#tabBtnGithub")
+                page.wait_for_selector("#panel-github:not(.hidden)")
+                page.fill("#ghUrl", "   ")
+                page.click("#btnAuditGithub")
+                page.wait_for_selector("#ghFindingsList .finding")
+                self.assertIn("GitHub", page.locator("#ghFindingsList").inner_text())
+                self.assertTrue(page.locator("#btnAuditGithub").is_enabled())
+                self.assertEqual(errors, [], f"Empty ghUrl must not emit HTTP 400 console error: {errors}")
+
+
+if __name__ == "__main__":
+    unittest.main()

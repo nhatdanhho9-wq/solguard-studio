@@ -1,0 +1,33 @@
+{
+  "utc": "2027-01-01T11:12:13.709210+00:00",
+  "origin": "https://solguard.dtmino.com",
+  "browser": "Chrome 159.0.8154.112",
+  "responses": [
+    {
+      "route": "/",
+      "http": 200,
+      "matches_local": false,
+      "sha256": "f318ffb5fb325e6e5fb16ccec765148b78b731dc5807a7abb8b40b5b161c0c5d",
+      "pitch_link": false
+    },
+    {
+      "route": "/inspector",
+      "http": 200,
+      "matches_local": false,
+      "sha256": "db86b73af5e927dc241406dcfbff4e74885821c3f2977ef4106db45805a81069",
+      "pitch_link": false
+    },
+    {
+      "route": "/pitch",
+      "http": 404,
+      "matches_local": false,
+      "sha256": "442382ccc7e785caee0f26ebc4f061713d4cd1a2eeb1ae79b3994f9d8878964d"
+    },
+    {
+      "route": "/downloads/solguard-vscode-2.0.0.vsix",
+      "http": 200,
+      "matches_local": true,
+      "sha256": "1ef2492355737692981438a504956d3492dc1b9dd7778b93d71ccab62e674793"
+    }
+  ]
+}

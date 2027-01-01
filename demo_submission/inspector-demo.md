@@ -2,7 +2,7 @@
 
 ## Three-minute live demonstration
 
-Use the [LAN preview](https://solguard.dtmino.com/inspector) on the demo network. Start on PYUSD. The examples below reflect the recorded mainnet reads. If a result changes, use the value on screen.
+Open the [public Inspector](https://solguard.dtmino.com/inspector) or run `python3 server.py --port 8080` and visit `http://127.0.0.1:8080/inspector`. Start on PYUSD. The examples below reflect the recorded mainnet reads. If a result changes, use the value on screen.
 
 ### 0:00–0:25 · The integration question
 
@@ -50,7 +50,9 @@ We're testing a read-only Solana authority inspector for teams integrating Token
 
 ## Evidence and reproduction
 
-| Desktop mainnet read | Finalized read slot | Evidence |
+The Studio v2.0.1 screenshots show new mainnet reads. See [browser actions](../evidence/browser-actions.json) for the slot behind each image. The Markdown and JSON exports retain their original read slots.
+
+| Desktop mainnet read | Export slot | Current UI and archived exports |
 | --- | ---: | --- |
 | PYUSD, all 12 fields | 487507005 | [Screenshot](../screenshots/inspector-1440x900.png) · [Markdown](inspector-pyusd.md) · [JSON](inspector-pyusd.json) |
 | PYUSD, one address | 487507005 | [Desktop](../screenshots/inspector-address-1440-full.png) · [10 Markdown rows](inspector-address.md) · [12 JSON fields](inspector-pyusd.json) |
@@ -58,23 +60,23 @@ We're testing a read-only Solana authority inspector for teams integrating Token
 | Jupiter v6 | 487506987 | [Screenshot](../screenshots/inspector-program-1440x900.png) · [Markdown](inspector-jupiter-v6.md) · [JSON](inspector-jupiter-v6.json) |
 | Jupiter v6 ProgramData | 487506989 | Same Jupiter export, field `program_data_slot` |
 
-The [mobile map](../screenshots/inspector-390x844.png) and [extension list](../screenshots/inspector-extensions-390x844.png) use touch emulation in Chromium. They show separate reads at slots 487507066 and 487507039 respectively. Both browser sessions reached Studio v2.0.0 through an Android device on the demo LAN. Both recorded zero console errors, page errors and horizontal overflow.
+The [mobile map](../screenshots/inspector-390x844.png) and [extension list](../screenshots/inspector-extensions-390x844.png) come from the same PYUSD read at 390×844. Playwright expanded the ten roles under one address on [desktop](../screenshots/inspector-fields-1440x900.png) and [mobile](../screenshots/inspector-fields-390x844.png) and checked every displayed RPC field against that viewport’s mainnet response. The [address filter](../screenshots/inspector-address-390-full.png) isolates all ten across extensions. In the transfer hook view, the copied Markdown matched the downloaded Markdown and the full JSON matched the unfiltered response.
 
-Playwright pressed Enter on [desktop](../screenshots/inspector-fields-1440x900.png) and tapped the same heading on [mobile](../screenshots/inspector-fields-390x844.png) to reveal ten roles under one address. Each role appeared next to its RPC field on desktop and above it on mobile. All ten pairs matched the JSON for each viewport. Expanding and collapsing the group made zero additional RPC requests and left each download unchanged.
+### Earlier export checks
 
 The [browser log](inspector-browser.jsonl) lists seven export checks per viewport in order. These cover the transfer hook, the same read with the filter cleared, Jupiter v6, a fresh PYUSD lookup, the same read filtered to one address, BONK and USDC. Each check compared Markdown rows with JSON from the same read, clicked **Copy for PR** and pasted into a separate local tab to compare the text with the download. No pull request was posted.
 
-The [address filter on the demo LAN](https://solguard.dtmino.com/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo&roleAddress=2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk) and the [full mobile capture](../screenshots/inspector-address-390-full.png) show how to isolate one address across extensions. Switching between both addresses made zero additional requests and left the JSON unchanged. Reloading the URL made one fresh read per viewport at slots 487507019 and 487507080. If the address no longer appears, the inspector displays a message and shows all fields.
+The [public address filter](https://solguard.dtmino.com/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo&roleAddress=2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk) and the [full mobile capture](../screenshots/inspector-address-390-full.png) show how to isolate one address across extensions. Switching between both addresses made zero additional requests and left the JSON unchanged. Reloading the URL made one fresh read per viewport at slots 487507019 and 487507080. If the address no longer appears, the inspector displays a message and shows all fields.
 
 Playwright also clicked or tapped each of the eight PYUSD extension names and used Enter to clear the selection. It matched each group to the JSON fields, counted zero new requests to `/api/inspect-rpc` during filtering and compared the full JSON downloads before and after.
 
 ### When the RPC node is behind
 
-During a separate [standalone inspector run](inspector-standalone-browser.jsonl), Jupiter v6 returned slot 487500273. The first ProgramData request hit [Agave RPC error −32016](https://raw.githubusercontent.com/anza-xyz/agave/master/rpc-client-api/src/custom_error.rs). The inspector waited 500 ms and retried once with the same minimum slot. It received the 45-byte header at slot 487500276. See the [screenshot](../screenshots/inspector-retry-1440x900.png), [Markdown](inspector-jupiter-retry.md) and [JSON](inspector-jupiter-retry.json). A second failure leaves the authority unavailable. Rate limits do not trigger this retry.
+During a separate [standalone inspector run](inspector-standalone-browser.jsonl), Jupiter v6 returned slot 487500273. The first ProgramData request hit [Agave RPC error −32016](https://raw.githubusercontent.com/anza-xyz/agave/master/rpc-client-api/src/custom_error.rs). The inspector waited 500 ms and retried once with the same minimum slot. It received the 45-byte header at slot 487500276. See the [archived response replayed in the current UI](../screenshots/inspector-retry-1440x900.png), [Markdown](inspector-jupiter-retry.md) and [JSON](inspector-jupiter-retry.json). A second failure leaves the authority unavailable. Rate limits do not trigger this retry.
 
 ### Reproduce the browser checks
 
-From the project directory on a machine with Playwright and Chromium on the demo LAN, use the published URL. The browser script checks the integrated Studio service identity and requires live mainnet access from the server. It fails if the expected mainnet data is missing.
+For the current local screenshots, follow the [evidence instructions](../evidence/README.md). To check the published URL separately, use Playwright and Chromium. The browser script checks the integrated Studio service identity and requires live mainnet access from the server. It fails if the expected mainnet data is missing.
 
 ```bash
 python3 scripts/verify_inspector.py https://solguard.dtmino.com --require-studio \

@@ -66,7 +66,12 @@ code{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
 .branch::after{height:37px;border-bottom:2px solid #3a5370;width:22px;border-bottom-left-radius:12px}
 .branch:last-child::before{display:none}
 .node{border:1px solid var(--line);border-radius:9px;padding:12px 16px}
-.node a{display:block;font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.node-addr-row{display:flex;align-items:center;gap:8px;min-width:0}
+.node a{display:block;font:13px/1.6 var(--mono);min-width:0}
+.copy-addr{flex-shrink:0;padding:3px 9px;font-size:11.5px;font-weight:700;border:1px solid #39516e;border-radius:6px;background:#162438;color:var(--blue);cursor:pointer;line-height:1.35;white-space:nowrap}
+.copy-addr:hover{background:#213550;color:#fff;border-color:#678aff}
+.copy-addr[data-copied=true]{background:#103830;border-color:#2c8f73;color:#6df0ca}
+.root-addr-row{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
 .roles{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
 .roles span,.sources dt{padding:3px 8px;border-radius:5px;background:#103830;color:#6df0ca;font-size:12px;overflow-wrap:anywhere}
 .empty .roles span,.empty .sources dt{background:#203148;color:#b2c5df}
@@ -75,7 +80,7 @@ details{margin-top:10px;font-size:13px;color:var(--soft)}
 summary{cursor:pointer;min-height:24px}
 details[open]+.roles{display:none}
 .sources{container-type:inline-size;margin-top:9px}
-.sources div{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center;border-top:1px solid #e5ebf2;padding:6px 0}
+.sources div{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center;border-top:1px solid var(--line);padding:6px 0}
 .sources dt{margin:0;justify-self:start}
 .sources dd{margin:0;color:var(--navy)}
 .sources code{font-size:12px}
@@ -96,7 +101,7 @@ dd code{font-size:12.5px}
 .note{font-size:13px;color:var(--soft);margin-top:16px;max-width:76ch}
 @media(min-width:1150px){
 .node{position:relative}
-.node a{margin-right:134px}
+.node-addr-row{margin-right:140px}
 details{margin-top:0}
 summary{position:absolute;right:16px;top:12px}
 }
@@ -145,9 +150,13 @@ html{color-scheme:dark}
 @media(max-width:1100px){.layout{grid-template-columns:1fr}aside{border:0;border-top:1px solid var(--line)}}
 @media(max-width:600px){
   header .wrap{height:auto;flex-wrap:wrap;gap:8px;padding:10px 0}
-  .header-nav{width:100%;justify-content:space-between;flex-wrap:wrap}
-  .header-link{min-height:34px}
-  #facts a code,.node a,.root code{font-size:clamp(10px,2.8vw,12px)}
+  .header-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;align-items:center}
+  .header-link{justify-content:center;text-align:center;min-height:34px;padding:5px 4px;font-size:11px}
+  .network{grid-column:1 / -1;justify-self:start;font-size:11.5px}
+  .node-addr-row,.root-addr-row{align-items:flex-start;justify-content:space-between;gap:8px}
+  .node a,.root code{flex:1 1 auto;min-width:0}
+  #facts a code,.node a,.root code{white-space:normal;overflow-wrap:anywhere;word-break:break-all;overflow-x:visible;font-size:12px;line-height:1.45}
+  .copy-addr{padding:4px 8px;font-size:11px;min-height:28px}
 }
 </style>
 </head>
@@ -156,6 +165,7 @@ html{color-scheme:dark}
   <a class="brand" href="/"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path d="M18 2 32 7v10q-1 10-14 17Q5 27 4 17V7Z" fill="#678aff"/><path d="M11 11h15l-3 4H8zm1 7h15l-3 4H9z" fill="white"/></svg>SolGuard Studio</a>
   <nav class="header-nav" aria-label="Inspector navigation">
     <a class="header-link" id="studioLink" href="/">← Live Studio</a>
+    <a class="header-link" id="vsixLink" href="/downloads/solguard-vscode-2.0.0.vsix" download>VS Code .vsix ↓</a>
     <a class="header-link" id="pitchDeckLink" href="/pitch">Pitch Deck ↗</a>
     <span class="network">Solana Mainnet</span>
   </nav>
@@ -195,7 +205,7 @@ html{color-scheme:dark}
           <div><h3>Authority map</h3><p id="counts" aria-live="polite"></p></div>
           <select id="scope" aria-label="Filter authority fields" aria-controls="branches" hidden></select>
         </div>
-        <div class="root"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 2 10 5v10l-10 5-10-5V7zm0 10L2 7m10 5 10-5m-10 5v10M7 5l10 5"/></svg><code id="account"></code></div>
+        <div class="root"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 2 10 5v10l-10 5-10-5V7zm0 10L2 7m10 5 10-5m-10 5v10M7 5l10 5"/></svg><div class="root-addr-row"><code id="account"></code><button type="button" id="copyAccount" class="copy-addr" title="Copy inspected account address" aria-label="Copy inspected account address">Copy</button></div></div>
         <div id="branches"></div>
         <p class="note" id="note"></p>
       </section>
@@ -288,8 +298,47 @@ function clearCopy() {
   clearTimeout(copyTimer);
   el('copy').textContent = 'Copy for PR';
   el('copyLink').textContent = 'Copy live link';
+  for (const btn of document.querySelectorAll('.copy-addr')) {
+    btn.textContent = 'Copy';
+    btn.dataset.copied = 'false';
+  }
   el('manual').hidden = true;
   el('prText').value = '';
+}
+async function copyAddressText(button, address) {
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(address);
+      copied = true;
+    } catch {
+      // Fallback below.
+    }
+  }
+  if (!copied) {
+    const field = el('prText');
+    el('copyHelp').textContent = 'Automatic copy is unavailable. Copy the selected address below.';
+    field.value = address;
+    el('manual').hidden = false;
+    field.focus({preventScroll:true});
+    field.select();
+    try {
+      if (!document.execCommand('copy')) return;
+    } catch {
+      return;
+    }
+    el('manual').hidden = true;
+    field.value = '';
+    button.focus({preventScroll:true});
+  }
+  button.textContent = 'Copied';
+  button.dataset.copied = 'true';
+  setTimeout(() => {
+    if (button.isConnected) {
+      button.textContent = 'Copy';
+      button.dataset.copied = 'false';
+    }
+  }, 1800);
 }
 async function copyText(button, text) {
   clearCopy();
@@ -362,6 +411,7 @@ function render(data, requestedScope) {
   el('timing').textContent = 'Finalized slot ' + data.slot.toLocaleString('en-US') + ' · ' + data.latency_ms + ' ms';
   el('explorer').href = explorer(data.address);
   el('account').textContent = data.address;
+  el('copyAccount').onclick = () => copyAddressText(el('copyAccount'), data.address);
   el('facts').replaceChildren();
   fact('Supply in mint units', data.supply_formatted);
   fact('Decimals', data.decimals);
@@ -442,7 +492,13 @@ function renderMap(data, scope) {
   for (const [key, roles] of groups) {
     const node = add(add(el('branches'), 'div', null, 'branch'), 'div', null, 'node');
     if (roles[0].address) {
-      accountLink(node, key).textContent = key;
+      const addrRow = add(node, 'div', null, 'node-addr-row');
+      accountLink(addrRow, key).textContent = key;
+      const copyBtn = add(addrRow, 'button', 'Copy', 'copy-addr');
+      copyBtn.type = 'button';
+      copyBtn.title = 'Copy address';
+      copyBtn.setAttribute('aria-label', 'Copy address ' + key);
+      copyBtn.onclick = () => copyAddressText(copyBtn, key);
     } else {
       node.classList.add('empty');
       add(node, 'strong', key === 'Unset' ? 'No address set' : 'Data unavailable');

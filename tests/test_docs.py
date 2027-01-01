@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Lock README version, verify.sh prerequisites, and verified VSIX behavior."""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+README_PATH = ROOT / "README.md"
+
+_HEAD_TOKENS = (
+    "Python 3.11+",
+    "Git",
+    "Node.js",
+    "Rust with Cargo",
+    "Playwright",
+    "google-chrome",
+    "Chromium",
+    "benchmark_sandbox/real_corpus is optional",
+    "bash verify.sh",
+    "STUDIO_VERSION",
+    "TOOL_VERSION",
+    "v2.0.1",
+    "v2.0.0",
+    "solguard-vscode-2.0.0.vsix",
+    "The Inspector header links to Live Studio and the Pitch Deck.",
+    "GET /pitch",
+)
+
+_VSIX_TOKENS = (
+    "scans a Rust file on open and on save",
+    "SolGuard: Audit Active Anchor File",
+    "evidence/vscode-installed-1440x900.png",
+    "Problems",
+    "node vscode-extension/test/extension.test.js",
+    "SOL-001",
+    "SOL-011",
+    "SOL-013",
+    "auditDocument",
+)
+
+# Judge-facing overclaims from council #B2 and #B3. Keep these out of README.md.
+_BANNED = (
+    "while developers edit",
+    "before saving",
+    "the editor may show ready until the first save",
+    "links to the public studio and extension download",
+    "real-time",
+    "realtime",
+    "as you type",
+    "every keystroke",
+)
+
+
+def _assign(source: str, name: str) -> str:
+    match = re.search(rf'^{re.escape(name)} = "([^"]+)"', source, re.M)
+    if match is None:
+        raise AssertionError(f"missing {name}")
+    return match.group(1)
+
+
+class TestDocsContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.readme = README_PATH.read_text(encoding="utf-8")
+        cls.head = "\n".join(cls.readme.splitlines()[:70])
+        cls.server = (ROOT / "server.py").read_text(encoding="utf-8")
+        cls.cli = (ROOT / "solguard_cli.py").read_text(encoding="utf-8")
+        cls.extension = (ROOT / "vscode-extension" / "src" / "extension.ts").read_text(encoding="utf-8")
+        cls.package = json.loads((ROOT / "vscode-extension" / "package.json").read_text(encoding="utf-8"))
+
+    def test_version_matrix_matches_source(self) -> None:
+        studio = _assign(self.server, "STUDIO_VERSION")
+        cli = _assign(self.cli, "TOOL_VERSION")
+        extension = self.package["version"]
+        self.assertEqual(studio, "2.0.1")
+        self.assertEqual(cli, "2.0.0")
+        self.assertEqual(extension, "2.0.0")
+        self.assertIn(f"**v{studio}** (`STUDIO_VERSION`", self.head)
+        self.assertIn(f"**v{cli}** (`TOOL_VERSION`", self.head)
+        self.assertIn(f"package is **v{extension}**", self.head)
+        self.assertIn("solguard-vscode-2.0.0.vsix", self.head)
+
+    def test_verify_prerequisites_in_judge_head(self) -> None:
+        for token in _HEAD_TOKENS:
+            self.assertIn(token, self.head, token)
+        self.assertLess(
+            self.head.index("bash verify.sh"),
+            self.head.index("python3 server.py --host 127.0.0.1 --port 8080"),
+        )
+        self.assertNotIn("404", self.head)
+        self.assertNotIn("pending", self.head.lower())
+
+    def test_vsix_behavior_matches_extension_source(self) -> None:
+        self.assertIn("onDidOpenTextDocument", self.extension)
+        self.assertIn("onDidSaveTextDocument", self.extension)
+        self.assertNotIn("onDidChangeTextDocument", self.extension)
+        self.assertIn('statusBar.text = "$(shield) SolGuard: Ready"', self.extension)
+        self.assertIn("doc.isDirty ? doc.getText()", self.extension)
+        description = self.package["contributes"]["configuration"]["properties"]["solguard.auditOnSave"]["description"]
+        self.assertIn("on open and save", description)
+        for token in _VSIX_TOKENS:
+            self.assertIn(token, self.readme, token)
+        lowered = self.readme.lower()
+        for banned in _BANNED:
+            self.assertNotIn(banned, lowered, banned)
+
+    def test_public_pitch_probe_stays_below_the_judge_head(self) -> None:
+        body = self.readme.split("## Install-Free Quickstart", 1)[1]
+        self.assertIn("outbox/r003_public_pitch.json", body)
+        self.assertIn("09:18", body)
+        self.assertIn("HTTP 404", body)
+        self.assertIn("`inspector_server.py` does not serve the `.vsix` archive", self.readme)
+        self.assertNotIn("HTTP 404", self.head)
+
+
+if __name__ == "__main__":
+    unittest.main()

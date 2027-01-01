@@ -122,6 +122,24 @@
   button.btn.danger { border-color: #5C2434; background: #241118; color: #FF94A8; }
   button.btn.accent { border-color: #4B337A; background: #1B1331; color: #D8C4FF; }
   button.btn.sm { padding: 5px 9px; font-size: 11.5px; }
+  button.btn.preset-btn { border-color: #2A3C56; background: #121B2A; color: #C6D6EA; }
+  button.btn.preset-btn:hover { border-color: #4A668F; background: #18253A; color: #FFFFFF; }
+  button.btn.preset-btn.active {
+    border-color: var(--sol); background: #0C261D; color: #9BFAD0;
+    box-shadow: 0 0 0 1px rgba(20, 241, 149, 0.35);
+  }
+  button.btn.preset-btn[data-preset="vulnerable"].active {
+    border-color: #FF5D7A; background: #2D121B; color: #FFB3C1;
+    box-shadow: 0 0 0 1px rgba(255, 77, 109, 0.4);
+  }
+  button.btn.preset-btn[data-preset="token2022"].active,
+  button.btn.preset-btn[data-preset="multifile"].active {
+    border-color: var(--violet); background: #21163D; color: #E8DCFF;
+    box-shadow: 0 0 0 1px rgba(167, 116, 255, 0.4);
+  }
+  .card-head.report-head { flex-wrap: nowrap; }
+  .card-head.report-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .audit-meta-bar { min-height: 41px; }
 
   /* Engine Toggle */
   .engine-bar {
@@ -190,7 +208,7 @@
     margin-bottom: 10px;
   }
   .graph-strip-title { font-size: 12.5px; font-weight: 700; color: #CFE0F5; }
-  .graph-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .graph-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .graph-node {
     background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
     min-width: 0;
@@ -202,14 +220,14 @@
   .graph-struct-name { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--sol); overflow-wrap: anywhere; min-width: 0; }
   .graph-ix-tag { font-family: var(--mono); font-size: 10.5px; color: #D8C4FF; background: #1A1330; border: 1px solid #3B2963; padding: 1px 6px; border-radius: 5px; white-space: nowrap; flex-shrink: 0; }
   .graph-field {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding: 4px 0; font-size: 11.5px; font-family: var(--mono); border-bottom: 1px dashed #162030;
-    flex-wrap: wrap; min-width: 0;
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 5px 0; font-size: 11.5px; font-family: var(--mono); border-bottom: 1px dashed #162030;
+    min-width: 0;
   }
-  .graph-field > span:first-child { min-width:0; overflow-wrap:anywhere; }
+  .graph-field > span:first-child { min-width: 0; overflow-wrap: break-word; flex: 0 0 auto; }
   .graph-field:last-child { border-bottom: none; }
-  .graph-field.flagged { background: rgba(255, 77, 109, 0.08); margin: 0 -6px; padding: 4px 6px; border-radius: 5px; }
-  .gf-chips { display:flex; gap:4px; flex-wrap:wrap; min-width:0; overflow-wrap:anywhere; }
+  .graph-field.flagged { background: rgba(255, 77, 109, 0.08); margin: 0 -6px; padding: 5px 6px; border-radius: 5px; }
+  .gf-chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; flex: 1 1 auto; }
   .chip {
     font-size: 10px; font-family: var(--mono); padding: 1px 5px; border-radius: 4px;
     border: 1px solid var(--border); background: #111926; color: var(--muted);
@@ -325,16 +343,27 @@
   input#ghSubdir, input#ghBranch { width: 150px; }
 
   /* Summary KV grid */
-  .rpc-grid, .kpi-grid {
+  .rpc-grid {
+    display: grid; grid-template-columns: 1.65fr 0.8fr 0.95fr 1.65fr; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+  }
+  .kpi-grid {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
     padding: 14px 18px; border-bottom: 1px solid var(--border);
   }
   .kv { background: var(--panel3); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; min-width: 0; }
   .kv .k { font-size: 11.5px; color: var(--muted); font-weight: 600; }
-  .kv .v { font-size: 14.5px; font-weight: 700; font-family: var(--mono); margin-top: 4px; word-break: break-word; font-variant-numeric: tabular-nums; }
+  .kv .v { font-size: 14px; font-weight: 700; font-family: var(--mono); margin-top: 4px; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+  .kv.kv-addr .v { font-size: 12.5px; white-space: nowrap; }
 
   /* Tables */
-  .table-wrap { width: 100%; overflow-x: auto; }
+  .table-wrap { width: 100%; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #365074 #0a1019; }
+  .table-scroll-cue {
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px; padding: 6px 10px; border-radius: 7px;
+    border: 1px solid #28425e; background: #0C1826; color: #8CECD0;
+    font-size: 11.5px; font-weight: 600; font-family: var(--mono);
+  }
   table.data {
     width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 680px;
   }
@@ -373,7 +402,7 @@
 
   pre.term {
     margin: 0; padding: 14px 16px; background: #06090F; color: #8CF5C6; font-family: var(--mono);
-    font-size: 12.5px; line-height: 20px; overflow: auto; max-width: 100%; max-height: 308px;
+    font-size: 12.5px; line-height: 20px; overflow: auto; max-width: 100%; max-height: 328px;
     white-space: pre; word-break: normal; overflow-wrap: normal;
   }
   .btn:disabled { cursor:not-allowed; background:#151c27; color:#a2b0c3; border-color:#334155; }
@@ -395,6 +424,10 @@
     .attack-flow, .diff-sbs { grid-template-columns: 1fr; }
     .diff-col.before { border-right: none; border-bottom: 1px solid #1D2A3F; }
     .rpc-grid, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kv.kv-addr .v { white-space: normal; overflow-wrap: anywhere; }
+  }
+  @media (max-width: 900px) {
+    .table-scroll-cue { display: flex; }
   }
   @media (max-width: 720px) {
     header { padding: 8px 12px; gap: 6px; }
@@ -430,20 +463,50 @@
     .score-bar { grid-template-columns: 92px 1fr; gap: 10px; padding: 10px 12px; }
     .score-num { font-size: 26px; }
     .card-head { padding: 8px 12px; gap: 6px; }
+    .card-head.report-head { flex-wrap: wrap; }
+    .card-head.report-head h2 { white-space: normal; }
     .card-head h2, .card-head h3 { font-size: 13.5px; }
     .btn-row { gap: 5px; }
     .engine-bar { padding: 7px 12px; gap: 6px; }
     .seg-btn { padding: 4px 8px; font-size: 11px; }
-    .card-body { padding: 10px 12px; }
+    .card-body { padding: 10px 10px; }
     .findings { padding: 10px 12px; max-height: none; }
     .rules-grid { grid-template-columns: 1fr; padding: 10px 12px; }
+    .graph-field { flex-wrap: wrap; gap: 5px; }
+    .graph-field > span:first-child { overflow-wrap: anywhere; flex: 1 1 auto; }
+    .gf-chips { justify-content: flex-start; flex: 0 1 auto; }
     .input-row { padding: 10px 12px; }
     input#rpcAddr, input#ghUrl, input#ghSubdir, input#ghBranch { width: 100%; flex: 1 1 100%; }
     input#caseSearch { width: 100% !important; }
-    select.sel { width: 100%; max-width: 100%; font-size: 11.5px; padding: 7px 8px; }
+    select.sel { width: 100%; max-width: 100%; font-size: 11.5px; padding: 7px 26px 7px 8px; text-overflow: ellipsis; }
     .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 10px 12px; }
     textarea#code { height: 220px; padding: 10px 12px; font-size: 11.5px; line-height: 1.48; }
     button.btn, a.btn { padding: 5px 8px; font-size: 11.5px; }
+    .cmd-box { font-size: 10px; padding: 8px 8px; line-height: 1.5; }
+    pre.term { font-size: 10.5px; line-height: 17px; padding: 10px 10px; max-height: 258px; }
+    table.data.mobile-cards { min-width: 0; width: 100%; display: block; }
+    table.data.mobile-cards thead { display: none; }
+    table.data.mobile-cards tbody { display: flex; flex-direction: column; gap: 10px; }
+    table.data.mobile-cards tr {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px;
+      background: var(--panel3); border: 1px solid var(--border); border-radius: 9px;
+      padding: 10px 11px;
+    }
+    table.data.mobile-cards td {
+      display: flex; flex-direction: column; gap: 2px;
+      padding: 3px 0; border-bottom: none; text-align: left !important; min-width: 0;
+    }
+    table.data.mobile-cards td::before {
+      content: attr(data-label);
+      font-size: 10px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.03em; font-family: var(--sans);
+    }
+    table.data.mobile-cards td.mc-full {
+      grid-column: 1 / -1; padding-bottom: 6px; margin-bottom: 2px;
+      border-bottom: 1px solid #1A2638;
+    }
+    table.data.mobile-cards td.mc-full::before { display: none; }
+    table.data.mobile-cards td.mc-wide { grid-column: 1 / -1; }
   }
 </style>
 </head>
@@ -460,7 +523,7 @@
     <a class="pill pitch-pill" id="pitchDeckLink" href="/pitch"><span class="dot violet"></span>Pitch Deck ↗</a>
     <a class="pill sol-pill" href="/inspector"><span class="dot"></span>Mainnet Authority Map ↗</a>
     <button type="button" class="pill rules-pill" id="rulesCatalogBadge" onclick="toggleRulesDrawer()">13 RULES · SOL-001..013</button>
-    <span class="pill" id="rustEnginePill"><span class="dot violet"></span>Rust syn 2.0 AST</span>
+    <span class="pill" id="rustEnginePill"><span class="dot"></span>Active: Python stdlib</span>
     <span class="pill gpu-pill" id="gpuStatusPill"><span class="dot muted"></span>GPU Triage: checking...</span>
   </div>
 </header>
@@ -489,11 +552,11 @@
       <div class="card-head">
         <h2>Anchor Source (<span id="fname">vulnerable_vault.rs</span>)</h2>
         <div class="btn-row">
-          <button class="btn danger" id="btnLoadVuln" onclick="loadSample('vulnerable')">Vulnerable Vault</button>
-          <button class="btn" id="btnLoadSec" onclick="loadSample('secure')">Hardened Vault</button>
-          <button class="btn accent" id="btnLoadToken2022" onclick="loadSample('token2022')">Token-2022 Vuln</button>
-          <button class="btn accent" id="btnLoadMultiFile" onclick="loadMultiFileSample()">Multi-File Project</button>
-          <button class="btn primary" id="btnRunAudit" onclick="runAudit()">Run Static Audit</button>
+          <button type="button" class="btn preset-btn active" id="btnLoadVuln" data-preset="vulnerable" aria-pressed="true" onclick="loadSample('vulnerable')">Vulnerable Vault</button>
+          <button type="button" class="btn preset-btn" id="btnLoadSec" data-preset="secure" aria-pressed="false" onclick="loadSample('secure')">Hardened Vault</button>
+          <button type="button" class="btn preset-btn" id="btnLoadToken2022" data-preset="token2022" aria-pressed="false" onclick="loadSample('token2022')">Token-2022 Vuln</button>
+          <button type="button" class="btn preset-btn" id="btnLoadMultiFile" data-preset="multifile" aria-pressed="false" onclick="loadMultiFileSample()">Multi-File Project</button>
+          <button type="button" class="btn primary" id="btnRunAudit" onclick="runAudit()">Run Static Audit</button>
         </div>
       </div>
       <div class="engine-bar">
@@ -511,13 +574,13 @@
     </div>
 
     <div class="card">
-      <div class="card-head">
+      <div class="card-head report-head">
         <h2>Deterministic Audit Report &amp; Attack-Path Studio</h2>
-        <div class="card-head-actions">
-          <span id="auditMeta" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Loading the Vulnerable Vault example…</span>
-          <span id="exportStatus" class="export-status hidden" aria-live="polite"></span>
-          <button type="button" class="btn accent sm" id="btnExportMarkdown" onclick="exportMarkdownReport()">Export Markdown Report</button>
-        </div>
+        <button type="button" class="btn accent sm" id="btnExportMarkdown" onclick="exportMarkdownReport()">Export Markdown Report</button>
+      </div>
+      <div class="engine-bar audit-meta-bar">
+        <span id="auditMeta" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Loading the Vulnerable Vault example…</span>
+        <span id="exportStatus" class="export-status hidden" aria-live="polite"></span>
       </div>
       <div class="score-bar">
         <div class="score-box">
@@ -585,10 +648,10 @@
         <div class="btn-row">
           <label for="benchSliceSel" class="muted" style="font-size:12px;font-weight:600">Dataset Slice:</label>
           <select class="sel" id="benchSliceSel" onchange="renderBenchmarkToolTable()">
-            <option value="in_scope_idiomatic">In-Scope Idiomatic (81 · SOL-001..013)</option>
-            <option value="all_idiomatic">All Idiomatic Anchor (81 · Sealevel + Ext)</option>
-            <option value="sealevel_attacks_all">Full coral-xyz/sealevel-attacks (35)</option>
-            <option value="all_cases_incl_manual_secure">All 92 Cases (incl. Manual secure/)</option>
+            <option value="in_scope_idiomatic">In-Scope Idiomatic (81 cases)</option>
+            <option value="all_idiomatic">All Idiomatic Anchor (81 cases)</option>
+            <option value="sealevel_attacks_all">Sealevel Attacks Suite (35 cases)</option>
+            <option value="all_cases_incl_manual_secure">All 92 Cases (incl. manual)</option>
           </select>
         </div>
       </div>
@@ -633,6 +696,7 @@
         </div>
       </div>
       <div class="card-body">
+        <div class="table-scroll-cue" id="caseMatrixScrollCue" aria-hidden="true"><span>← Swipe horizontally to compare all 7 tools →</span></div>
         <div class="table-wrap" id="caseMatrixWrap"></div>
       </div>
     </div>
@@ -678,7 +742,7 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Real-time Rust diagnostics on open &amp; save, Attack-Path hover cards, 1-click <code>WorkspaceEdit</code> quick-fixes, status bar security score, and opt-in local GPU triage.
+            Deterministic Rust diagnostics in the Problems panel on file open &amp; save (may show <code>Ready</code> until first save or manual audit), plus Attack-Path hover cards, 1-click <code>WorkspaceEdit</code> quick-fixes, status bar security score, and opt-in local GPU triage.
           </p>
           <div class="cmd-box">code --install-extension solguard-vscode-2.0.0.vsix</div>
           <div class="btn-row">
@@ -696,12 +760,14 @@
           <p class="muted" style="margin:0;font-size:13px">
             Drop into any Anchor repo in 10 seconds for unified Rust <code>--fix-preview</code> diffs, OASIS SARIF 2.1.0 Code Scanning, and diff-scoped PR inline <code>suggestion</code> reviews.
           </p>
-          <div class="cmd-box">python3 solguard_cli.py scan benchmark/cases/ \
+          <div class="cmd-box">python3 solguard_cli.py scan benchmark/cases \
   --engine rust-syn --fix-preview
-python3 solguard_cli.py scan benchmark/cases/ \
-  --format sarif --fail-on high --output solguard.sarif
+python3 solguard_cli.py scan benchmark/cases \
+  --format sarif --fail-on high \
+  --output solguard.sarif
 bash scripts/install-pre-commit.sh
-python3 pr_comment_bot.py --engine auto --dry-run</div>
+python3 pr_comment_bot.py \
+  --engine auto --dry-run</div>
         </div>
       </div>
 
@@ -758,6 +824,10 @@ let RUST_RULES = [];
 let PROJECT_FILES = [];
 let ACTIVE_FILE_IDX = 0;
 let ACTIVE_ENGINE = 'python';
+let ACTIVE_PRESET = 'vulnerable';
+let RUST_ENGINE_AVAILABLE = false;
+let RUST_RULES_COUNT = 13;
+let LAST_TEST_OUTPUT = '';
 let LAST_AUDIT_REPORT = null;
 let LAST_GITHUB_REPORT = null;
 let BENCHMARK_DATA = null;
@@ -808,17 +878,33 @@ async function init() {
 }
 
 function applyHealthBadges(h) {
-  const rustPill = document.getElementById('rustEnginePill');
-  if (h && h.rust_engine_available) {
-    rustPill.innerHTML = `<span class="dot violet"></span>Rust syn 2.0 AST (${h.rust_rules_count || 13} rules)`;
-    document.getElementById('engBtnRust').disabled = false;
-  } else {
-    rustPill.innerHTML = `<span class="dot muted"></span>Python stdlib mode`;
-    document.getElementById('engBtnRust').disabled = true;
-  }
+  RUST_ENGINE_AVAILABLE = Boolean(h && h.rust_engine_available);
+  RUST_RULES_COUNT = (h && h.rust_rules_count) || 13;
+  document.getElementById('engBtnRust').disabled = !RUST_ENGINE_AVAILABLE;
+  updateEngineHeaderPill();
   const gpu = (h && h.gpu_triage) || {};
   GPU_HEALTH = gpu;
   updateGpuPill(gpu);
+}
+
+function updateEngineHeaderPill() {
+  const rustPill = document.getElementById('rustEnginePill');
+  if (!rustPill) return;
+  if (ACTIVE_ENGINE === 'rust-syn' && RUST_ENGINE_AVAILABLE) {
+    rustPill.innerHTML = `<span class="dot violet"></span>Active: Rust syn 2.0 AST (${RUST_RULES_COUNT} rules)`;
+  } else if (RUST_ENGINE_AVAILABLE) {
+    rustPill.innerHTML = `<span class="dot"></span>Active: Python stdlib (Rust AST ready)`;
+  } else {
+    rustPill.innerHTML = `<span class="dot muted"></span>Active: Python stdlib (13 rules)`;
+  }
+}
+
+function sanitizeGpuReason(raw) {
+  const text = String(raw || '').trim();
+  if (!text || /errno|connection refused|econnrefused|urlopen|urlerror|connectionrefused|timed out|timeout|socket|127\.0\.0\.1|localhost|failed to fetch|networkerror|unavailable|offline|unreachable/i.test(text)) {
+    return 'local GPU service not started';
+  }
+  return text.length > 36 ? text.slice(0, 33) + '...' : text;
 }
 
 function updateGpuPill(gpu) {
@@ -871,16 +957,22 @@ async function refreshGpuHealth(force) {
           `api_cost : $0.00 (100% private local inference)`,
         ].join('\n');
       } else {
-        const reason = String(d.error || 'local daemon unreachable').replace(/^URLError:\s*<urlopen error\s*/i, '').replace(/>$/, '');
+        const reason = sanitizeGpuReason(d.error);
         box.textContent = [
-          `status : offline`,
-          `reason : ${reason}`,
+          `status : offline (optional)`,
+          `detail : ${reason}`,
           `static : 100% active (zero impact)`,
         ].join('\n');
       }
     }
-  } catch (e) {
-    if (box) box.textContent = 'Unable to query /api/gpu-health: ' + e.message;
+  } catch (_) {
+    if (box) {
+      box.textContent = [
+        `status : offline (optional)`,
+        `detail : local telemetry check unavailable`,
+        `static : 100% active (zero impact)`,
+      ].join('\n');
+    }
   }
 }
 
@@ -913,15 +1005,33 @@ function renderRulesCatalog() {
   }).join('');
 }
 
+function setActiveRpcPreset(address) {
+  const target = String(address || '').trim();
+  for (const btn of document.querySelectorAll('#presetBtns button')) {
+    const match = btn.dataset.address === target;
+    btn.classList.toggle('active', match);
+    btn.setAttribute('aria-pressed', String(match));
+  }
+}
+
 function renderRpcPresets() {
   const pb = document.getElementById('presetBtns');
   pb.innerHTML = '';
+  const curAddr = document.getElementById('rpcAddr').value.trim();
   (SAMPLES.presets || []).forEach((p, idx) => {
     const b = document.createElement('button');
-    b.className = 'btn sm';
+    b.type = 'button';
+    b.className = 'btn preset-btn sm';
     b.id = 'preset_' + idx;
+    b.dataset.address = p.address;
     b.textContent = p.label;
-    b.onclick = () => { document.getElementById('rpcAddr').value = p.address; runRpcInspect(); };
+    b.setAttribute('aria-pressed', String(p.address === curAddr));
+    if (p.address === curAddr) b.classList.add('active');
+    b.onclick = () => {
+      document.getElementById('rpcAddr').value = p.address;
+      setActiveRpcPreset(p.address);
+      runRpcInspect();
+    };
     pb.appendChild(b);
   });
 }
@@ -980,6 +1090,7 @@ function setAuditEngine(eng) {
   document.getElementById('engineMetaHint').textContent = eng === 'rust-syn'
     ? 'Compiled Rust syn 2.0 AST (SOL-001..013) · zero LLM mutation'
     : 'Pure Python stdlib AST (SOL-001..013) · zero external deps';
+  updateEngineHeaderPill();
   runAudit();
 }
 
@@ -1013,6 +1124,15 @@ function syncCurrentFileSource() {
   }
 }
 
+function setActivePreset(presetKey) {
+  ACTIVE_PRESET = presetKey || null;
+  for (const btn of document.querySelectorAll('.preset-btn[data-preset]')) {
+    const isActive = btn.dataset.preset === ACTIVE_PRESET;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  }
+}
+
 function loadSample(which) {
   const fnameMap = {
     vulnerable: 'vulnerable_vault.rs',
@@ -1023,6 +1143,7 @@ function loadSample(which) {
   const src = SAMPLES[which] || '';
   PROJECT_FILES = [{ filename: fn, source: src }];
   ACTIVE_FILE_IDX = 0;
+  setActivePreset(which);
   document.getElementById('code').value = src;
   document.getElementById('fname').textContent = fn;
   renderFileTabs();
@@ -1034,6 +1155,7 @@ function loadMultiFileSample() {
   if (!mf.length) return;
   PROJECT_FILES = mf.map(f => ({ filename: f.filename, source: f.source }));
   ACTIVE_FILE_IDX = 0;
+  setActivePreset('multifile');
   document.getElementById('code').value = PROJECT_FILES[0].source;
   document.getElementById('fname').textContent = `${PROJECT_FILES[0].filename} (${PROJECT_FILES.length} files)`;
   renderFileTabs();
@@ -1282,7 +1404,8 @@ async function runGpuTriage(scopePrefix, idx, uid) {
     });
     const d = await r.json();
     if (!d.ok) {
-      box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>${escapeHtml(d.error || 'GPU daemon offline — deterministic static report remains 100% accurate.')}</p>`;
+      const reason = sanitizeGpuReason(d.error);
+      box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Local RTX 3060 triage is offline (${escapeHtml(reason)}). Deterministic static findings remain 100% active.</p>`;
       return;
     }
     const t = d.triage || d;
@@ -1301,8 +1424,8 @@ async function runGpuTriage(scopePrefix, idx, uid) {
       ${steps.length ? `<ol style="margin:6px 0;padding-left:18px;font-size:12px;color:#CBD7E6">${steps.map(s => `<li>${inlineCode(s)}</li>`).join('')}</ol>` : ''}
       ${fixNote ? `<p><strong>Fix Guidance:</strong> ${inlineCode(fixNote)}</p>` : ''}
     `;
-  } catch (e) {
-    box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Error</span><span>Static Result Intact</span></div><p>${escapeHtml(e.message)}</p>`;
+  } catch (_) {
+    box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Could not reach the optional local GPU triage service. Deterministic static findings remain 100% active.</p>`;
   } finally {
     if (btn) btn.disabled = !GPU_HEALTH.ready;
   }
@@ -1428,6 +1551,13 @@ async function runGithubAudit() {
   const toolbar = document.getElementById('ghToolbar');
   const list = document.getElementById('ghFindingsList');
 
+  if (!url) {
+    grid.classList.add('hidden');
+    toolbar.classList.add('hidden');
+    list.innerHTML = `<div class="finding"><div class="finding-title">GitHub Repository URL Required</div><p>Enter a public GitHub repository URL (for example <code>https://github.com/paxosglobal/solana-programs</code>) or select a preset above.</p></div>`;
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = 'Cloning & Auditing...';
   grid.classList.add('hidden');
@@ -1516,29 +1646,29 @@ function renderBenchmarkToolTable() {
     const isSg = t.id.startsWith('solguard');
     return `
       <tr>
-        <td><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong><div class="muted" style="font-size:11px;font-family:var(--mono)">${escapeHtml(t.version || '')}</div></td>
-        <td class="num">${m.ok_cases || 0}/${ext.total_cases}${t.id === 'anchor-sentinel' ? '*' : ''}</td>
-        <td class="num">${blocked ? '—' : s.tp}</td>
-        <td class="num">${blocked ? '—' : s.fp}</td>
-        <td class="num">${blocked ? '—' : s.fn}</td>
-        <td class="num">${blocked ? '—' : s.tn}</td>
-        <td class="num">
+        <td class="mc-full" data-label="Tool"><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong><div class="muted" style="font-size:11px;font-family:var(--mono)">${escapeHtml(t.version || '')}</div></td>
+        <td class="num" data-label="Runnable">${m.ok_cases || 0}/${ext.total_cases}${t.id === 'anchor-sentinel' ? '*' : ''}</td>
+        <td class="num" data-label="TP">${blocked ? '—' : s.tp}</td>
+        <td class="num" data-label="FP">${blocked ? '—' : s.fp}</td>
+        <td class="num" data-label="FN">${blocked ? '—' : s.fn}</td>
+        <td class="num" data-label="TN">${blocked ? '—' : s.tn}</td>
+        <td class="num" data-label="Precision">
           ${blocked ? '<span class="st st-ERR">Blocked</span>' : `<strong>${fmtPct(s.precision)}</strong><div class="bar-track"><div class="bar-fill ${isSg ? '' : 'violet'}" style="width:${Math.round((s.precision || 0)*100)}%"></div></div>`}
         </td>
-        <td class="num">
+        <td class="num" data-label="Recall">
           ${blocked ? '<span class="st st-ERR">Blocked</span>' : `<strong>${fmtPct(s.recall)}</strong><div class="bar-track"><div class="bar-fill ${isSg ? '' : 'violet'}" style="width:${Math.round((s.recall || 0)*100)}%"></div></div>`}
         </td>
-        <td class="num">
+        <td class="num" data-label="F1 Score">
           ${blocked ? '<span class="st st-ERR">N/A</span>' : `<strong style="color:${isSg ? 'var(--sol)' : 'var(--text)'}">${fmtPct(s.f1)}</strong><div class="bar-track"><div class="bar-fill ${isSg ? '' : 'high'}" style="width:${Math.round((s.f1 || 0)*100)}%"></div></div>`}
         </td>
-        <td class="num">${fmtMs(m.total_elapsed_ms)}</td>
-        <td class="num">${fmtMs(m.median_case_ms)}</td>
+        <td class="num" data-label="92-Case Total">${fmtMs(m.total_elapsed_ms)}</td>
+        <td class="num" data-label="Median/Case">${fmtMs(m.median_case_ms)}</td>
       </tr>
     `;
   }).join('');
 
   document.getElementById('benchToolsTableWrap').innerHTML = `
-    <table class="data">
+    <table class="data mobile-cards">
       <thead>
         <tr>
           <th>Tool</th><th class="num">Runnable</th><th class="num">TP</th><th class="num">FP</th><th class="num">FN</th><th class="num">TN</th>
@@ -1564,20 +1694,20 @@ function renderBenchmarkDxTable() {
       : `<span class="st st-FN">Blocked</span> <span class="muted">${escapeHtml((rc.error || 'failed').replaceAll('`', '').slice(0, 80))}</span>`;
     return `
       <tr>
-        <td><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong></td>
-        <td>${rcTxt}</td>
-        <td>${yn(!t.requires_cargo_toml)}</td>
-        <td>${yn(!t.requires_anchor_build_idl)}</td>
-        <td>${yn(!t.requires_docker)}</td>
-        <td>${yn(t.sarif_210)}</td>
-        <td>${yn(t.fix_patch_preview)}</td>
-        <td>${yn(t.web_studio_and_rpc)}</td>
-        <td style="font-size:12px;color:#C5D4E6">${inlineCode(t.setup_friction || '')}</td>
+        <td class="mc-full" data-label="Tool"><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong></td>
+        <td class="mc-wide" data-label="111-File Real Corpus">${rcTxt}</td>
+        <td data-label="No Cargo.toml?">${yn(!t.requires_cargo_toml)}</td>
+        <td data-label="No IDL Build?">${yn(!t.requires_anchor_build_idl)}</td>
+        <td data-label="No Docker?">${yn(!t.requires_docker)}</td>
+        <td data-label="SARIF 2.1.0">${yn(t.sarif_210)}</td>
+        <td data-label="Fix Diffs">${yn(t.fix_patch_preview)}</td>
+        <td data-label="Web + RPC">${yn(t.web_studio_and_rpc)}</td>
+        <td class="mc-wide" data-label="Measured Setup Friction" style="font-size:12px;color:#C5D4E6">${inlineCode(t.setup_friction || '')}</td>
       </tr>
     `;
   }).join('');
   document.getElementById('benchDxTableWrap').innerHTML = `
-    <table class="data">
+    <table class="data mobile-cards">
       <thead>
         <tr>
           <th>Tool</th><th>111-File Real Corpus</th><th>No Cargo.toml?</th><th>No IDL Build?</th><th>No Docker?</th>
@@ -1680,18 +1810,18 @@ function renderRealWorldTable() {
     const rules = Object.entries(rulesObj).map(([k, v]) => `${k}:${v}`).join(', ') || 'Clean (0)';
     return `
       <tr>
-        <td><a href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener"><strong>${escapeHtml(r.repo)}</strong></a><div class="muted" style="font-size:11px;font-family:var(--mono)">commit ${escapeHtml(r.commit_short || '')} · ${escapeHtml(r.category || '')}</div></td>
-        <td class="num">${r.files_scanned}</td>
-        <td class="num">${Number(r.lines_scanned || 0).toLocaleString()}</td>
-        <td class="num">${fmtMs(r.elapsed_ms)}<div class="muted" style="font-size:11px">${r.total_findings} hits</div></td>
-        <td class="num" style="color:var(--sol)"><strong>${rustTime != null ? fmtMs(rustTime) : '—'}</strong><div class="muted" style="font-size:11px">${rustHits} hits</div></td>
-        <td style="font-family:var(--mono);font-size:11.5px;color:#B8CCE4">${escapeHtml(rules)}</td>
+        <td class="mc-full" data-label="Protocol"><a href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener"><strong>${escapeHtml(r.repo)}</strong></a><div class="muted" style="font-size:11px;font-family:var(--mono)">commit ${escapeHtml(r.commit_short || '')} · ${escapeHtml(r.category || '')}</div></td>
+        <td class="num" data-label="Files">${r.files_scanned}</td>
+        <td class="num" data-label="LOC">${Number(r.lines_scanned || 0).toLocaleString()}</td>
+        <td class="num" data-label="Python (13r)">${fmtMs(r.elapsed_ms)}<div class="muted" style="font-size:11px">${r.total_findings} hits</div></td>
+        <td class="num" data-label="Rust syn 2.0 (13r)" style="color:var(--sol)"><strong>${rustTime != null ? fmtMs(rustTime) : '—'}</strong><div class="muted" style="font-size:11px">${rustHits} hits</div></td>
+        <td class="mc-wide" data-label="Rust Rule Breakdown" style="font-family:var(--mono);font-size:11.5px;color:#B8CCE4">${escapeHtml(rules)}</td>
       </tr>
     `;
   }).join('');
 
   wrap.innerHTML = `
-    <table class="data">
+    <table class="data mobile-cards">
       <thead>
         <tr><th>Protocol &amp; Pinned Commit</th><th class="num">Files</th><th class="num">LOC</th><th class="num">Python (13r)</th><th class="num">Rust syn 2.0 (13r)</th><th>Rust Rule Breakdown</th></tr>
       </thead>
@@ -1704,6 +1834,7 @@ function renderRealWorldTable() {
 let rpcGeneration = 0;
 document.getElementById('rpcAddr').addEventListener('input', () => {
   ++rpcGeneration;
+  setActiveRpcPreset(document.getElementById('rpcAddr').value);
   document.getElementById('rpcSummary').replaceChildren();
   document.getElementById('rpcChecks').replaceChildren();
   document.getElementById('authorityMap').href = '/inspector';
@@ -1713,6 +1844,7 @@ async function runRpcInspect() {
   document.getElementById('authorityMap').href = '/inspector';
   document.getElementById('rpcChecks').replaceChildren();
   const addr = document.getElementById('rpcAddr').value.trim();
+  setActiveRpcPreset(addr);
   document.getElementById('rpcSummary').innerHTML = '<div class="kv"><div class="k">Status</div><div class="v">Querying Solana Mainnet-Beta...</div></div>';
   let d;
   try {
@@ -1731,11 +1863,12 @@ async function runRpcInspect() {
   }
   document.getElementById('authorityMap').href = '/inspector?address=' + encodeURIComponent(d.address);
   const authority = d.upgrade_authority || (d.upgrade_authority_state === 'Unset' ? 'Unset' : 'Unavailable');
+  const fourthIsAddress = !d.supply_formatted && Boolean(d.upgrade_authority);
   document.getElementById('rpcSummary').innerHTML = `
-    <div class="kv"><div class="k">Address</div><div class="v">${escapeHtml(d.address)}</div></div>
+    <div class="kv kv-addr"><div class="k">Address</div><div class="v">${escapeHtml(d.address)}</div></div>
     <div class="kv"><div class="k">Account Type</div><div class="v">${escapeHtml(d.kind)}</div></div>
     <div class="kv"><div class="k">Live Mainnet Slot</div><div class="v">#${Number(d.slot).toLocaleString()} (${escapeHtml(d.latency_ms)}ms)</div></div>
-    <div class="kv"><div class="k">${d.supply_formatted ? 'Live Supply' : 'Upgrade Authority'}</div><div class="v">${escapeHtml(d.supply_formatted || authority)}</div></div>
+    <div class="kv${fourthIsAddress ? ' kv-addr' : ''}"><div class="k">${d.supply_formatted ? 'Live Supply' : 'Upgrade Authority'}</div><div class="v">${escapeHtml(d.supply_formatted || authority)}</div></div>
   `;
   document.getElementById('rpcChecks').innerHTML = (d.checks || []).map(c => `
     <div class="finding" style="border-left-color:${c.status==='PASS'?'var(--sol)':(c.status==='WARN'?'var(--high)':'var(--violet)')}">
@@ -1749,11 +1882,73 @@ async function runRpcInspect() {
 }
 
 /* ==================== TAB 5: LIVE TESTS ==================== */
+function wrapLogLine(line, maxCols) {
+  if (line.length <= maxCols) return [line];
+  if (/^-{10,}$/.test(line.trim())) return ['-'.repeat(maxCols)];
+  const out = [];
+  let cur = '';
+  const pushWord = (word) => {
+    if (!cur) {
+      if (word.length <= maxCols) {
+        cur = word;
+      } else {
+        // Wrap long snake_case test names cleanly on underscore boundaries.
+        const parts = word.split('_');
+        let seg = '';
+        for (let i = 0; i < parts.length; i++) {
+          const piece = (i > 0 ? '_' : '') + parts[i];
+          if (seg && (seg.length + piece.length > maxCols)) {
+            out.push(seg);
+            seg = '  ' + piece;
+          } else {
+            seg += piece;
+          }
+        }
+        cur = seg;
+      }
+      return;
+    }
+    if (cur.length + 1 + word.length <= maxCols) {
+      cur += ' ' + word;
+    } else {
+      out.push(cur);
+      cur = '';
+      pushWord('  ' + word);
+    }
+  };
+  for (const w of line.split(/\s+/).filter(Boolean)) pushWord(w);
+  if (cur) out.push(cur);
+  return out.length ? out : [''];
+}
+
+function formatUnittestOutput(raw) {
+  const maxCols = window.innerWidth <= 720 ? 44 : 74;
+  const formatted = [];
+  for (const orig of String(raw || '').split('\n')) {
+    let line = orig.replace(/^(test_[A-Za-z0-9_]+)\s+\([^)]+\)(\s+\.\.\.\s+\S+.*)$/, '$1$2');
+    line = line.replace(/^(test_[A-Za-z0-9_]+)\s+\([^)]+\)\s*$/, '$1');
+    for (const wrapped of wrapLogLine(line, maxCols)) {
+      formatted.push(wrapped);
+    }
+  }
+  return formatted.join('\n');
+}
+
+function renderTestOutput() {
+  if (!LAST_TEST_OUTPUT) return;
+  const term = document.getElementById('testOutput');
+  term.textContent = formatUnittestOutput(LAST_TEST_OUTPUT);
+  term.scrollTop = term.scrollHeight;
+}
+
+window.addEventListener('resize', renderTestOutput);
+
 async function runTests() {
   document.getElementById('testOutput').textContent = 'Running python3 -m unittest -v test_solguard.py ...';
   const r = await fetch('/api/tests');
   const d = await r.json();
-  document.getElementById('testOutput').textContent = d.output;
+  LAST_TEST_OUTPUT = d.output || '';
+  renderTestOutput();
 }
 
 for (const block of document.querySelectorAll('.cmd-box:not(#gpuTelemetryBox)')) {
