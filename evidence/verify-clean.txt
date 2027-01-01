@@ -1,29 +1,29 @@
-R004 · 2027-01-01 · clone sạch cục bộ · bash verify.sh
-Git tree 5c78a79d9b438892465e7b1d23793d3498cd82ae
-560 logs, 93 sec3-xray. Không có Rust target, corpus riêng hoặc Chromium Playwright.
-986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e  vscode-extension/solguard-vscode-2.0.0.vsix
+2027-01-01 UTC · local clean clone · bash verify.sh · exit 0
+No Rust target, private corpus or bundled Chromium at startup. 560 external logs, including 93 sec3-xray.
+tree=3935514b90731dd28cb8b179bb3bf3f72def6938
+5aac1e9f43af6f34230ffcd154de550b0afd5ee0b835044b030939a7bf81b8fc  vscode-extension/solguard-vscode-2.0.0.vsix
 Google Chrome 159.0.8154.112 
 Verification interpreter: python3
-    Finished `release` profile [optimized] target(s) in 20.56s
-Ran 85 tests in 19.365s
+    Finished `release` profile [optimized] target(s) in 23.51s
+Ran 85 tests in 20.282s
 OK
-test_line14_program_error_compiles_and_mathoverflow_does_not (test_quickfix_compile.QuickFixCompiles.test_line14_program_error_compiles_and_mathoverflow_does_not) ... ok
-test_cold_start_cli_rules_scan_sarif_and_92_case_benchmark (test_user_journey.TestEndToEndUserJourneys.test_cold_start_cli_rules_scan_sarif_and_92_case_benchmark) ... ok
-test_github_actions_workflows_and_pr_comment_bot_e2e (test_user_journey.TestEndToEndUserJourneys.test_github_actions_workflows_and_pr_comment_bot_e2e) ... ok
-test_vsix_bundled_quickfix_and_anchor_compile_sol001_sol011_sol013 (test_user_journey.TestEndToEndUserJourneys.test_vsix_bundled_quickfix_and_anchor_compile_sol001_sol011_sol013) ... ok
-test_saved_edit_matches_the_compiled_vault (test_vscode_proof.VSCodeProof.test_saved_edit_matches_the_compiled_vault) ... ok
-Ran 58 tests in 94.987s
+test_close_vault_requires_a_local_signer (test_quickfix_compile.QuickFixCompiles.test_close_vault_requires_a_local_signer) ... ok
+test_b3_sol002_manual_review_never_emits_broken_diff (test_ui.TestStudioAndInspectorUI.test_b3_sol002_manual_review_never_emits_broken_diff) ... ok
+test_saved_close_vault_is_an_independent_edit (test_vscode_proof.VSCodeProof.test_saved_close_vault_is_an_independent_edit) ... ok
+Ran 61 tests in 99.060s
 OK
 test_live_rtx3060_triage_if_ready (test_gpu_triage.TestGpuTriage.test_live_rtx3060_triage_if_ready) ... skipped 'Local GPU triage service not ready: offline'
+test_close_vault_ownership_preview_matches_editor (test_rust_engine.TestSolGuardRustAstEngine.test_close_vault_ownership_preview_matches_editor) ... ok
+test_ownership_preview_does_not_bind_a_field_to_itself (test_rust_engine.TestSolGuardRustAstEngine.test_ownership_preview_does_not_bind_a_field_to_itself) ... ok
 test_real_corpus_111_files_low_noise_and_genuine_hits (test_rust_engine.TestSolGuardRustAstEngine.test_real_corpus_111_files_low_noise_and_genuine_hits) ... skipped 'real_corpus not present'
-Ran 40 tests in 9.475s
+Ran 42 tests in 9.765s
 OK (skipped=2)
-Ran 4 tests in 0.276s
+Ran 4 tests in 0.289s
 OK
 REAL_CORPUS_BENCHMARK_GATE SKIP: optional private corpus absent
-Ran 3 tests in 1.405s
+Ran 3 tests in 1.227s
 OK
 LABELED_BENCHMARK_GATE PASS: 92 cases | {'in_scope_idiomatic': {'tp': 42, 'fp': 0, 'fn': 0, 'tn': 39, 'precision': 1.0, 'recall': 1.0, 'f1': 1.0}, 'in_scope_all': {'tp': 42, 'fp': 1, 'fn': 0, 'tn': 49, 'precision': 0.9767, 'recall': 1.0, 'f1': 0.9882}, 'full_sealevel_all': {'tp': 13, 'fp': 1, 'fn': 0, 'tn': 21, 'precision': 0.9286, 'recall': 1.0, 'f1': 0.963}}
-Ran 5 tests in 18.705s
+Ran 5 tests in 19.015s
 OK
-rc=0
+198 passed, 2 skipped.

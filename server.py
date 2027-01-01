@@ -234,8 +234,11 @@ def _enrich_findings_with_patches(
         fname = str(f.get("file") or default_fn)
         src = files_map.get(fname) or (next(iter(files_map.values())) if len(files_map) == 1 else "")
         patch = suggest_patch(src, f)
-        # Preserve Rust-engine unified diff if present and patch_suggester produced only fallback
-        if f.get("fix_preview") and not patch.get("unified_diff"):
+        # Preserve Rust-engine unified diff only when source was absent or patch_suggester did not decline auto-edit
+        manual_only = bool(src) and patch.get("confidence") == "low" and not patch.get("patched_lines")
+        if manual_only:
+            f["fix_preview"] = ""
+        elif f.get("fix_preview") and not patch.get("unified_diff"):
             patch["unified_diff"] = f["fix_preview"]
         f["patch"] = patch
         patch_ap = patch.get("attack_path") if isinstance(patch.get("attack_path"), dict) else {}

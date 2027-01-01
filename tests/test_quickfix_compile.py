@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host gate #B3: SOL-003 quick fix must type-check on Anchor 0.31.1 and 0.32.1.
+"""Host gate #B3: SOL-002 and SOL-003 quick fixes must type-check on Anchor 0.31.1 and 0.32.1.
 
 `anchor_lang::prelude::*` already defines `ErrorCode`. A patch that writes
 `ErrorCode::MathOverflow` binds that framework enum, which has no such variant.
@@ -40,6 +40,25 @@ def _cargo_check(source: str, crate: pathlib.Path) -> subprocess.CompletedProces
 
 
 class QuickFixCompiles(unittest.TestCase):
+    def test_close_vault_requires_a_local_signer(self):
+        source = SAMPLE_VULNERABLE_VAULT
+        for sample in (source, source.replace("#[account(mut)]\n    pub vault", "#[account(mut)] pub vault"),
+                       source.replace("'info", "'ctx")):
+            finding, = [f for f in audit_anchor_source(sample, "vault.rs")["findings"]
+                        if f["rule_id"] == "SOL-002" and "CloseVault.vault" in f["title"]]
+            edit = suggest_patch(sample, finding)
+            lifetime = "'ctx" if "'ctx" in sample else "'info"
+            self.assertIn(f"pub authority: Signer<{lifetime}>,", edit["github_suggestion"])
+            self.assertIn("has_one = authority", edit["github_suggestion"])
+            self.assertEqual(edit["confidence"], "medium")
+            self.assertIn("client", edit["summary"].lower())
+        # A state field in an unrelated struct cannot authorize a new signer.
+        unknown = source.replace("pub authority: Pubkey,", "pub manager: Pubkey,")
+        patch = suggest_patch(unknown, {"rule_id": "SOL-002", "line": 48})
+        self.assertFalse(patch["patched_lines"])
+        self.assertFalse(patch["unified_diff"])
+        self.assertFalse(patch["github_suggestion"])
+
     def test_line14_program_error_compiles_and_mathoverflow_does_not(self) -> None:
         source = SAMPLE_VULNERABLE_VAULT
         if not source.endswith("\n"):
@@ -86,15 +105,28 @@ class QuickFixCompiles(unittest.TestCase):
                 self.assertIn(".checked_add(", replacement)
                 all_fixed[line - 1] = replacement
 
+            # Apply only the CloseVault edit. Signers from Withdraw are out of scope.
+            close, = [f for f in findings if f["rule_id"] == "SOL-002" and f["line"] == 48]
+            edit = suggest_patch(source, close)
+            start, end = edit["start_line"] - 1, edit["end_line"]
+            close_fixed = lines[:start] + edit["patched_lines"] + lines[end:]
+            self.assertEqual(close_fixed[:46], lines[:46])
+            self.assertEqual(close_fixed.count("    pub authority: Signer<'info>,"), 1)
+            missing = lines.copy()
+            missing[46] = "    #[account(mut, has_one = authority)]"
+
             for version, fixture in (("0.31.1", FIXTURE), ("0.32.1", FIXTURE / "anchor-0.32.1")):
                 for name in ("Cargo.toml", "Cargo.lock"):
                     shutil.copyfile(fixture / name, crate / name)
-                for edits, program in (("14", fixed), ("14,15,31", all_fixed)):
+                for edits, program in (("14", fixed), ("14,15,31", all_fixed), ("48", close_fixed)):
                     with self.subTest(anchor=version, lines=edits):
                         good = _cargo_check("\n".join(program) + "\n", crate)
                         self.assertEqual(good.returncode, 0, (good.stderr or good.stdout)[-4000:])
                         self.assertNotIn("could not compile", good.stderr + good.stdout)
 
+                unbound = _cargo_check("\n".join(missing) + "\n", crate)
+                self.assertNotEqual(unbound.returncode, 0)
+                self.assertIn("cannot find value `authority`", unbound.stderr)
                 bad = _cargo_check("\n".join(broken) + "\n", crate)
                 noise = (bad.stderr or "") + (bad.stdout or "")
                 self.assertNotEqual(bad.returncode, 0, "ErrorCode::MathOverflow compiled, which hides #B3")

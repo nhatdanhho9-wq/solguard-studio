@@ -31,6 +31,28 @@ class TestSolGuardRustAstEngine(unittest.TestCase):
         rule_ids = [r["rule_id"] for r in rules]
         self.assertEqual(rule_ids, [f"SOL-{i:03d}" for i in range(1, 14)])
 
+    def test_close_vault_ownership_preview_matches_editor(self):
+        from patch_suggester import suggest_patch
+        source = auditor.SAMPLE_VULNERABLE_VAULT
+        for sample in (source, source.replace("    #[account(mut)]\n    pub vault", "    #[account(mut)] pub vault")):
+            findings = audit_source_with_rust_engine(sample, "vault.rs")["findings"]
+            close, = [f for f in findings if f["rule_id"] == "SOL-002" and "CloseVault.vault" in f["title"]]
+            edit = suggest_patch(sample, close)
+            added = [line[1:] for line in close["fix_preview"].splitlines()
+                     if line.startswith("+") and not line.startswith("+++")]
+            self.assertEqual(added, edit["patched_lines"])
+            self.assertEqual(close["confidence"], "MEDIUM")
+            self.assertIn(f"@@ -{edit['start_line']},1 ", close["fix_preview"])
+
+    def test_ownership_preview_does_not_bind_a_field_to_itself(self):
+        source = auditor.SAMPLE_VULNERABLE_VAULT
+        prefix, close = source.split("pub struct CloseVault")
+        sample = prefix + "pub struct CloseVault" + close.replace("pub vault:", "pub authority:")
+        findings = audit_source_with_rust_engine(sample, "vault.rs")["findings"]
+        item, = [f for f in findings if f["rule_id"] == "SOL-002" and f["line"] == 48]
+        self.assertFalse(item["fix_preview"])
+        self.assertEqual(item["confidence"], "LOW")
+
     def test_vulnerable_vs_secure_vault_with_attack_path_and_diffs(self):
         vuln = audit_source_with_rust_engine(auditor.SAMPLE_VULNERABLE_VAULT, "vulnerable_vault.rs")
         self.assertEqual(vuln["engine"], "solguard-ast-rust-syn-2.0")

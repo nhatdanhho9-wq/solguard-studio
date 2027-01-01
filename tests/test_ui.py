@@ -720,6 +720,21 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     sol002_fix = sol002_card.locator(".fix-box").inner_text()
                     self.assertIn("has_one = authority", sol002_fix)
                     self.assertNotIn("seeds", sol002_fix)
+
+                    # Host #B3: CloseVault.vault (line 48) SOL-002 diff must declare pub authority: Signer<'info>, + has_one
+                    close_sol002 = page.locator(
+                        '#findingsList .finding[data-rule="SOL-002"]',
+                        has_text="vulnerable_vault.rs:48",
+                    ).first
+                    self.assertEqual(close_sol002.count(), 1, f"Missing CloseVault SOL-002 card ({engine_label})")
+                    close_sol002.get_by_role("button", name="Rust Fix Diff").click()
+                    close_diff = close_sol002.locator(".diff-panel")
+                    self.assertTrue(close_diff.is_visible(), f"CloseVault SOL-002 diff hidden ({engine_label})")
+                    close_diff_text = close_diff.inner_text()
+                    self.assertIn("pub authority: Signer<'info>,", close_diff_text)
+                    self.assertIn("#[account(mut, has_one = authority)]", close_diff_text)
+                    close_sol002.get_by_role("button", name="Rust Fix Diff").click()
+
                     card.get_by_role("button", name="Rust Fix Diff").click()
                     diff_panel = card.locator(".diff-panel")
                     self.assertTrue(diff_panel.is_visible(), f"SOL-003 diff panel hidden ({engine_label})")
@@ -752,6 +767,44 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     assert_sol003_diff_for_current_engine("rust-syn")
 
                 self.assertEqual(errors, [])
+
+    def test_b3_sol002_manual_review_never_emits_broken_diff(self) -> None:
+        import urllib.request
+        from auditor import SAMPLE_VULNERABLE_VAULT
+
+        no_auth_key = SAMPLE_VULNERABLE_VAULT.replace("pub authority: Pubkey,", "pub manager: Pubkey,")
+        self_named_auth = """use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct UpdateAuth<'info> {
+    #[account(mut)]
+    pub authority: Account<'info, AuthState>,
+}
+#[account]
+pub struct AuthState {
+    pub authority: Pubkey,
+}
+"""
+        for label, src, target_title in (
+            ("no_authority_key", no_auth_key, "CloseVault.vault"),
+            ("self_named_authority", self_named_auth, "UpdateAuth.authority"),
+        ):
+            for engine in ("python", "rust-syn"):
+                with self.subTest(case=label, engine=engine):
+                    req = urllib.request.Request(
+                        f"{self.studio_url}/api/audit",
+                        data=json.dumps({"source": src, "filename": "vault.rs", "engine": engine}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=20) as resp:
+                        body = json.loads(resp.read().decode("utf-8"))
+                    sol002 = next(
+                        f for f in body["findings"] if f["rule_id"] == "SOL-002" and target_title in f["title"]
+                    )
+                    self.assertEqual(sol002["patch"]["confidence"], "low")
+                    self.assertEqual(sol002["patch"]["patched_lines"], [])
+                    self.assertEqual(sol002["patch"]["unified_diff"], "")
+                    self.assertEqual(sol002.get("fix_preview", ""), "")
 
     def test_b6_rules_drawer_13_rules_zero_overlap_and_saved_proof(self) -> None:
         actions_path = ROOT / "evidence" / "browser-actions.json"

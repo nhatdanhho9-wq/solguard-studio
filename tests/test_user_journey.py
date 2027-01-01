@@ -295,6 +295,8 @@ const path = require('path');
 const extDir = process.argv[1];
 const targetFile = process.argv[2];
 const ruleId = process.argv[3];
+const targetLine = process.argv[4] ? Number(process.argv[4]) : 0;
+const allowEmpty = process.argv[5] === 'allow-empty';
 const workspaceDir = path.dirname(targetFile);
 
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
@@ -335,9 +337,11 @@ const { SolGuardCodeActionProvider } = require(path.join(extDir, 'out', 'codeAct
     throw new Error(`Expected pure VSIX bundle resolution (${extDir}), got ${resolved}`);
   }
   const report = await runSolGuardScan(targetFile, process.env.PYTHON_BIN || 'python3', resolved, 'python');
-  const finding = (report.findings || []).find(f => f.rule_id === ruleId);
+  const finding = (report.findings || []).find(
+    f => f.rule_id === ruleId && (!targetLine || f.line === targetLine)
+  );
   if (!finding) {
-    throw new Error(`Missing ${ruleId} in VSIX scan findings: ${JSON.stringify(report.findings)}`);
+    throw new Error(`Missing ${ruleId} (line=${targetLine}) in VSIX scan findings: ${JSON.stringify(report.findings)}`);
   }
   const text = fs.readFileSync(targetFile, 'utf-8');
   const lines = text.split(/\r?\n/);
@@ -356,6 +360,16 @@ const { SolGuardCodeActionProvider } = require(path.join(extDir, 'out', 'codeAct
   const provider = new SolGuardCodeActionProvider(new Map([[targetFile, report.findings]]));
   const actions = provider.provideCodeActions(doc, new Range(line0, 0, line0, 20), { diagnostics: [diag] });
   const qf = actions.find(a => a.title.includes(`Quick Fix [${ruleId}]`));
+  if (allowEmpty) {
+    process.stdout.write(JSON.stringify({
+      resolved,
+      engine: report.engine,
+      findingLine: finding.line,
+      hasQuickFix: Boolean(qf),
+      titles: actions.map(a => a.title),
+    }));
+    return;
+  }
   if (!qf || !qf.edit || qf.edit.edits.length !== 1) {
     throw new Error(`Missing Quick Fix edit for ${ruleId}: ${JSON.stringify(actions.map(a => a.title))}`);
   }
@@ -363,6 +377,7 @@ const { SolGuardCodeActionProvider } = require(path.join(extDir, 'out', 'codeAct
     resolved,
     engine: report.engine,
     findingLine: finding.line,
+    isPreferred: Boolean(qf.isPreferred),
     edit: qf.edit.edits[0],
   }));
 })().catch(err => { console.error(err); process.exit(1); });
@@ -444,6 +459,80 @@ const { SolGuardCodeActionProvider } = require(path.join(extDir, 'out', 'codeAct
                         f"Anchor 0.31.1 failed to compile Quick Fix for {rule_id}:\n"
                         + (check.stderr or check.stdout)[-4000:],
                     )
+
+            # 6. Host #B3: packaged VSIX CloseVault.vault (SOL-002 line 48) adds Signer<'info> + compiles standalone
+            with self.subTest(rule="SOL-002-CloseVault"):
+                ws_close = base / "ws_sol002_close"
+                ws_close.mkdir()
+                vault_path = ws_close / "vulnerable_vault.rs"
+                vault_path.write_text(SAMPLE_VULNERABLE_VAULT, encoding="utf-8")
+
+                node_proc = subprocess.run(
+                    ["node", "-e", node_runner, str(ext_dir), str(vault_path), "SOL-002", "48"],
+                    cwd=ws_close,
+                    env=dict(os.environ, PYTHON_BIN=sys.executable),
+                    text=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                self.assertEqual(node_proc.returncode, 0, node_proc.stdout + node_proc.stderr)
+                vsix_res = json.loads(node_proc.stdout)
+                self.assertFalse(vsix_res["isPreferred"], "Adding an account to CloseVault must not be preferred")
+                edit = vsix_res["edit"]
+                self.assertIn("pub authority: Signer<'info>,", edit["newText"])
+                self.assertIn("#[account(mut, has_one = authority)]", edit["newText"])
+
+                close_hit, = [
+                    f
+                    for f in audit_anchor_source(SAMPLE_VULNERABLE_VAULT, "vulnerable_vault.rs")["findings"]
+                    if f["rule_id"] == "SOL-002" and f["line"] == 48
+                ]
+                py_patch = suggest_patch(SAMPLE_VULNERABLE_VAULT, close_hit)
+                self.assertEqual(edit["startLine"], py_patch["start_line"] - 1)
+                self.assertEqual(edit["endLine"], py_patch["end_line"] - 1)
+                self.assertEqual(edit["newText"], "\n".join(py_patch["patched_lines"]))
+
+                patched_vault = _apply_patch_lines(SAMPLE_VULNERABLE_VAULT, py_patch)
+                vault_path.write_text(patched_vault, encoding="utf-8")
+                for engine_label, report_after in (
+                    ("python", audit_anchor_source(patched_vault, "vulnerable_vault.rs")),
+                    ("rust-syn", audit_with_rust_engine(str(vault_path))),
+                ):
+                    close_remaining = [
+                        f
+                        for f in report_after["findings"]
+                        if f["rule_id"] == "SOL-002" and "CloseVault.vault" in f["title"]
+                    ]
+                    self.assertEqual(close_remaining, [], f"CloseVault SOL-002 persisted in {engine_label}")
+
+                check_close = _cargo_check_in_crate(patched_vault, crate_dir)
+                self.assertEqual(
+                    check_close.returncode,
+                    0,
+                    "Anchor 0.31.1 failed to compile packaged VSIX CloseVault SOL-002 Quick Fix:\n"
+                    + (check_close.stderr or check_close.stdout)[-4000:],
+                )
+
+                # Negative: state struct without authority: Pubkey yields NO broken VSIX Quick Fix
+                no_auth_path = ws_close / "no_auth_key.rs"
+                no_auth_path.write_text(
+                    SAMPLE_VULNERABLE_VAULT.replace("pub authority: Pubkey,", "pub manager: Pubkey,"),
+                    encoding="utf-8",
+                )
+                neg_proc = subprocess.run(
+                    ["node", "-e", node_runner, str(ext_dir), str(no_auth_path), "SOL-002", "48", "allow-empty"],
+                    cwd=ws_close,
+                    env=dict(os.environ, PYTHON_BIN=sys.executable),
+                    text=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                self.assertEqual(neg_proc.returncode, 0, neg_proc.stdout + neg_proc.stderr)
+                neg_res = json.loads(neg_proc.stdout)
+                self.assertFalse(
+                    neg_res["hasQuickFix"],
+                    f"VSIX must not emit broken Quick Fix when state lacks authority: Pubkey: {neg_res}",
+                )
 
     def test_github_actions_workflows_and_pr_comment_bot_e2e(self) -> None:
         audit_wf = (ROOT / ".github" / "workflows" / "solguard-audit.yml").read_text(encoding="utf-8")
@@ -587,11 +676,18 @@ const { SolGuardCodeActionProvider } = require(path.join(extDir, 'out', 'codeAct
             self.assertIn("```suggestion", comment_bodies)
             for snippet in (
                 "Signer<'info>",
+                "pub authority: Signer<'info>,",
+                "#[account(mut, has_one = authority)]",
                 "ProgramError::ArithmeticOverflow",
                 "constraint = user_a.key() != user_b.key()",
                 "Sysvar<'info, Rent>",
             ):
                 self.assertIn(snippet, comment_bodies)
+            close_comments = [
+                c for c in review["comments"] if "CloseVault.vault" in c["body"] and c["line"] == 47
+            ]
+            self.assertEqual(len(close_comments), 1, f"Expected line-47 CloseVault suggestion comment: {review['comments']}")
+            self.assertIn("```suggestion\n    pub authority: Signer<'info>,\n    #[account(mut, has_one = authority)]\n```", close_comments[0]["body"])
 
             # Hardened follow-up commit passes both workflows with 0 inline comments
             lib_rs.write_text(SAMPLE_SECURE_VAULT, encoding="utf-8")

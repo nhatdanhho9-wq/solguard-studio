@@ -2,6 +2,7 @@
 """Judge-path links in README.md and evidence/README.md stay resolvable and current."""
 from __future__ import annotations
 
+import hashlib
 import json
 import pathlib
 import re
@@ -73,6 +74,19 @@ class TestReadmeLinks(unittest.TestCase):
         self.assertIn("e7fa8d2ab822bf0d", self.readme)
         self.assertIn("e7fa8d2ab822bf0d", self.evidence)
         self.assertIn("55,811", self.readme)
+        archive = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        size = f"{archive.stat().st_size:,}"
+        self.assertIn(digest, self.readme, "README must cite the on-disk VSIX, not a previous package")
+        self.assertIn(size, self.readme)
+        public = "e7fa8d2ab822bf0dad6cd3433a4c4f6af74c40d397a484dd2520c3a376480df2"
+        self.assertIn(public, self.readme)
+        if digest != public:
+            self.assertIn("not the same file", self.readme)
+        self.assertIn("5a59abc", self.readme)
+        self.assertIn("test_inline_attr_and_compact_arith_fix_previews", self.readme)
+        self.assertIn("ProgramError::ArithmeticOverflow", self.readme)
+        self.assertNotIn("986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e", self.readme)
 
     def test_no_stale_internal_paths(self) -> None:
         for label, text in (("README.md", self.readme), ("evidence/README.md", self.evidence)):

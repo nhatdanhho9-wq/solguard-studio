@@ -1,16 +1,16 @@
 {
-  "utc": "2027-01-01T14:44:28.108227+00:00",
+  "utc": "2027-01-01T15:07:45.200773+00:00",
   "vscode": "1.151.1",
   "version": "2.0.0",
   "engine": "python",
-  "vsix_sha256": "986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e",
+  "vsix_sha256": "5aac1e9f43af6f34230ffcd154de550b0afd5ee0b835044b030939a7bf81b8fc",
   "installed": {
     "extension/auditor.py": "f738e55d1dae0583f6070a046f56bb21a7096c3a2dd77e1912505375d36a28d0",
     "extension/out/codeActions.js": "bcc87ddf63217feda8ed3a7725793c9b302f4033a23675ff4a5d81849f047ccb",
     "extension/out/extension.js": "c5b7fc51897ffbcafcd763aa7efe7cf33e23248b8b73e0493f5d58f9968f9f6d",
     "extension/out/hover.js": "3550a3bf2d2e8e500a196c262309f204ed48724656ebc8d9fd82cfd05481b723",
     "extension/out/scanner.js": "8d4a31cff7b052cc5a9383b7b6dc6a61d62ca2e4a392c224eaea0397b06f408a",
-    "extension/patch_suggester.py": "a5be3dc711ce6e25e69818cf2ab69aa7331ceaf5c1e0f9773af24b307b9f5597",
+    "extension/patch_suggester.py": "32be396ffa9c44375782618f195f6749c598238f2efa28c34deb76249343706b",
     "extension/rust_ast.py": "a79515888f45956c049f9997277a89a5f9617aed32a66bdd5b7f16d2a99fecd1",
     "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23"
   },
@@ -35,10 +35,33 @@
     }
   ],
   "screenshots": {
-    "vscode-ready-1440x900.png": "0dc9543d4b396f9d419e1be1d410a491488f2d59dd3ac78c926f693a794527f0",
-    "vscode-installed-1440x900.png": "33594644367d64c056c70070989c5a966b354d45f796877845fdaa6ca99ae0de",
-    "vscode-hover-1440x900.png": "ed3d4b7b1071897d394ad2271e5f95b4c425aaf507f00098ffd5f718adf4a61f",
-    "vscode-quick-fix-1440x900.png": "33c625f224451e3964ae149663b296d25f4d799c4648d9b45d106178bd8d3ee6",
-    "vscode-fixed-1440x900.png": "d12a70b7e74e090ce85a265007041bb7641b9a59455c4f032f2acbdf07a64b9d"
+    "vscode-ready-1440x900.png": "6c042569bf55030790c80951a9d7811bb2f2eedc2882726671618b6b17d655d9",
+    "vscode-installed-1440x900.png": "0cb94895268d5e47b42908e38c12380e945643ef1f092c3a140786a9a3182c27",
+    "vscode-hover-1440x900.png": "6bd1690759c75835d9ef08fe547d9ced36873d790f05e7d3f0da3c09c5622197",
+    "vscode-quick-fix-1440x900.png": "d9ff878a5d7dfd0c48849d2a142ffe801f6b54e56186a8642562bceed33b6199",
+    "vscode-fixed-1440x900.png": "e30ebaffe87558e443cf1678b22c30a65a64ceca41d7b73118f90c387a3d1be3"
+  },
+  "close_vault": {
+    "screenshots": {
+      "vscode-authority-1440x900.png": "c8bb660cc2b5be89aab7bafa7ceb8f48c346638cb9686b9de58f7b8880324288",
+      "vscode-close-1440x900.png": "382979ddd2d86687a9f10859e121cdf46f25cb7c4642265d0e063292913f392a"
+    },
+    "diagnostics_after": 11,
+    "builds": [
+      {
+        "anchor_lang": "0.31.1",
+        "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+        "command": "cargo build --locked --lib",
+        "source_sha256": "051a12d615986ab2ec483a686f13ff83154db973473f43f67e78ec95eec35cbb",
+        "exit_code": 0
+      },
+      {
+        "anchor_lang": "0.32.1",
+        "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+        "command": "cargo build --locked --lib",
+        "source_sha256": "051a12d615986ab2ec483a686f13ff83154db973473f43f67e78ec95eec35cbb",
+        "exit_code": 0
+      }
+    ]
   }
 }

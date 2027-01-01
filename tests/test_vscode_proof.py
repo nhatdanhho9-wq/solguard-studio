@@ -49,3 +49,24 @@ class VSCodeProof(unittest.TestCase):
             for state in ("ready", "installed", "hover", "quick-fix", "fixed")
             for name in [f"vscode-{state}-1440x900.png"]
         })
+
+
+    def test_saved_close_vault_is_an_independent_edit(self):
+        source = SAMPLE_VULNERABLE_VAULT
+        filename = "vulnerable_vault.rs"
+        item, = [f for f in audit_anchor_source(source, filename)["findings"]
+                 if f["rule_id"] == "SOL-002" and f["line"] == 48]
+        patch = suggest_patch(source, item)
+        lines = source.split("\n")
+        lines[patch["start_line"] - 1:patch["end_line"]] = patch["patched_lines"]
+        saved = "\n".join(lines)
+        proof = json.loads((EVIDENCE / "vscode-quick-fix.json").read_text())["close_vault"]
+        after = audit_anchor_source(saved, filename)["findings"]
+        self.assertEqual(proof["diagnostics_after"], len(after))
+        self.assertFalse(any("CloseVault.vault" in f["title"] and f["rule_id"] == "SOL-002" for f in after))
+        self.assertEqual({b["anchor_lang"] for b in proof["builds"]}, {"0.31.1", "0.32.1"})
+        for build in proof["builds"]:
+            self.assertEqual(build["exit_code"], 0)
+            self.assertEqual(build["source_sha256"], sha256(saved.encode()).hexdigest())
+        for name in ("vscode-authority-1440x900.png", "vscode-close-1440x900.png"):
+            self.assertEqual(proof["screenshots"][name], sha256((EVIDENCE / name).read_bytes()).hexdigest())

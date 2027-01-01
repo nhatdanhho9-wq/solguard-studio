@@ -647,4 +647,31 @@ pub struct Pair { pub authority: Pubkey, pub data: u64 }
             sol003.fix_preview
         );
     }
+
+    #[test]
+    fn test_self_named_authority_has_one_is_not_emitted() {
+        let src = r#"
+use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct UpdateAuth<'info> {
+    #[account(mut)]
+    pub authority: Account<'info, AuthState>,
+}
+#[account]
+pub struct AuthState { pub authority: Pubkey }
+"#;
+        let rep = analyze_files(&[("auth.rs".into(), src.into())]);
+        let sol002 = rep
+            .findings
+            .iter()
+            .find(|f| f.rule_id == "SOL-002" && f.title.contains("UpdateAuth.authority"))
+            .expect("SOL-002 on UpdateAuth.authority");
+        assert_eq!(sol002.confidence, "LOW");
+        assert!(
+            sol002.fix_preview.is_empty(),
+            "self has_one must not be offered: {}",
+            sol002.fix_preview
+        );
+        assert!(!sol002.fix.contains("has_one = authority"));
+    }
 }

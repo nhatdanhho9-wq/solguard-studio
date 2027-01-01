@@ -516,6 +516,88 @@ pub struct CheckRent<'info> {
     `Expected Python SOL-003 patch/fix parity with ProgramError::ArithmeticOverflow, got ${JSON.stringify(pySol003)}`
   );
 
+  // 10. Verify SOL-002 Quick Fix never invents an unbound authority field (host #B3)
+  const closeVaultNoSignerSrc = `use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct CloseVault<'info> {
+    #[account(mut)]
+    pub vault: Account<'info, VaultState>,
+    #[account(mut)]
+    pub destination: UncheckedAccount<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
+`;
+  const closeVaultNoAuthKeySrc = closeVaultNoSignerSrc.replace("pub authority: Pubkey", "pub manager: Pubkey");
+  const withdrawWithSignerSrc = `use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut)]
+    pub vault: Account<'info, VaultState>,
+    pub authority: Signer<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
+`;
+  const closeVaultPath = path.join(tmpDir, "close_vault_sol002.rs");
+  const closeNoKeyPath = path.join(tmpDir, "close_vault_no_key.rs");
+  const withdrawSignerPath = path.join(tmpDir, "withdraw_signer.rs");
+  fs.writeFileSync(closeVaultPath, closeVaultNoSignerSrc, "utf-8");
+  fs.writeFileSync(closeNoKeyPath, closeVaultNoAuthKeySrc, "utf-8");
+  fs.writeFileSync(withdrawSignerPath, withdrawWithSignerSrc, "utf-8");
+
+  for (const engineChoice of ["python", "rust-syn"]) {
+    // 10a. CloseVault missing authority field, VaultState has authority: Pubkey -> adds signer + has_one, NOT preferred
+    const cvRep = await scannerMod.runSolGuardScan(closeVaultPath, "python3", SOLGUARD_ROOT, engineChoice);
+    const cvSol002 = cvRep.findings.find((f) => f.rule_id === "SOL-002");
+    assert(cvSol002, `Expected SOL-002 on CloseVault.vault (${engineChoice})`);
+    const cvDoc = makeTextDocument(closeVaultPath, mock.Uri, mock.Position, mock.Range);
+    const cvLine0 = cvSol002.line - 1;
+    const cvProv = new SolGuardCodeActionProvider(new Map([[closeVaultPath, cvRep.findings]]));
+    const cvDiag = { range: new mock.Range(cvLine0, 0, cvLine0, 40), code: { value: "SOL-002" } };
+    const cvActions = cvProv.provideCodeActions(cvDoc, new mock.Range(cvLine0, 0, cvLine0, 20), { diagnostics: [cvDiag] });
+    const cvQf = cvActions.find((a) => a.title.includes("Quick Fix [SOL-002]"));
+    assert(cvQf && cvQf.edit && cvQf.edit.edits.length === 1, `Expected SOL-002 Quick Fix for CloseVault (${engineChoice})`);
+    assert.strictEqual(cvQf.isPreferred, false, `Adding a new signer must not be marked preferred (${engineChoice})`);
+    assert(
+      cvQf.edit.edits[0].newText.includes("pub authority: Signer<'info>,") &&
+        cvQf.edit.edits[0].newText.includes("#[account(mut, has_one = authority)]"),
+      `Expected CloseVault SOL-002 Quick Fix to add signer + has_one (${engineChoice}), got: ${cvQf.edit.edits[0].newText}`
+    );
+
+    // 10b. VaultState lacks authority: Pubkey -> NO broken auto Quick Fix offered
+    const nkRep = await scannerMod.runSolGuardScan(closeNoKeyPath, "python3", SOLGUARD_ROOT, engineChoice);
+    const nkSol002 = nkRep.findings.find((f) => f.rule_id === "SOL-002");
+    assert(nkSol002, `Expected SOL-002 on CloseVault without authority key (${engineChoice})`);
+    const nkDoc = makeTextDocument(closeNoKeyPath, mock.Uri, mock.Position, mock.Range);
+    const nkLine0 = nkSol002.line - 1;
+    const nkProv = new SolGuardCodeActionProvider(new Map([[closeNoKeyPath, nkRep.findings]]));
+    const nkDiag = { range: new mock.Range(nkLine0, 0, nkLine0, 40), code: { value: "SOL-002" } };
+    const nkActions = nkProv.provideCodeActions(nkDoc, new mock.Range(nkLine0, 0, nkLine0, 20), { diagnostics: [nkDiag] });
+    assert(
+      !nkActions.some((a) => a.title.includes("Quick Fix [SOL-002]")),
+      `Must not emit broken Quick Fix when state lacks authority: Pubkey (${engineChoice})`
+    );
+
+    // 10c. Existing Signer<'info> in struct -> preferred Quick Fix adding only has_one = authority
+    const wsRep = await scannerMod.runSolGuardScan(withdrawSignerPath, "python3", SOLGUARD_ROOT, engineChoice);
+    const wsSol002 = wsRep.findings.find((f) => f.rule_id === "SOL-002");
+    assert(wsSol002, `Expected SOL-002 on Withdraw with existing Signer (${engineChoice})`);
+    const wsDoc = makeTextDocument(withdrawSignerPath, mock.Uri, mock.Position, mock.Range);
+    const wsLine0 = wsSol002.line - 1;
+    const wsProv = new SolGuardCodeActionProvider(new Map([[withdrawSignerPath, wsRep.findings]]));
+    const wsDiag = { range: new mock.Range(wsLine0, 0, wsLine0, 40), code: { value: "SOL-002" } };
+    const wsActions = wsProv.provideCodeActions(wsDoc, new mock.Range(wsLine0, 0, wsLine0, 20), { diagnostics: [wsDiag] });
+    const wsQf = wsActions.find((a) => a.title.includes("Quick Fix [SOL-002]"));
+    assert(wsQf && wsQf.edit && wsQf.edit.edits.length === 1, `Expected SOL-002 Quick Fix with existing Signer (${engineChoice})`);
+    assert.strictEqual(wsQf.isPreferred, true, `Existing Signer<'info> binding should remain preferred (${engineChoice})`);
+    assert(
+      wsQf.edit.edits[0].newText.includes("has_one = authority") &&
+        !wsQf.edit.edits[0].newText.includes("pub authority: Signer"),
+      `Must not duplicate existing Signer field (${engineChoice}), got: ${wsQf.edit.edits[0].newText}`
+    );
+  }
+
   mock.workspace.getConfiguration = () => ({
     get: (key, defaultValue) => key === "auditOnSave" ? false : defaultValue,
   });
@@ -524,7 +606,7 @@ pub struct CheckRent<'info> {
   assert.strictEqual(disabled.findingsStore.size, 0);
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log(
-    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-003,SOL-011,SOL-013) startup_scan=OK hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
+    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-002,SOL-003,SOL-011,SOL-013) startup_scan=OK hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
   );
 }
 

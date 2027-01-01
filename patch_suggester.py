@@ -353,7 +353,45 @@ def _patch_sol001(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
 
 
 def _patch_sol002(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str, str]:
-    signer = _detect_signer_field_near_line(lines, idx0)
+    from rust_ast import extract_accounts_structs, strip_comments_and_strings
+
+    manual = (idx0, idx0, [], "low", "Review the state key and add its signing account before binding ownership.")
+    source = "\n".join(lines)
+    context = next((st for st in extract_accounts_structs(source)
+                    if st["line"] <= idx0 + 1 <= st["end_line"]), None)
+    if not context:
+        return manual
+    fields = [f for f in context["fields"] if f["line"] != idx0 + 1]
+    signer = next((f["name"] for f in fields if re.search(r"\bSigner\s*<", f["ty"])
+                   or any("signer" in a["flags"] for a in f["attrs"])), None)
+    if signer:
+        return _bind_sol002(lines, idx0, signer)
+    if any(f["name"] == "authority" for f in fields):
+        start, end, binding, _, _ = _bind_sol002(lines, idx0, "authority")
+        return (start, end, binding, "medium",
+                "Bind has_one = authority. Also require the existing authority account to sign.")
+
+    # Adding an instruction account changes the client contract. Only offer
+    # this edit when the state actually stores a matching public key.
+    field = _parse_field_line(lines[idx0])
+    if not field:
+        return manual
+    account = re.fullmatch(r"Account\s*<\s*('\w+)\s*,\s*(\w+)\s*>", field["ftype"])
+    if not account:
+        return manual
+    lifetime, state = account.groups()
+    if field["name"] == "authority":
+        return manual
+    bodies = re.findall(rf"\bstruct\s+{state}\s*\{{([^{{}}]*)\}}", strip_comments_and_strings(source))
+    if len(bodies) != 1 or not re.search(r"\bauthority\s*:\s*Pubkey\s*(?:,|$)", bodies[0]):
+        return manual
+    start, end, binding, _, _ = _bind_sol002(lines, idx0, "authority")
+    declaration = f"{field['indent']}pub authority: Signer<{lifetime}>,"
+    return (start, end, [declaration, *binding], "medium",
+            "Add the authority signer and has_one = authority. Update clients to pass the new signer.")
+
+
+def _bind_sol002(lines: List[str], idx0: int, signer: str) -> Tuple[int, int, List[str], str, str]:
     orig = lines[idx0]
     if "#[account(" in orig and "has_one" not in orig:
         merged = _inject_inline_account_constraint(orig, f"has_one = {signer}")
@@ -1023,7 +1061,9 @@ def suggest_patch(source: str, finding: Dict[str, Any]) -> Dict[str, Any]:
         s_idx, e_idx, replacement, confidence, summary = _patch_generic(lines, idx0, finding)
 
     patched_doc = list(lines)
-    patched_doc[s_idx : e_idx + 1] = replacement
+    # Manual findings have no replacement. Do not turn them into deletions.
+    if replacement:
+        patched_doc[s_idx : e_idx + 1] = replacement
 
     diff_lines = list(
         difflib.unified_diff(
@@ -1036,7 +1076,7 @@ def suggest_patch(source: str, finding: Dict[str, Any]) -> Dict[str, Any]:
         )
     )
     unified_diff = "\n".join(diff_lines)
-    github_suggestion = "```suggestion\n" + "\n".join(replacement) + "\n```"
+    github_suggestion = "```suggestion\n" + "\n".join(replacement) + "\n```" if replacement else ""
 
     return {
         "rule_id": rule_id,

@@ -1253,8 +1253,42 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
 
                     if !skip_publess_close {
                         let addition = format!("has_one = {first_signer_name}");
-                        let new_attr = format!("#[account(mut, {})]", addition);
-                        let fix_lines = make_attr_fix_lines(&snippet, &addition, &new_attr, None);
+                        // Replace the existing attribute, including its indentation. A new
+                        // signer changes the instruction's account list, so never prefer it.
+                        let signer = st.fields.iter().find(|field| field.name == first_signer_name);
+                        let line = f.attr_start_line;
+                        let old = &pf.lines[line - 1];
+                        let mut fix_preview = String::new();
+                        let mut confidence = "LOW";
+                        let mut fix = "Review the state key and its signing account before binding ownership.".to_string();
+                        if let Some(binding) = merge_inline_account_attr(old, &addition, None)
+                            .filter(|_| f.name != first_signer_name)
+                        {
+                            if let Some(field) = signer {
+                                fix = format!("Add `{addition}` to the account constraints and require `{first_signer_name}` to sign.");
+                                confidence = if is_signer_enforced(&field.attrs, &field.ty) {
+                                    "HIGH"
+                                } else {
+                                    "MEDIUM"
+                                };
+                                fix_preview = make_unified_diff(fname_file, line, old, &[binding]);
+                            } else if f.account_inner_ty.as_ref()
+                                .and_then(|ty| state_structs_by_name.get(ty))
+                                .is_some_and(|state| state.fields.iter().any(|(name, ty)| {
+                                    name == "authority" && ty == "Pubkey"
+                                }))
+                            {
+                                if let Some((life, _)) = f.ty.strip_prefix("Account<'")
+                                    .and_then(|ty| ty.split_once(','))
+                                {
+                                    let indent = &old[..old.len() - old.trim_start().len()];
+                                    let signer = format!("{indent}pub authority: Signer<'{life}>,");
+                                    fix = format!("Add an authority signer and `{addition}`. Update clients to pass the new signer.");
+                                    confidence = "MEDIUM";
+                                    fix_preview = make_unified_diff(fname_file, line, old, &[signer, binding]);
+                                }
+                            }
+                        }
                         findings.push(Finding {
                             rule_id: "SOL-002".into(),
                             severity: Severity::Critical,
@@ -1271,14 +1305,9 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                                 "Mutable state account `{}` (`{}`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
                                 f.name, f.ty
                             ),
-                            fix: format!("Add `{addition}` to the account constraints and require `{first_signer_name}` to sign."),
-                            fix_preview: make_unified_diff(
-                                fname_file,
-                                f.line,
-                                &snippet,
-                                &fix_lines,
-                            ),
-                            confidence: "HIGH".into(),
+                            fix,
+                            fix_preview,
+                            confidence: confidence.into(),
                             attack_path: AttackPath {
                                 instruction: primary_ix.clone(),
                                 accounts_struct: Some(st.name.clone()),

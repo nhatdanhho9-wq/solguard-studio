@@ -3,7 +3,7 @@
   "captures": [
     {
       "file": "home-1440x900.png",
-      "sha256": "4501542afe5976ddcb7ab77ba0b1725843b34da5526746aad538e941dcaddaa2",
+      "sha256": "48d857ebb478d8435f7c2288c6612fdc2114d59e7e6ec0296466cf5dce334edb",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -14,7 +14,7 @@
     },
     {
       "file": "inspector-1440x900.png",
-      "sha256": "2eeacf7d19c0e964bc327ac049a2872e6743996d458573f80f0b969c4b630360",
+      "sha256": "1d8e551bb2931c8d60cbdd405f6b37c635f1b41a3e0cc466400eab286bef3f76",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -113,7 +113,7 @@
     },
     {
       "file": "standalone-inspector-1440x900.png",
-      "sha256": "c940e9d054c39110c5eb86473e251810ceb8df8c1442d09d24722a1b946e210b",
+      "sha256": "70b13da15a2dbdada40d68f95a8b379eff048e818f8efb9104e646bc94b205da",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,
@@ -124,7 +124,7 @@
     },
     {
       "file": "home-390x844.png",
-      "sha256": "ea8dccf300a629d83e671208d0b4dfc1bc026fc944d7fc14044147a52ae104f6",
+      "sha256": "d447451e02a4793e0bf4fb54c53fdda266864b12236686b860e46ee387ddd3ba",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -135,7 +135,7 @@
     },
     {
       "file": "inspector-390x844.png",
-      "sha256": "84e65a86cdc3e53938e05af5a120aa00dcf60ae76ec1960dba50d7508d389010",
+      "sha256": "06d884f1520ebeb782bd8c31e8b1463a76bffe6b539bd94039b35bf6cac18d52",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -234,7 +234,7 @@
     },
     {
       "file": "standalone-inspector-390x844.png",
-      "sha256": "1b7250526fe931dc9c4247c6526e0825b2c2b2c92f8b84500763db8d9ceb7a8e",
+      "sha256": "5e7710826f1cf5a8a72dbd7e324ea8f768e0a2ceb1bf06575cfae42dd6ae1c5b",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,
