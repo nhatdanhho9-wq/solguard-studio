@@ -642,7 +642,7 @@ pub struct Pair { pub authority: Pubkey, pub data: u64 }
 
         let sol003 = rep.findings.iter().find(|f| f.rule_id == "SOL-003").expect("SOL-003");
         assert!(
-            sol003.fix_preview.contains("{ ctx.accounts.vault.balance = ctx.accounts.vault.balance.checked_div(d).ok_or(ErrorCode::MathOverflow)?; Ok(()) }"),
+            sol003.fix_preview.contains("{ ctx.accounts.vault.balance = ctx.accounts.vault.balance.checked_div(d).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?; Ok(()) }"),
             "compact checked_div diff malformed: {}",
             sol003.fix_preview
         );

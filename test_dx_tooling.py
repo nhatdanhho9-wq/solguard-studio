@@ -55,6 +55,24 @@ class TestPatchSuggester(unittest.TestCase):
             self.assertTrue(ap["state_impact"])
             self.assertTrue(ap["mitigation"])
 
+    def test_vault_quick_fix_uses_anchor_error_and_valid_program_id(self) -> None:
+        source = SAMPLE_VULNERABLE_VAULT
+        # Anchor's declare_id! requires exactly 32 decoded bytes in Base58.
+        program_id = source.split('declare_id!("', 1)[1].split('"', 1)[0]
+        alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+        value = 0
+        for char in program_id:
+            self.assertIn(char, alphabet)
+            value = value * 58 + alphabet.index(char)
+        leading_zeroes = len(program_id) - len(program_id.lstrip("1"))
+        self.assertEqual(leading_zeroes + (value.bit_length() + 7) // 8, 32)
+
+        patch = suggest_patch(source, {"rule_id": "SOL-003", "file": "vault.rs", "line": 14})
+        self.assertEqual(patch["patched_lines"], [
+            "        vault.balance = vault.balance.checked_sub(amount)"
+            ".ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;"
+        ])
+
     def test_compound_arithmetic_and_pda_bump_patches(self) -> None:
         src = (
             "pub fn add(v: &mut Vault, amt: u64) {\n"
@@ -64,7 +82,7 @@ class TestPatchSuggester(unittest.TestCase):
             "pub pool: Account<'info, Pool>,\n"
         )
         p_math = suggest_patch(src, {"rule_id": "SOL-003", "file": "lib.rs", "line": 2, "title": "Math", "fix": ""})
-        self.assertIn("v.balance = v.balance.checked_add(amt).ok_or(ErrorCode::MathOverflow)?;", p_math["patched_lines"][0])
+        self.assertIn("v.balance = v.balance.checked_add(amt).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;", p_math["patched_lines"][0])
 
         p_pda = suggest_patch(src, {"rule_id": "SOL-010", "file": "lib.rs", "line": 4, "title": "PDA", "fix": ""})
         self.assertIn(", bump)]", p_pda["patched_lines"][0])
@@ -109,10 +127,10 @@ class TestPatchSuggester(unittest.TestCase):
         )
         p_cdiv = suggest_patch(src_div, {"rule_id": "SOL-003", "file": "lib.rs", "line": 2, "title": "Div", "fix": ""})
         self.assertEqual(p_cdiv["confidence"], "high")
-        self.assertIn("v.balance = v.balance.checked_div(d).ok_or(ErrorCode::MathOverflow)?;", p_cdiv["patched_lines"][0])
+        self.assertIn("v.balance = v.balance.checked_div(d).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;", p_cdiv["patched_lines"][0])
         p_bdiv = suggest_patch(src_div, {"rule_id": "SOL-003", "file": "lib.rs", "line": 3, "title": "Div", "fix": ""})
         self.assertEqual(p_bdiv["confidence"], "high")
-        self.assertIn("let share = v.balance.checked_div(d).ok_or(ErrorCode::MathOverflow)?;", p_bdiv["patched_lines"][0])
+        self.assertIn("let share = v.balance.checked_div(d).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;", p_bdiv["patched_lines"][0])
 
         # 2. Inline #[account(...)] fields merge constraints without duplicating #[account(mut)]
         src_inline = (

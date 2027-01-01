@@ -12,7 +12,7 @@ from rust_ast import _line_starts, parse_source, scan_project_dir, strip_comment
 SAMPLE_VULNERABLE_VAULT = r"""use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::invoke;
 
-declare_id!("SoLGuardVu1nVault11111111111111111111111111");
+declare_id!("SoLGuardVu1nVau1t11111111111111111111111111");
 
 #[program]
 pub mod vulnerable_vault {
@@ -1160,7 +1160,7 @@ def _collect_findings_for_source(
                 "file": filename,
                 "snippet": snippet,
                 "root_cause": "Rust release builds (default in `cargo build-sbf` unless `overflow-checks = true`) wrap integer overflow/underflow silently, allowing balance wrap-around to `u64::MAX`.",
-                "fix": "Use `.checked_sub(amount).ok_or(ErrorCode::InsufficientBalance)?` / `.checked_add(...)` AND enable `overflow-checks = true` in `Cargo.toml`.",
+                "fix": "Use `.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` or `.checked_add(...)`, and set `overflow-checks = true` in `Cargo.toml`.",
             })
 
         # SOL-005: Non-canonical PDA via create_program_address without find_program_address

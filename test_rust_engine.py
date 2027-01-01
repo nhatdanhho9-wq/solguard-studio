@@ -264,7 +264,7 @@ pub struct Pair { pub authority: Pubkey, pub data: u64 }
         self.assertIn("#[account(mut)] pub rent: Sysvar<'info, Rent>,", by_rule["SOL-013"])
         self.assertIn("SOL-003", by_rule)
         self.assertIn(
-            "{ ctx.accounts.vault.balance = ctx.accounts.vault.balance.checked_div(d).ok_or(ErrorCode::MathOverflow)?; Ok(()) }",
+            "{ ctx.accounts.vault.balance = ctx.accounts.vault.balance.checked_div(d).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?; Ok(()) }",
             by_rule["SOL-003"],
         )
 

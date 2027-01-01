@@ -23,7 +23,8 @@ COPY index.html inspector.html ./
 # Owner-only source files must also be readable by the non-root runtime.
 RUN chmod -R a+rX /app
 USER solguard
-RUN python3 -B -c "import server; server.get_rust_engine_rules()" && python3 -B -m unittest -q test_solguard
+RUN python3 -B -c "import server, sys; server.get_rust_engine_rules(); server._read_vsix() or sys.exit('Missing or incompatible VSIX')" \
+    && python3 -B -m unittest -q test_solguard
 EXPOSE 9188
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD python3 -c "import json,sys,urllib.request; h=json.load(urllib.request.urlopen('http://127.0.0.1:9188/api/health',timeout=3)); sys.exit(not h['release_ready'])"

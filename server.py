@@ -20,7 +20,10 @@ import re
 import subprocess
 import sys
 import time
+import zipfile
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -63,6 +66,24 @@ HTML_ROUTES = {
 }
 STUDIO_VERSION = "2.0.1"
 VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
+
+
+def _read_vsix() -> Optional[bytes]:
+    """A partial rollout can leave an older scanner under the same filename."""
+    try:
+        data = VSIX_PATH.read_bytes()
+        with zipfile.ZipFile(BytesIO(data)) as package:
+            for name in ("extension.vsixmanifest", "extension/package.json", "extension/out/extension.js",
+                         "extension/out/scanner.js", "extension/out/codeActions.js", "extension/out/hover.js"):
+                if not package.read(name):
+                    return None
+            for name in ("auditor.py", "patch_suggester.py", "rust_engine_bridge.py", "rust_ast.py"):
+                if package.read("extension/" + name) != (ROOT / name).read_bytes():
+                    return None
+        return data
+    except (OSError, KeyError, zipfile.BadZipFile, zlib.error, RuntimeError, EOFError):
+        return None
+
 
 _GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
 _GPU_HEALTH_TTL_S = 10.0
@@ -602,7 +623,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
     def _finish_response(self, body: bytes) -> None:
         try:
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             # Navigating away can cancel in-flight audits or inspector requests.
             self.close_connection = True
@@ -641,8 +663,18 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         if download_filename:
             self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self._finish_response(data)
+
+    def _send_vsix(self):
+        data = _read_vsix()
+        if data is not None:
+            self._send_bytes(data, "application/vsix", download_filename=VSIX_PATH.name)
+        elif VSIX_PATH.is_file():
+            self._send_json({"ok": False, "error": "vsix_incompatible"}, 503)
+        else:
+            self._send_json({"ok": False, "error": "vsix_not_built"}, 404)
 
     def _validate_project_files(self, files):
         if not isinstance(files, list) or len(files) == 0:
@@ -706,11 +738,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
-        elif p == "/downloads/solguard-vscode-2.0.0.vsix" and VSIX_PATH.is_file():
-            self.send_response(200)
-            self.send_header("Content-Type", "application/vsix")
-            self.send_header("Content-Length", str(VSIX_PATH.stat().st_size))
-            self.end_headers()
+        elif p == "/downloads/" + VSIX_PATH.name:
+            self._send_vsix()
         else:
             self.send_response(404)
             self.end_headers()
@@ -733,7 +762,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 "pitch_available": PITCH_PATH.is_file(),
                 "benchmark_ready": EXT_BENCH_JSON.is_file() and LABELED_BENCH_JSON.is_file(),
                 "real_world_audits_ready": REAL_WORLD_JSON.is_file(),
-                "vsix_available": VSIX_PATH.is_file(),
+                "vsix_available": _read_vsix() is not None,
             }
             self._send_json({
                 "ok": True,
@@ -783,15 +812,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             self._send_json(_load_real_world_payload())
         elif p == "/api/gpu-health":
             self._send_json(_public_gpu_response(_get_cached_gpu_health(force=True)))
-        elif p == "/downloads/solguard-vscode-2.0.0.vsix":
-            if VSIX_PATH.is_file():
-                self._send_bytes(
-                    VSIX_PATH.read_bytes(),
-                    "application/vsix",
-                    download_filename="solguard-vscode-2.0.0.vsix",
-                )
-            else:
-                self._send_json({"ok": False, "error": "vsix_not_built"}, 404)
+        elif p == "/downloads/" + VSIX_PATH.name:
+            self._send_vsix()
         elif p == "/api/tests":
             r = subprocess.run(
                 [sys.executable, "-m", "unittest", "-v", "test_solguard.py"],

@@ -4,6 +4,12 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 unset PYTHONOPTIMIZE
 
+# The Quick Fix test compiles a real Anchor crate even with a prebuilt scanner.
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "ERROR: Install Rust with Cargo for solguard-ast and the Anchor Quick Fix test." >&2
+  exit 1
+fi
+
 # Discovery imports browser tests too. Use one interpreter for the entire gate.
 python=
 for candidate in .venv/bin/python3 .evo-venv/bin/python3 python3 /data/evo-os/tools-venv/bin/python3; do
@@ -20,14 +26,9 @@ echo "Verification interpreter: $python"
 
 # Prefer the checkout over any globally installed copy. A warm build is incremental.
 export CARGO_TARGET_DIR="$PWD/rust_engine/target"
-if command -v cargo >/dev/null 2>&1; then
-  cargo build --release --manifest-path rust_engine/Cargo.toml --locked
-  export SOLGUARD_AST_BIN="$CARGO_TARGET_DIR/release/solguard-ast"
-  test -x "$SOLGUARD_AST_BIN"
-elif ! "$python" -c 'from rust_engine_bridge import find_rust_engine_bin; raise SystemExit(find_rust_engine_bin() is None)'; then
-  echo "ERROR: Install Rust with Cargo to build solguard-ast or supply a compiled SOLGUARD_AST_BIN." >&2
-  exit 1
-fi
+cargo build --release --manifest-path rust_engine/Cargo.toml --locked
+export SOLGUARD_AST_BIN="$CARGO_TARGET_DIR/release/solguard-ast"
+test -x "$SOLGUARD_AST_BIN"
 
 "$python" -m py_compile \
   auditor.py rpc_inspector.py server.py rust_ast.py solguard_cli.py \

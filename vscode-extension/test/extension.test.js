@@ -296,6 +296,44 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
     `Expected Signer<'info> replacement, got: ${quickFix.edit.edits[0].newText}`
   );
 
+  // 2b. Verify CodeActionProvider & HoverProvider for SOL-003 emit Anchor's built-in ProgramError::ArithmeticOverflow
+  const sol003 = vulnReport.findings.find((f) => f.rule_id === "SOL-003");
+  assert(sol003, "Expected SOL-003 finding object");
+  assert(
+    String(sol003.fix || "").includes("anchor_lang::prelude::ProgramError::ArithmeticOverflow") &&
+      !String(sol003.fix || "").includes("ErrorCode::InsufficientBalance"),
+    `SOL-003 diagnostic fix text must use ProgramError::ArithmeticOverflow, got: ${sol003.fix}`
+  );
+  const sol003Line0 = sol003.line - 1;
+  const sol003Actions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    vulnDoc,
+    new mock.Range(sol003Line0, 0, sol003Line0, 40),
+    { diagnostics: diags }
+  );
+  const sol003QuickFix = sol003Actions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(
+    sol003QuickFix && sol003QuickFix.edit && sol003QuickFix.edit.edits.length === 1,
+    "Expected QuickFix WorkspaceEdit for SOL-003"
+  );
+  const sol003Replacement = sol003QuickFix.edit.edits[0].newText;
+  assert(
+    sol003Replacement.includes(".checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;"),
+    `Expected ProgramError::ArithmeticOverflow QuickFix for SOL-003, got: ${sol003Replacement}`
+  );
+  assert(
+    !sol003Replacement.includes("ErrorCode::MathOverflow"),
+    `SOL-003 QuickFix must not reference undeclared ErrorCode::MathOverflow: ${sol003Replacement}`
+  );
+  const sol003Hover = mock._state.registeredProviders.hover.provideHover(vulnDoc, new mock.Position(sol003Line0, 8));
+  assert(
+    sol003Hover && sol003Hover.contents.value.includes("anchor_lang::prelude::ProgramError::ArithmeticOverflow"),
+    `Expected ProgramError::ArithmeticOverflow in SOL-003 hover, got:\n${sol003Hover && sol003Hover.contents.value}`
+  );
+  assert(
+    !sol003Hover.contents.value.includes("ErrorCode::MathOverflow"),
+    `SOL-003 hover must not reference undeclared ErrorCode::MathOverflow:\n${sol003Hover.contents.value}`
+  );
+
   // Adjacent lines with the same rule must offer only the selected edit.
   const { SolGuardCodeActionProvider } = require("../out/codeActions");
   const adjacent = [14, 15].map(line => ({
@@ -449,7 +487,7 @@ pub struct CheckRent<'info> {
   );
   assert.strictEqual(dirtyReport.security_score, 100, "Expected 100/100 score on dirty fixed buffer");
 
-  // 9. Verify pure-Python fallback also attaches pinpoint Vulnerable Target on hover/patch
+  // 9. Verify pure-Python fallback also attaches pinpoint Vulnerable Target on hover/patch and SOL-003 parity
   const pyReport = await scannerMod.runSolGuardScan(vulnPath, "python3", SOLGUARD_ROOT, "python");
   assert.strictEqual(pyReport.engine, "python-stdlib", `Expected python-stdlib engine, got ${pyReport.engine}`);
   const pySol001 = pyReport.findings.find((f) => f.rule_id === "SOL-001");
@@ -457,10 +495,20 @@ pub struct CheckRent<'info> {
     pySol001 && pySol001.patch && pySol001.patch.attack_path.target_label === "fn withdraw() -> Withdraw.authority",
     `Expected pinpoint Python attack_path target_label, got ${JSON.stringify(pySol001 && pySol001.patch && pySol001.patch.attack_path)}`
   );
+  const pySol003 = pyReport.findings.find((f) => f.rule_id === "SOL-003");
+  assert(
+    pySol003 &&
+      String(pySol003.fix || "").includes("anchor_lang::prelude::ProgramError::ArithmeticOverflow") &&
+      !String(pySol003.fix || "").includes("ErrorCode::InsufficientBalance") &&
+      pySol003.patch &&
+      pySol003.patch.patched_lines[0].includes("anchor_lang::prelude::ProgramError::ArithmeticOverflow") &&
+      !pySol003.patch.patched_lines[0].includes("ErrorCode::MathOverflow"),
+    `Expected Python SOL-003 patch/fix parity with ProgramError::ArithmeticOverflow, got ${JSON.stringify(pySol003)}`
+  );
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log(
-    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-011,SOL-013) hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
+    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-003,SOL-011,SOL-013) hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
   );
 }
 

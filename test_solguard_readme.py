@@ -57,6 +57,17 @@ class TestReadmeJudgePath(unittest.TestCase):
         self.assertNotIn("pending", head.lower(), "judge path must link the in-repo deck, not a pending deploy")
         self.assertIn("](https://solguard.dtmino.com/pitch)", head)
 
+    def test_judge_can_follow_the_offline_path(self) -> None:
+        head = README.read_text().split("## Install-Free Quickstart")[0]
+        self.assertIn("98.8% F1", head)
+        self.assertIn("overlap", head)
+        self.assertIn("](evidence/README.md)", head)
+        self.assertIn("](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true)", head)
+        for target in re.findall(r"\]\(([^)]+)\)", head):
+            if target.startswith(("https://", "http://", "#")):
+                continue
+            self.assertTrue((ROOT / target.split("?")[0]).is_file(), target)
+
     def test_readme_has_no_private_lan_ip(self) -> None:
         text = README.read_text(encoding="utf-8")
         hits = _PRIVATE_IP.findall(text)

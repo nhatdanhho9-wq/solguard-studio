@@ -50,6 +50,12 @@ class MeasurementParity(unittest.TestCase):
         for doc in (report, script):
             self.assertIn(rust_ms, doc)
             self.assertIn(py_ms, doc)
+        # Use the same engine for the before/after comparison in the talk track.
+        self.assertRegex(script, r"Python[^.]*284[^.]*221")
+        self.assertRegex(script, r"Rust[^.]*160")
+        self.assertNotIn("-43.7%", script)
+        self.assertIn("Clippy was blocked", script)
+        self.assertNotIn("live squiggles", script)
         section3 = report.split("## 3.", 1)[1]
         for repo_name in (
             "midas-apps/contracts-solana",

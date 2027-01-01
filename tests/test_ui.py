@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import sys
 import threading
 import unittest
@@ -651,6 +652,8 @@ class TestStudioAndInspectorUI(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             code_actions_js = zf.read("extension/out/codeActions.js").decode("utf-8")
             ext_readme = zf.read("extension/README.md").decode("utf-8")
+            bundled_patcher = zf.read("extension/patch_suggester.py").decode("utf-8")
+            bundled_auditor = zf.read("extension/auditor.py").decode("utf-8")
 
         self.assertIn("endLine", code_actions_js)
         self.assertIn("d.range.start.line === findingLine0", code_actions_js)
@@ -658,6 +661,78 @@ class TestStudioAndInspectorUI(unittest.TestCase):
         self.assertIn("solguard.cliDir", ext_readme)
         self.assertIn("Python 3.11+", ext_readme)
         self.assertNotIn("Real-Time", ext_readme)
+        self.assertIn("anchor_lang::prelude::ProgramError::ArithmeticOverflow", bundled_patcher)
+        self.assertNotIn("ErrorCode::MathOverflow", bundled_patcher)
+        self.assertIn("anchor_lang::prelude::ProgramError::ArithmeticOverflow", bundled_auditor)
+        self.assertNotIn("ErrorCode::InsufficientBalance", bundled_auditor)
+
+        # Bundled SAMPLE_VULNERABLE_VAULT declare_id! must decode to a valid 32-byte Solana Base58 pubkey
+        m_id = re.search(r'declare_id!\("([^"]+)"\)', bundled_auditor)
+        self.assertIsNotNone(m_id, "Missing declare_id! in bundled auditor.py")
+        b58_alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+        prog_id = m_id.group(1)
+        self.assertTrue(all(ch in b58_alphabet for ch in prog_id), f"Non-Base58 declare_id!: {prog_id}")
+        acc = 0
+        for ch in prog_id:
+            acc = acc * 58 + b58_alphabet.index(ch)
+        raw_id = acc.to_bytes((acc.bit_length() + 7) // 8, "big") if acc else b""
+        raw_id = b"\x00" * (len(prog_id) - len(prog_id.lstrip("1"))) + raw_id
+        self.assertEqual(len(raw_id), 32, f"declare_id! must decode to 32 bytes: {prog_id} ({len(raw_id)})")
+
+    def test_b3_sol003_diff_uses_program_error_and_fits_viewports(self) -> None:
+        expected_err = "anchor_lang::prelude::ProgramError::ArithmeticOverflow"
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(size=f"{width}x{height}"):
+                page, errors = self._new_page(width, height)
+                page.goto(self.studio_url, wait_until="networkidle")
+                page.wait_for_selector("#findingsList .finding")
+
+                # Loaded Vulnerable Vault must carry a valid Base58 declare_id!
+                editor_src = page.locator("#code").input_value()
+                self.assertIn('declare_id!("SoLGuardVu1nVau1t11111111111111111111111111")', editor_src)
+
+                def assert_sol003_diff_for_current_engine(engine_label: str) -> None:
+                    card = page.locator(
+                        '#findingsList .finding[data-rule="SOL-003"]',
+                        has_text="vulnerable_vault.rs:14",
+                    ).first
+                    self.assertEqual(card.count(), 1, f"Missing SOL-003 line-14 card ({engine_label})")
+                    fix_box_text = card.locator(".fix-box").inner_text()
+                    self.assertIn(expected_err, fix_box_text, f"SOL-003 fix hint mismatch ({engine_label})")
+                    self.assertNotIn("ErrorCode::InsufficientBalance", fix_box_text)
+                    self.assertNotIn("ErrorCode::MathOverflow", fix_box_text)
+                    card.get_by_role("button", name="Rust Fix Diff").click()
+                    diff_panel = card.locator(".diff-panel")
+                    self.assertTrue(diff_panel.is_visible(), f"SOL-003 diff panel hidden ({engine_label})")
+                    diff_text = diff_panel.inner_text()
+                    self.assertIn(".checked_sub(amount).ok_or(", diff_text)
+                    self.assertIn(expected_err, diff_text)
+                    self.assertNotIn("ErrorCode::MathOverflow", diff_text)
+
+                    diff_panel.get_by_role("button", name="Copy Unified Diff").click()
+                    copied = page.evaluate("navigator.clipboard.readText()")
+                    self.assertIn(expected_err, copied)
+                    self.assertNotIn("ErrorCode::MathOverflow", copied)
+
+                    overflow = page.evaluate(
+                        "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+                    )
+                    self.assertLessEqual(
+                        overflow,
+                        0,
+                        f"Horizontal overflow after expanding SOL-003 diff ({engine_label}, {width}x{height}): {overflow}",
+                    )
+
+                assert_sol003_diff_for_current_engine("python-stdlib")
+
+                if page.locator("#engBtnRust").is_enabled():
+                    page.click("#engBtnRust")
+                    page.wait_for_function(
+                        "() => document.getElementById('auditMeta').innerText.includes('solguard-ast-rust-syn')"
+                    )
+                    assert_sol003_diff_for_current_engine("rust-syn")
+
+                self.assertEqual(errors, [])
 
     def test_b6_rules_drawer_13_rules_zero_overlap_and_saved_proof(self) -> None:
         actions_path = ROOT / "evidence" / "browser-actions.json"

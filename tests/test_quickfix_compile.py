@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Host gate #B3: SOL-003 quick fix must type-check on Anchor 0.31.1.
+
+`anchor_lang::prelude::*` already defines `ErrorCode`. A patch that writes
+`ErrorCode::MathOverflow` binds that framework enum, which has no such variant.
+The saved line must use `ProgramError::ArithmeticOverflow` and `cargo check`
+must succeed. The historical replacement must fail.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from auditor import SAMPLE_VULNERABLE_VAULT, audit_anchor_source
+from patch_suggester import suggest_patch
+
+FIXTURE = pathlib.Path(__file__).resolve().parent / "quickfix"
+
+
+def _line14_index(lines: list[str]) -> int:
+    matches = [i for i, line in enumerate(lines) if "vault.balance - amount" in line]
+    if len(matches) != 1:
+        raise AssertionError(f"expected one vulnerable balance subtraction, found {matches}")
+    return matches[0]
+
+
+def _cargo_check(source: str, crate: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    (crate / "src" / "lib.rs").write_text(source, encoding="utf-8")
+    # Inherit Cargo's normal per-user config and cache. The build itself is disposable.
+    env = dict(os.environ, CARGO_TARGET_DIR=str(crate / "target"), CARGO_TERM_COLOR="never")
+    if env.get("SOLGUARD_CARGO_HOME"):
+        env["CARGO_HOME"] = env["SOLGUARD_CARGO_HOME"]
+    command = ["cargo", "check", "--locked"]
+    return subprocess.run(command, cwd=crate, env=env, text=True, capture_output=True, timeout=300)
+
+
+class QuickFixCompiles(unittest.TestCase):
+    def test_line14_program_error_compiles_and_mathoverflow_does_not(self) -> None:
+        source = SAMPLE_VULNERABLE_VAULT
+        if not source.endswith("\n"):
+            source += "\n"
+        lines = source.splitlines()
+        index = _line14_index(lines)
+        self.assertEqual(index + 1, 14)
+        finding = next(
+            item
+            for item in audit_anchor_source(source, "vulnerable_vault.rs")["findings"]
+            if item["rule_id"] == "SOL-003" and item["line"] == 14
+        )
+        patch = suggest_patch(source, finding)
+        self.assertEqual((patch["start_line"], patch["end_line"]), (14, 14))
+        replacement, = patch["patched_lines"]
+        self.assertIn("checked_sub(amount)", replacement)
+        self.assertIn("anchor_lang::prelude::ProgramError::ArithmeticOverflow", replacement)
+        self.assertNotIn("ErrorCode::MathOverflow", replacement)
+
+        fixed = lines.copy()
+        fixed[index] = replacement
+        self.assertEqual(fixed[:index] + fixed[index + 1 :], lines[:index] + lines[index + 1 :])
+        self.assertIn("vault.total_withdrawn + amount", fixed[index + 1])
+
+        indent = re.match(r"\s*", lines[index]).group(0)
+        broken = lines.copy()
+        broken[index] = (
+            f"{indent}vault.balance = vault.balance.checked_sub(amount)"
+            ".ok_or(ErrorCode::MathOverflow)?;"
+        )
+
+        with tempfile.TemporaryDirectory(prefix="solguard-qf-") as temp:
+            crate = pathlib.Path(temp)
+            (crate / "src").mkdir()
+            for name in ("Cargo.toml", "Cargo.lock"):
+                shutil.copyfile(FIXTURE / name, crate / name)
+            good = _cargo_check("\n".join(fixed) + "\n", crate)
+            self.assertEqual(
+                good.returncode,
+                0,
+                "anchor-lang rejected the saved quick fix\n"
+                + (good.stderr or good.stdout)[-4000:],
+            )
+            self.assertNotIn("could not compile", (good.stderr or "") + (good.stdout or ""))
+
+            bad = _cargo_check("\n".join(broken) + "\n", crate)
+            noise = (bad.stderr or "") + (bad.stdout or "")
+            self.assertNotEqual(bad.returncode, 0, "ErrorCode::MathOverflow compiled, which hides #B3")
+            self.assertIn("error[E0599]", noise)
+            self.assertIn("MathOverflow", noise)
+            self.assertIn("ErrorCode", noise)
+
+
+if __name__ == "__main__":
+    unittest.main()

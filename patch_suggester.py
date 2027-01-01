@@ -398,7 +398,7 @@ def _patch_sol003(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
         method = op_map[m_comp.group("op")]
         lhs = m_comp.group("lhs")
         rhs = m_comp.group("rhs").strip()
-        patched = f"{m_comp.group('indent')}{lhs} = {lhs}.{method}({rhs}).ok_or(ErrorCode::MathOverflow)?;{m_comp.group('trail')}"
+        patched = f"{m_comp.group('indent')}{lhs} = {lhs}.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{m_comp.group('trail')}"
         return idx0, idx0, [patched], "high", f"Replace unchecked `{m_comp.group('op')}` with `.{method}().ok_or(...)?`."
 
     m_bin = BIN_ARITH_RE.match(orig)
@@ -406,7 +406,7 @@ def _patch_sol003(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
         method = op_map[m_bin.group("op")]
         left = m_bin.group("left").strip()
         right = m_bin.group("right").strip()
-        patched = f"{m_bin.group('indent')}{m_bin.group('prefix')}{left}.{method}({right}).ok_or(ErrorCode::MathOverflow)?;{m_bin.group('trail')}"
+        patched = f"{m_bin.group('indent')}{m_bin.group('prefix')}{left}.{method}({right}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{m_bin.group('trail')}"
         return idx0, idx0, [patched], "high", f"Replace unchecked `{m_bin.group('op')}` with `.{method}().ok_or(...)?`."
 
     indent = re.match(r"^\s*", orig).group(0)

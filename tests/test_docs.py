@@ -6,6 +6,7 @@ import json
 import pathlib
 import re
 import unittest
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 README_PATH = ROOT / "README.md"
@@ -40,9 +41,11 @@ _VSIX_TOKENS = (
     "Problems",
     "node vscode-extension/test/extension.test.js",
     "SOL-001",
+    "SOL-003",
     "SOL-011",
     "SOL-013",
     "auditDocument",
+    "anchor_lang::prelude::ProgramError::ArithmeticOverflow",
 )
 
 # Judge-facing overclaims from council #B2 and #B3. Keep these out of README.md.
@@ -120,6 +123,29 @@ class TestDocsContract(unittest.TestCase):
         self.assertIn("HTTP 404", body)
         self.assertIn("`inspector_server.py` does not serve the `.vsix` archive", self.readme)
         self.assertNotIn("HTTP 404", self.head)
+
+    def test_sol003_problems_text_matches_compilable_quick_fix(self) -> None:
+        import sys
+        sys.path.insert(0, str(ROOT))
+        from auditor import SAMPLE_VULNERABLE_VAULT, audit_anchor_source
+
+        report = audit_anchor_source(SAMPLE_VULNERABLE_VAULT, "vulnerable_vault.rs")
+        sol003 = [item for item in report["findings"] if item["rule_id"] == "SOL-003"]
+        self.assertGreaterEqual(len(sol003), 1)
+        prelude = "anchor_lang::prelude::ProgramError::ArithmeticOverflow"
+        for item in sol003:
+            self.assertIn(prelude, item["fix"])
+            self.assertNotIn("ErrorCode::", item["fix"])
+        analyzer = (ROOT / "rust_engine" / "src" / "analyzer.rs").read_text(encoding="utf-8")
+        self.assertIn(prelude, analyzer)
+        self.assertNotIn("ErrorCode::InsufficientBalance", analyzer)
+        self.assertNotIn("ErrorCode::MathOverflow", analyzer)
+        vsix = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
+        with zipfile.ZipFile(vsix) as archive:
+            bundled = archive.read("extension/auditor.py").decode("utf-8")
+        self.assertIn(prelude, bundled)
+        self.assertNotIn("ErrorCode::InsufficientBalance", bundled)
+        self.assertNotIn("ErrorCode::MathOverflow", bundled)
 
 
 if __name__ == "__main__":

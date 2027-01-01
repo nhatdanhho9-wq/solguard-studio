@@ -58,6 +58,8 @@ class DeckTests(unittest.TestCase):
         for token in ("open", "save", "Problems", "Ready", "solguard.cliDir", "Python 3.11"):
             self.assertIn(token, text)
         self.assertNotRegex(text, r"before saving|while developers edit")
+        self.assertIn("bundled Python", text)
+        self.assertIn("For Rust", text)
 
     def test_engine_label_follows_visible_selector(self):
         for width, height in ((390, 844), (1440, 900)):
@@ -83,7 +85,9 @@ class DeckTests(unittest.TestCase):
                 page.click("#tabBtnAudit")
                 self.assertIn("Active: Python", pill.inner_text())
                 page.click("#tabBtnTests")
-                self.assertIn("solguard.cliDir", page.locator("#panel-tests .card").first.inner_text())
+                instructions = page.locator("#panel-tests .card").first.inner_text()
+                for token in ("solguard.cliDir", "bundled Python", "For Rust"):
+                    self.assertIn(token, instructions)
 
     def test_setup_and_copy(self):
         for width, height in ((390, 844), (1440, 900)):

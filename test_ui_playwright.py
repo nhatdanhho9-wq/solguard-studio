@@ -397,6 +397,15 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             for rid in ("SOL-001", "SOL-002", "SOL-003", "SOL-004", "SOL-006"):
                 self.assertIn(rid, findings_text)
             self.assertNotIn("`", findings_text)
+            # SOL-003 line-14 Rust Fix Diff must use built-in ProgramError::ArithmeticOverflow (never undeclared ErrorCode::MathOverflow)
+            sol003_card = page.locator(
+                '#findingsList .finding[data-rule="SOL-003"]',
+                has_text="vulnerable_vault.rs:14",
+            ).first
+            sol003_card.get_by_role("button", name="Rust Fix Diff").click()
+            sol003_diff = sol003_card.locator(".diff-panel").inner_text()
+            self.assertIn("anchor_lang::prelude::ProgramError::ArithmeticOverflow", sol003_diff)
+            self.assertNotIn("ErrorCode::MathOverflow", sol003_diff)
             clipped_code = page.locator("#code, .graph-field > span:first-child").evaluate_all(
                 "xs => xs.filter(x => x.scrollWidth > x.clientWidth + 1).length"
             )

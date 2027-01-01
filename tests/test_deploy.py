@@ -32,6 +32,43 @@ def docker(*args):
 
 
 class DockerRecipe(unittest.TestCase):
+    def test_stale_download_cannot_pass_readiness(self):
+        # Keep the package name and version. Reproduce a partial deployment
+        # without overwriting the checkout or contacting a registry.
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = Path(tmp) / VSIX
+            with ZipFile(ROOT / "vscode-extension" / VSIX) as source, ZipFile(candidate, "w") as out:
+                for name in source.namelist():
+                    data = source.read(name)
+                    if name == "extension/patch_suggester.py":
+                        data += b"\n# older build\n"
+                    out.writestr(name, data)
+            process = subprocess.Popen(
+                [sys.executable, "-c",
+                 "import server, pathlib, sys; server.VSIX_PATH = pathlib.Path(sys.argv.pop()); server.main()",
+                 "--port", "0", str(candidate)], cwd=ROOT, stdout=subprocess.PIPE, text=True,
+                env=dict(os.environ, SOLGUARD_GPU_TRIAGE_URL="http://127.0.0.1:0"))
+            self.addCleanup(process.stdout.close)
+            self.addCleanup(process.wait, timeout=5)
+            self.addCleanup(process.terminate)
+            base = process.stdout.readline().strip().split(" live at ")[-1]
+            for state in ("stale", "truncated", "missing"):
+                if state == "truncated":
+                    candidate.write_bytes(b"PK")
+                elif state == "missing":
+                    candidate.unlink()
+                with self.subTest(state=state):
+                    with urlopen(base + "/api/health", timeout=5) as response:
+                        health = json.load(response)
+                    self.assertTrue(health["ok"])
+                    self.assertFalse(health["vsix_available"])
+                    self.assertFalse(health["release_ready"])
+                    for method in ("GET", "HEAD"):
+                        with self.assertRaises(HTTPError) as exc:
+                            urlopen(Request(base + "/downloads/" + VSIX, method=method), timeout=5)
+                        with exc.exception as response:
+                            self.assertEqual(response.code, 404 if state == "missing" else 503)
+
     def test_runtime_inputs_and_listener(self):
         # Fast regression guard on hosts without a daemon. The image trial
         # separately exercises the real published port and checks file bytes.
@@ -102,6 +139,7 @@ class Deployment(unittest.TestCase):
                             self.assertIn(b'href="/pitch"', data)
                         if method == "GET" and file.endswith(".vsix"):
                             self.assertEqual(response.headers.get_filename(), VSIX)
+                            self.assertEqual(response.headers["Cache-Control"], "no-store")
 
     def test_downloaded_scanner_without_checkout(self):
         # Run the JavaScript from the download in an empty workspace. Importing
@@ -133,7 +171,17 @@ class Deployment(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             report = json.loads(result.stdout)
             self.assertEqual(report["engine"], "python-stdlib")
-            self.assertIn("SOL-003", {f["rule_id"] for f in report["findings"]})
+            # The downloaded Quick Fix must match both engines serving this sample.
+            def subtraction_patch(scan):
+                finding, = [f for f in scan["findings"] if f["rule_id"] == "SOL-003" and f["line"] == 14]
+                return finding["patch"]["patched_lines"]
+
+            patch = subtraction_patch(report)
+            self.assertIn("checked_sub(amount)", patch[0])
+            self.assertNotIn("ErrorCode::MathOverflow", patch[0])
+            for engine in ("python", "rust-syn"):
+                payload = {"engine": engine, "filename": target.name, "source": target.read_text()}
+                self.assertEqual(subtraction_patch(self.api("/api/audit", payload)), patch)
 
     def test_unknown_path(self):
         for method in ("GET", "HEAD"):

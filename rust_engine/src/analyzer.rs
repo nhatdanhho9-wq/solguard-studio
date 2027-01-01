@@ -887,7 +887,7 @@ fn suggest_checked_arith_line(raw: &str, op: &str) -> String {
                 let rhs = stmt[rel_idx + op.len()..].trim();
                 if !lhs.is_empty() && !rhs.is_empty() {
                     return format!(
-                        "{prefix}{lead_ws}{lhs} = {lhs}.{method}({rhs}).ok_or(ErrorCode::MathOverflow)?;{tail}"
+                        "{prefix}{lead_ws}{lhs} = {lhs}.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{tail}"
                     );
                 }
             }
@@ -912,14 +912,14 @@ fn suggest_checked_arith_line(raw: &str, op: &str) -> String {
                     let b = rhs_all[op_pos + op.len()..].trim();
                     if !target.is_empty() && !a.is_empty() && !b.is_empty() {
                         return format!(
-                            "{prefix}{lead_ws}{target} = {a}.{method}({b}).ok_or(ErrorCode::MathOverflow)?;{tail}"
+                            "{prefix}{lead_ws}{target} = {a}.{method}({b}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{tail}"
                         );
                     }
                 }
             }
         }
     }
-    format!("// Replace `{op}` with `.{method}(...).ok_or(ErrorCode::MathOverflow)?`")
+    format!("// Replace `{op}` with `.{method}(...).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?`")
 }
 
 fn build_account_graph(parsed_files: &[ParsedFile]) -> AccountGraph {
@@ -1761,7 +1761,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                         "Raw `{}` arithmetic in `{}` wraps silently on overflow/underflow in release Solana SBF builds (unless `overflow-checks = true`), allowing balance wrap-around to `u64::MAX`.",
                         ev.op, func.name
                     ),
-                    fix: "Use `.checked_sub(amount).ok_or(ErrorCode::InsufficientBalance)?` / `.checked_add(...)` AND enable `overflow-checks = true` in `Cargo.toml`.".into(),
+                    fix: "Use `.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` or `.checked_add(...)`, and set `overflow-checks = true` in `Cargo.toml`.".into(),
                     fix_preview: make_unified_diff(fname_file, ev.line, &snippet, &[patched]),
                     confidence: "HIGH".into(),
                     attack_path: AttackPath {
