@@ -412,6 +412,9 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             self.assertEqual(clipped_code, 0, "Code or Account-Constraint type truncated on 1440x900")
             if "Offline" in page.locator("#gpuStatusPill").inner_text():
                 self.assertTrue(page.locator('[id^="gpubtn_"]').first.is_disabled())
+                page.locator("#findingsList .gpu-help").first.click()
+                self.assertIn("offline", page.locator("#offline_aud_0").inner_text().lower())
+            self.assertTrue(page.locator("#sourceHint").is_visible())
 
             # Rule catalog drawer must render all 13 rules without backticks, clipping, or overlap
             self._assert_rules_drawer_complete(
@@ -484,10 +487,13 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             )
             self._assert_no_horizontal_overflow(page, "1440x900 post-audit")
 
-            # Verify Tab 2 (Live GitHub Repo Auditor) mounts cleanly and syncs header engine pill
+            # Verify Tab 2 (Live GitHub Repo Auditor) mounts cleanly with explicit labels and engine pill sync
             page.click("#tabBtnGithub")
             page.wait_for_selector("#panel-github:not(.hidden)")
             page.wait_for_selector("#ghPresetBtns button")
+            for field_id in ("ghUrl", "ghSubdir", "ghBranch", "ghEngine"):
+                lbl = page.locator(f'label[for="{field_id}"]')
+                self.assertTrue(lbl.is_visible(), f"Missing visible label for #{field_id}")
             if page.locator("#engBtnRust").is_enabled():
                 self.assertEqual(page.locator("#ghEngine").input_value(), "rust-syn")
                 self.assertIn("Active: Rust syn 2.0 AST", page.locator("#rustEnginePill").inner_text())
@@ -507,9 +513,18 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 bench_txt.index("Sec3 X-Ray"),
                 "Tab 3 benchmark table must rank Auditware Radar (74.7%) above Sec3 X-Ray (64.5%)",
             )
+            self.assertIn("81/81*", bench_txt)
             self.assertIn("92/92*", bench_txt)
-            self.assertIn("0/92", bench_txt)
+            self.assertIn("IDL 0.30", bench_txt)
+            self.assertIn("0/81", bench_txt)
+            self.assertIn("(failed)", bench_txt)
             self.assertIn("Blocked", bench_txt)
+            page.select_option("#benchSliceSel", "sealevel_attacks_all")
+            sealevel_kpi = page.locator("#benchKpiGrid").inner_text()
+            self.assertIn("35 cases", sealevel_kpi)
+            self.assertIn("96.3% (TP=13, FP=1)", sealevel_kpi)
+            self.assertIn("35/35*", page.locator("#benchToolsTableWrap").inner_text())
+            page.select_option("#benchSliceSel", "in_scope_idiomatic")
             dx_tbl_txt = page.locator("#benchDxTableWrap").inner_text()
             self.assertNotIn("`", dx_tbl_txt)
             self.assertIn("0* findings", dx_tbl_txt)
@@ -548,8 +563,13 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             self.assertEqual(copy_btns.count(), 2)
             copy_btns.nth(1).click()
             copied_cli = page.evaluate("navigator.clipboard.readText()")
+            self.assertIn("cargo build --release", copied_cli)
             self.assertIn("--engine rust-syn", copied_cli)
             self.assertIn("--fail-on high", copied_cli)
+            self.assertNotIn("install-pre-commit", copied_cli)
+            page.click("#optionalHook summary")
+            self.assertIn("install-pre-commit", page.locator("#optionalHook").inner_text())
+            page.click("#optionalHook summary")
             self.assertEqual(
                 page.eval_on_selector("#panel-tests .cmd-box", "el => getComputedStyle(el).whiteSpace"),
                 "pre",
@@ -769,7 +789,8 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
                     self.assertIn("Pitch Deck", pitch_link.inner_text())
 
-                    # Dark theme + Live Studio back-navigation parity across both servers
+                    # Dark theme + v2.0.1 + Live Studio back-navigation parity across both servers
+                    self.assertIn("v2.0.1", page.locator("header").inner_text())
                     studio_link = page.locator("#studioLink")
                     self.assertTrue(studio_link.is_visible())
                     expected_studio = "/" if server_name == "studio" else "https://solguard.dtmino.com/"
@@ -795,11 +816,8 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                         pitch_link.click()
                     self.assertTrue(page.url.endswith("/pitch"))
                     self.assertEqual(page.locator("#counter").inner_text().strip(), "1 / 7")
-                    expected_vsix = (
-                        "/downloads/solguard-vscode-2.0.0.vsix"
-                        if server_name == "studio"
-                        else "https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix"
-                    )
+                    self.assertIn("v2.0.1", page.locator("header").inner_text())
+                    expected_vsix = "/downloads/solguard-vscode-2.0.0.vsix"
                     self.assertEqual(page.locator("#deckStudioLink").get_attribute("href"), expected_studio)
                     self.assertEqual(page.locator("#deckVsixLink").get_attribute("href"), expected_vsix)
                     self._assert_no_horizontal_overflow(page, f"/inspector->/pitch {label}")

@@ -2,13 +2,13 @@
 
 ## 30-second judge path · Demo Day & Race Update #4
 
-**[Read the seven slides](demo_submission/PITCH.md)** · [Live Studio](https://solguard.dtmino.com) · [Pitch Deck after rollout](https://solguard.dtmino.com/pitch) · [Download VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true) · [Screenshots](evidence/README.md)
+**[Read the seven slides](demo_submission/PITCH.md)** · [Live Studio](https://solguard.dtmino.com) · [Pitch Deck](https://solguard.dtmino.com/pitch) · [Download VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true) · [Screenshots](evidence/README.md)
 
 SolGuard helps Solana Anchor teams review changes before merging. Its Rust `syn 2.0` and Python engines run 13 rules offline. Both scored **98.8% F1** on [92 labeled cases](benchmark/RESULTS.md), with one false positive. Rust ran **37.9×** faster in a separate [eight-protocol study](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
 
 **Three minutes, no setup**
 
-1. **Read the slides.** Use the repository links above for this build while the public site runs an older version.
+1. **Read the slides.** Open [Live Studio](https://solguard.dtmino.com), the [Pitch Deck](https://solguard.dtmino.com/pitch), or the [in-repo slides](demo_submission/PITCH.md).
 2. **Try Studio.** Switch the default example to **Hardened Vault**. Compare the findings and the account view.
 3. **Open Head-to-Head Benchmarks.** Select the 35 Sealevel cases (**96.3% F1**, Auditware Radar 92.9%), then the 81 idiomatic cases (**100% F1**). These groups overlap. Select all 92 to see the combined result.
 
@@ -23,12 +23,12 @@ python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown
 python3 benchmark/run_benchmark.py --dataset benchmark/cases --format json -o /tmp/solguard_bench.json
 ```
 
-For the full check, install Node.js, Rust with Cargo, and Chrome or Chromium. The first run downloads locked Rust dependencies for the scanner and the [Anchor Quick Fix test](evidence/vscode-quick-fix.json). Playwright tries its bundled browser first, then system `google-chrome` or Chromium. The private directory `benchmark_sandbox/real_corpus` is optional. The 92 labeled cases always run.
+For the full check, install Node.js, Rust with Cargo, and Chrome or Chromium. The first run downloads locked Rust dependencies for the scanner and the [Anchor Quick Fix test](evidence/vscode-quick-fix.json). Playwright tries its bundled browser first, then system `google-chrome` or Chromium. An optional private corpus is skipped when absent. The 92 labeled cases always run.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install playwright
-# verify.sh builds solguard-ast. benchmark_sandbox/real_corpus is optional.
+# verify.sh builds solguard-ast. The optional private corpus is skipped when absent.
 bash verify.sh
 ```
 
@@ -38,9 +38,9 @@ To open the interactive deck locally, run the server and visit [localhost /pitch
 python3 server.py --host 127.0.0.1 --port 8080
 ```
 
-Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_submission/DEMO_DAY_DECK.html) at `GET /pitch`. The Inspector header links to Live Studio and the Pitch Deck. Its VSIX link uses Studio’s download route.
+Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_submission/DEMO_DAY_DECK.html) at `GET /pitch` and serve the verified extension archive directly at `/downloads/solguard-vscode-2.0.0.vsix` (returning HTTP 503 and `release_ready: false` if the archive is stale or corrupted). The Inspector header links to Live Studio and the Pitch Deck.
 
-Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`).
+Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The Authority Inspector is that same release and displays **SolGuard Studio v2.0.1** in its header. The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`).
 
 ---
 
@@ -82,7 +82,7 @@ python3 solguard_cli.py scan "$source_dir" --fix-preview --ai-triage
 - **Packaged VS Code Extension (`vscode-extension/solguard-vscode-2.0.0.vsix`, package version 2.0.0):**
   Install Python 3.11+. The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py`, and `rust_ast.py` for the Python engine. Set `solguard.cliDir` to a full checkout that contains `solguard_cli.py` when you want the compiled `solguard-ast` binary. Set `solguard.pythonPath` if `python3` is not Python 3.11+.
 
-  With `solguard.auditOnSave` at its default (`true`), the extension scans a Rust file on open and on save. The status bar starts at **Ready**. Opening a Rust file, saving it, or running **SolGuard: Audit Active Anchor File** starts a scan. The [screenshot](evidence/vscode-installed-1440x900.png) shows the **Problems** panel after a save. SOL-003 Problems text and the Quick Fix both name `anchor_lang::prelude::ProgramError::ArithmeticOverflow`, which `use anchor_lang::prelude::*` already brings into scope. `node vscode-extension/test/extension.test.js` checks Attack-Path hover text, Quick Fix edits for `SOL-001`, `SOL-003`, `SOL-011`, and `SOL-013`, and an in-memory dirty buffer when `auditDocument` runs.
+  With `solguard.auditOnSave` at its default (`true`), the extension scans a Rust file on open and on save — including any Rust file already open when VS Code activates. The status bar starts at **Ready** and updates immediately once a Rust file is open, saved, or audited via **SolGuard: Audit Active Anchor File**. The [screenshot](evidence/vscode-installed-1440x900.png) shows the **Problems** panel populated immediately on open with operator-accurate SOL-003 hints (`checked_sub` vs `checked_add`) and `has_one = authority` for SOL-002. SOL-003 Problems text and the Quick Fix both name `anchor_lang::prelude::ProgramError::ArithmeticOverflow`, which `use anchor_lang::prelude::*` already brings into scope. `node vscode-extension/test/extension.test.js` checks Attack-Path hover text, Quick Fix edits for `SOL-001`, `SOL-003`, `SOL-011`, and `SOL-013`, and an in-memory dirty buffer when `auditDocument` runs.
   ```bash
   code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
   ```
@@ -158,11 +158,11 @@ The paired comparison covers two SolGuard engines and five external tools on **9
 bash verify.sh
 ```
 
-On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script then runs `py_compile`, the Python unit/CLI/RPC/server-E2E/DX/GPU/Rust-AST suites, the external-benchmark tests, Playwright desktop and mobile UI tests (bundled Chromium, then system `google-chrome`), and the 92-case labeled benchmark gate. `benchmark_sandbox/real_corpus` is optional: when that private directory is present the gate still requires `<= 8` findings, and when it is absent the script prints `REAL_CORPUS_BENCHMARK_GATE SKIP` and continues. The gate calls `git`, `node vscode-extension/test/extension.test.js`, and Cargo. Install Git, Node.js, Rust with Cargo, Python 3.11+, Playwright (`python3 -m venv .venv && .venv/bin/python -m pip install playwright`), and Google Chrome or Chromium before running it.
+On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script then runs `py_compile`, the Python unit/CLI/RPC/server-E2E/DX/GPU/Rust-AST suites, the external-benchmark tests, Playwright desktop and mobile UI tests (bundled Chromium, then system `google-chrome`), and the 92-case labeled benchmark gate. An optional private corpus is skipped when absent (`REAL_CORPUS_BENCHMARK_GATE SKIP`). When that directory is present, the gate still requires `<= 8` findings. The gate calls `git`, `node vscode-extension/test/extension.test.js`, and Cargo. Install Git, Node.js, Rust with Cargo, Python 3.11+, Playwright (`python3 -m venv .venv && .venv/bin/python -m pip install playwright`), and Google Chrome or Chromium before running it.
 
-## Public host check
+## Public host
 
-The 2027-01-01 09:18 UTC check in `outbox/r003_public_pitch.json` recorded HTTP 404 for `/pitch`. The [follow-up check](evidence/public-routes.json) also found an older VSIX under the same version number. Use the [repository slides](demo_submission/PITCH.md) and repository download above until rollout. `inspector_server.py` does not serve the `.vsix` archive. It links to [Studio’s hosted download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix).
+[Live Studio](https://solguard.dtmino.com), the [Pitch Deck](https://solguard.dtmino.com/pitch), and the [extension download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) were checked on 2027-01-01. `/`, `/inspector`, `/pitch` (seven slides), `/api/health` (`version` 2.0.1, `cli_version` 2.0.0, `pitch_available` true, `release_ready` true), and `/downloads/solguard-vscode-2.0.0.vsix` returned HTTP 200. The currently deployed public archive is 55,811 bytes with SHA-256 `e7fa8d2ab822bf0dad6cd3433a4c4f6af74c40d397a484dd2520c3a376480df2`, while this updated workspace packages `vscode-extension/solguard-vscode-2.0.0.vsix` (56,561 bytes, SHA-256 `986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e`) with startup open-file scanning and operator-accurate SOL-003/SOL-002 diagnostics. Both `server.py` and `inspector_server.py` serve `GET /pitch` and serve `/downloads/solguard-vscode-2.0.0.vsix` directly from the same host with integrity checks (HTTP 503 if stale or corrupted). Screenshot index: [evidence/README.md](evidence/README.md).
 
 ## Honest Scope & License
 

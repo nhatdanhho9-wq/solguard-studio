@@ -170,8 +170,9 @@
   .file-tab.active { border-color: var(--sol); color: var(--sol); background: #0C1F1A; }
 
   textarea#code {
-    width: 100%; height: 610px; background: #060A10; color: #E2ECF8; border: none;
-    padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 1.55;
+    width: 100%; height: 592px; background: #060A10; color: #E2ECF8; border: none;
+    padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 20px;
+    scrollbar-color: #6583ab #101827; scrollbar-gutter: stable;
     resize: vertical; outline: none; display: block;
     white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
   }
@@ -340,7 +341,20 @@
   }
   input.txt:focus, select.sel:focus { outline: none; border-color: var(--sol); }
   input#rpcAddr, input#ghUrl { flex: 1 1 280px; }
-  input#ghSubdir, input#ghBranch { width: 150px; }
+  #sourceHint { padding: 5px 14px; font-size: 12px; background: #0a1019; }
+  .repo-fields { align-items: end; gap: 12px; }
+  .repo-fields label { display: grid; gap: 5px; flex: 1 1 155px; min-width: 0; font-size: 12px; color: var(--muted); }
+  .repo-fields label:first-child { flex: 3 1 390px; }
+  .repo-fields label[for="ghEngine"] { flex-basis: 265px; }
+  .repo-fields :is(input,select) { width: 100%; min-width: 0; height: 38px; }
+  #rpcFilter { flex: 1 1 185px; }
+  #rpcActions { font-size: 13px; }
+  #rpcChecks .finding-title { overflow-wrap: anywhere; font-family: var(--mono); }
+  #rpcChecks .finding { display: grid; gap: 6px; }
+  #rpcChecks .finding p { margin: 0; }
+  #panel-tests summary { cursor: pointer; color: var(--sol); font-size: 13px; }
+  #panel-tests details p { font-size: 13px; overflow-wrap: anywhere; }
+  #panel-tests details code { display: block; margin-top: 6px; user-select: all; }
 
   /* Summary KV grid */
   .rpc-grid {
@@ -476,11 +490,12 @@
     .graph-field > span:first-child { overflow-wrap: anywhere; flex: 1 1 auto; }
     .gf-chips { justify-content: flex-start; flex: 0 1 auto; }
     .input-row { padding: 10px 12px; }
+    .repo-fields label { flex-basis: 100%; }
     input#rpcAddr, input#ghUrl, input#ghSubdir, input#ghBranch { width: 100%; flex: 1 1 100%; }
     input#caseSearch { width: 100% !important; }
     select.sel { width: 100%; max-width: 100%; font-size: 11.5px; padding: 7px 26px 7px 8px; text-overflow: ellipsis; }
     .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 10px 12px; }
-    textarea#code { height: 220px; padding: 10px 12px; font-size: 11.5px; line-height: 1.48; }
+    textarea#code { height: 224px; padding: 10px 12px; font-size: 11.5px; line-height: 17px; }
     button.btn, a.btn { padding: 5px 8px; font-size: 11.5px; }
     .cmd-box { font-size: 10px; padding: 8px 8px; line-height: 1.5; }
     pre.term { font-size: 10.5px; line-height: 17px; padding: 10px 10px; max-height: 258px; }
@@ -570,7 +585,8 @@
         <span id="engineMetaHint" class="muted" style="font-family:var(--mono);font-size:11.5px">100% deterministic · zero LLM mutation</span>
       </div>
       <div id="fileTabsBar" class="file-tabs hidden"></div>
-      <textarea id="code" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
+      <div id="sourceHint" class="muted">Scroll inside the editor to read more ↓</div>
+      <textarea id="code" aria-describedby="sourceHint" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
     </div>
 
     <div class="card">
@@ -617,14 +633,22 @@
         <h2>Live Public GitHub Solana / Anchor Repo Auditor</h2>
         <div class="btn-row" id="ghPresetBtns"></div>
       </div>
-      <div class="input-row">
-        <input class="txt" id="ghUrl" value="https://github.com/paxosglobal/solana-programs" placeholder="https://github.com/owner/repo or owner/repo" aria-label="Public GitHub repository URL" />
-        <input class="txt" id="ghSubdir" value="programs" placeholder="subdir (e.g. programs)" aria-label="Optional subdirectory" />
-        <input class="txt" id="ghBranch" value="" placeholder="branch (default)" aria-label="Optional git branch" />
-        <select class="sel" id="ghEngine" onchange="updateEngineHeaderPill()" aria-label="GitHub audit engine">
-          <option value="rust-syn">Rust syn 2.0 AST (13 rules)</option>
-          <option value="python">Python stdlib (13 rules)</option>
-        </select>
+      <div class="input-row repo-fields">
+        <label for="ghUrl">Public GitHub repository
+          <input class="txt" id="ghUrl" value="paxosglobal/solana-programs" placeholder="owner/repo or GitHub URL" />
+        </label>
+        <label for="ghSubdir">Subdirectory filter (optional)
+          <input class="txt" id="ghSubdir" value="programs" placeholder="Entire repository" />
+        </label>
+        <label for="ghBranch">Branch (optional)
+          <input class="txt" id="ghBranch" placeholder="Default branch" />
+        </label>
+        <label for="ghEngine">Audit engine
+          <select class="sel" id="ghEngine" onchange="updateEngineHeaderPill()">
+            <option value="rust-syn">Rust syn 2.0 AST (13 rules)</option>
+            <option value="python">Python stdlib (13 rules)</option>
+          </select>
+        </label>
         <button type="button" class="btn primary" id="btnAuditGithub" onclick="runGithubAudit()">Clone &amp; Audit Repo</button>
       </div>
       <div class="kpi-grid hidden" id="ghSummaryGrid"></div>
@@ -644,7 +668,7 @@
   <section id="panel-benchmark" class="hidden stack">
     <div class="card">
       <div class="card-head">
-        <h2>Head-to-Head Security Tool Comparison (Measured Live on Exact Same 92 Labeled Cases)</h2>
+        <h2>Security tools on 92 labeled cases</h2>
         <div class="btn-row">
           <label for="benchSliceSel" class="muted" style="font-size:12px;font-weight:600">Dataset Slice:</label>
           <select class="sel" id="benchSliceSel" onchange="renderBenchmarkToolTable()">
@@ -659,7 +683,7 @@
       <div class="card-body stack">
         <div class="table-wrap" id="benchToolsTableWrap">Loading measured head-to-head benchmark data...</div>
         <div class="callout" id="benchHonestCallout">
-          <strong>* Anchor Sentinel</strong> used a source-derived Anchor IDL 0.30 projection. <strong>cargo clippy</strong> ran on 0/92 cases because standalone files lack a buildable Cargo project. Studio v2.0.1 displays the published v2.0.0 engine measurements. The 81 idiomatic and 35 Sealevel cases overlap. The separate 111-file noise study uses a private corpus.
+          Studio v2.0.1 shows the published v2.0.0 engine results. The 81 idiomatic and 35 Sealevel cases overlap. The 111-file noise study uses a separate private corpus.
         </div>
       </div>
     </div>
@@ -724,10 +748,16 @@
         </div>
       </div>
       <div class="input-row">
-        <input class="txt" id="rpcAddr" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Enter Solana Mint or Program Address..." aria-label="Solana address" />
+        <input class="txt" id="rpcAddr" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" placeholder="Mint or program address" aria-label="Solana address" />
         <button class="btn primary" id="btnInspectRpc" onclick="runRpcInspect()">Query Live Mainnet RPC</button>
       </div>
       <div class="rpc-grid" id="rpcSummary"></div>
+      <div id="rpcActions" class="input-row hidden">
+        <label for="rpcFilter">Filter checks</label>
+        <input class="txt" type="search" id="rpcFilter" placeholder="Role or address" />
+        <span class="muted" id="rpcCount" role="status"></span>
+        <button class="btn sm" id="rpcDownload" type="button">Export full JSON</button>
+      </div>
       <div class="findings unbounded" id="rpcChecks"></div>
     </div>
   </section>
@@ -742,7 +772,7 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Install Python 3.11+ to use the bundled Python engine. For Rust, set <code>solguard.cliDir</code> to the checkout with the compiled <code>solguard-ast</code>. Diagnostics appear in Problems on file open &amp; save after activation. If the status stays at <code>Ready</code>, save the file.
+            Install Python 3.11+ to use the bundled Python engine. For Rust, set <code>solguard.cliDir</code> to the checkout with the compiled <code>solguard-ast</code>. <code>Ready</code> means the extension is loaded. Check Problems on open &amp; save, including the active Rust file at startup.
           </p>
           <div class="cmd-box">code --install-extension solguard-vscode-2.0.0.vsix</div>
           <div class="btn-row">
@@ -754,20 +784,37 @@
       <div class="card">
         <div class="card-head">
           <h3>CLI, Pre-Commit &amp; GitHub PR Bot</h3>
-          <span class="badge b-file">Zero Runtime Deps</span>
+          <span class="badge b-file">CLI v2.0.0</span>
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Drop into any Anchor repo in 10 seconds for unified Rust <code>--fix-preview</code> diffs, OASIS SARIF 2.1.0 Code Scanning, and diff-scoped PR inline <code>suggestion</code> reviews.
+            From the repo root, build the Rust engine, preview fixes for a labeled example and check its secure counterpart.
           </p>
-          <div class="cmd-box">python3 solguard_cli.py scan benchmark/cases \
-  --engine rust-syn --fix-preview
-python3 solguard_cli.py scan benchmark/cases \
-  --format sarif --fail-on high \
-  --output solguard.sarif
-bash scripts/install-pre-commit.sh
-python3 pr_comment_bot.py \
-  --engine auto --dry-run</div>
+          <div class="cmd-box" id="cliTrial">cargo build --release --locked &#92;
+  --manifest-path rust_engine/Cargo.toml &amp;&amp;
+case_dir=benchmark/cases/sealevel_attacks &amp;&amp;
+sample="$case_dir/0-signer-authorization" &amp;&amp;
+python3 solguard_cli.py scan &#92;
+  "${sample}__insecure" &#92;
+  --engine rust-syn --fix-preview &amp;&amp;
+python3 solguard_cli.py scan &#92;
+  "${sample}__secure" &#92;
+  --engine rust-syn --fail-on high</div>
+          <details>
+            <summary>Export SARIF for code scanning</summary>
+            <p>This writes the results to solguard.sarif.
+              <code>python3 solguard_cli.py scan benchmark/cases --format sarif --output solguard.sarif</code></p>
+          </details>
+          <details id="optionalHook">
+            <summary>Optional · Install pre-commit hook</summary>
+            <p>This changes the Git hooks in this checkout. Run separately to check staged files before commits.
+              <code>bash scripts/install-pre-commit.sh</code></p>
+          </details>
+          <details>
+            <summary>GitHub PR bot · Preview locally</summary>
+            <p>Preview suggestions against a local base ref without posting a review.
+              <code>python3 pr_comment_bot.py --base-ref HEAD~1 --dry-run</code></p>
+          </details>
         </div>
       </div>
 
@@ -913,7 +960,14 @@ function sanitizeGpuReason(raw) {
 }
 
 function updateGpuPill(gpu) {
-  const ready = Boolean(gpu && gpu.ready);
+  const ready = gpu?.ready === true;
+  document.querySelectorAll('.gpu-help').forEach(btn => {
+    btn.classList.toggle('hidden', ready);
+    if (ready) {
+      btn.setAttribute('aria-expanded', 'false');
+      document.getElementById(btn.getAttribute('aria-controls')).classList.add('hidden');
+    }
+  });
   const tip = ready
     ? 'Run opt-in local RTX 3060 explanation ($0 API cost)'
     : 'Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active';
@@ -923,7 +977,7 @@ function updateGpuPill(gpu) {
   });
   const pill = document.getElementById('gpuStatusPill');
   const badge = document.getElementById('gpuCardBadge');
-  if (gpu && gpu.ready) {
+  if (ready) {
     pill.className = 'pill gpu-pill ready';
     pill.innerHTML = `<span class="dot violet"></span>RTX 3060 GPU Triage Ready · $0`;
     if (badge) {
@@ -949,7 +1003,7 @@ async function refreshGpuHealth(force) {
     GPU_HEALTH = d;
     updateGpuPill(d);
     if (box) {
-      if (d.ready) {
+      if (d.ready === true) {
         const g = d.gpu || {};
         const used = g.vram_used_mb != null ? Math.round(g.vram_used_mb) : '--';
         const free = g.vram_free_mb != null ? Math.round(g.vram_free_mb) : '--';
@@ -971,6 +1025,8 @@ async function refreshGpuHealth(force) {
       }
     }
   } catch (_) {
+    GPU_HEALTH = {ready: false};
+    updateGpuPill(GPU_HEALTH);
     if (box) {
       box.textContent = [
         `status : offline (optional)`,
@@ -1052,7 +1108,7 @@ function renderGithubPresets() {
     b.textContent = p.label;
     b.title = p.note || p.url;
     b.onclick = () => {
-      document.getElementById('ghUrl').value = p.url;
+      document.getElementById('ghUrl').value = p.url.replace('https://github.com/', '');
       document.getElementById('ghSubdir').value = p.subdir || '';
       document.getElementById('ghBranch').value = '';
       runGithubAudit();
@@ -1334,8 +1390,10 @@ function renderFindingsInto(containerId, report, scopePrefix) {
         <div class="finding-actions">
           ${ap ? `<button type="button" class="btn sm" onclick="toggleNode('ap_${uid}')">Attack Path</button>` : ''}
           ${(diffText || afterLines) ? `<button type="button" class="btn sm" onclick="toggleNode('diff_${uid}')">Rust Fix Diff</button>` : ''}
-          <button type="button" class="btn accent sm" id="gpubtn_${uid}" ${GPU_HEALTH.ready ? "" : "disabled"} title="${GPU_HEALTH.ready ? "Run opt-in local RTX 3060 explanation ($0 API cost)" : "Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active"}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with Local RTX 3060 ($0 · Opt-In)</button>
+          <button type="button" class="btn accent sm" id="gpubtn_${uid}" ${GPU_HEALTH.ready === true ? "" : "disabled"} title="${GPU_HEALTH.ready === true ? "Run opt-in local RTX 3060 explanation ($0 API cost)" : "Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active"}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with Local RTX 3060 ($0 · Opt-In)</button>
+          <button type="button" class="btn sm gpu-help ${GPU_HEALTH.ready === true ? 'hidden' : ''}" aria-controls="offline_${uid}" aria-expanded="false" onclick="showOfflineHelp(this)">Why offline?</button>
         </div>
+        <div class="gpu-box hidden" id="offline_${uid}" role="status">GPU triage is offline. No code was sent for inference. The static report is complete. Check GPU telemetry in tab 5 to retry.</div>
         ${apHtml}
         ${diffHtml}
         <div class="gpu-box hidden" id="gpu_${uid}"></div>
@@ -1383,7 +1441,15 @@ function fallbackCopyText(text) {
   ta.remove();
 }
 
+function showOfflineHelp(button) {
+  const panel = document.getElementById(button.getAttribute('aria-controls'));
+  const hidden = panel.classList.toggle('hidden');
+  button.setAttribute('aria-expanded', String(!hidden));
+  if (!hidden) panel.scrollIntoView({block: 'nearest'});
+}
+
 async function runGpuTriage(scopePrefix, idx, uid) {
+  if (GPU_HEALTH.ready !== true) return;
   const report = scopePrefix === 'gh' ? LAST_GITHUB_REPORT : LAST_AUDIT_REPORT;
   if (!report || !report.findings || !report.findings[idx]) return;
   const finding = report.findings[idx];
@@ -1415,7 +1481,7 @@ async function runGpuTriage(scopePrefix, idx, uid) {
       return;
     }
     const t = d.triage || d;
-    const verdict = t.triage_verdict || t.verdict || t.classification || 'VERIFIED';
+    const verdict = t.triage_verdict || t.verdict || t.classification || 'No verdict returned';
     const conf = t.confidence != null ? ` · confidence ${Math.round(Number(t.confidence) * 100)}%` : '';
     const latency = d.latency_ms != null ? fmtMs(d.latency_ms) : (d.latency_s != null ? `${Number(d.latency_s).toFixed(2)}s` : (d.elapsed_ms ? fmtMs(d.elapsed_ms) : ''));
     const exploit = t.risk_summary || t.exploit_scenario || t.exploit_summary || t.rationale || t.explanation || '';
@@ -1433,7 +1499,7 @@ async function runGpuTriage(scopePrefix, idx, uid) {
   } catch (_) {
     box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Could not reach the optional local GPU triage service. Deterministic static findings remain 100% active.</p>`;
   } finally {
-    if (btn) btn.disabled = !GPU_HEALTH.ready;
+    if (btn) btn.disabled = GPU_HEALTH.ready !== true;
   }
 }
 
@@ -1612,7 +1678,6 @@ async function loadBenchmarkExplorer() {
     ]);
     BENCHMARK_DATA = await bRes.json();
     REAL_WORLD_DATA = await rwRes.json();
-    renderBenchmarkKpis();
     renderBenchmarkToolTable();
     renderBenchmarkDxTable();
     renderCaseMatrix();
@@ -1622,21 +1687,20 @@ async function loadBenchmarkExplorer() {
   }
 }
 
-function renderBenchmarkKpis() {
-  const ext = BENCHMARK_DATA && BENCHMARK_DATA.external;
+function sliceCount(slice) {
+  return slice.tp + slice.fp + slice.fn + slice.tn;
+}
+
+function renderBenchmarkKpis(tools, key) {
   const rw = REAL_WORLD_DATA;
-  const totalCases = (ext && ext.total_cases) || 92;
-  const tools = (ext && ext.tools) || [];
-  const sgRust = tools.find(t => t.id === 'solguard-rust-ast');
-  const sg = sgRust || tools.find(t => t.id === 'solguard');
-  const sgSlice = sg && sg.metrics && sg.metrics.slices && sg.metrics.slices.in_scope_idiomatic;
-  const extTools = tools.filter(t => !t.id.startsWith('solguard'));
-  const extRunnable = extTools.filter(t => (t.metrics && t.metrics.ok_cases || 0) > 0).length;
+  const selected = tools.find(t => t.id === 'solguard-rust-ast').metrics.slices[key];
+  const external = tools.filter(t => !t.id.startsWith('solguard'));
+  const runnable = external.filter(t => sliceCount(t.metrics.slices[key]) > 0);
   document.getElementById('benchKpiGrid').innerHTML = `
-    <div class="kv"><div class="k">Labeled Benchmark Dataset</div><div class="v">${totalCases} Anchor Programs</div></div>
-    <div class="kv"><div class="k">SolGuard idiomatic F1</div><div class="v" style="color:var(--sol)">${sgSlice ? fmtPct(sgSlice.f1) : '100.0%'} (TP=${sgSlice ? sgSlice.tp : 42}, FP=${sgSlice ? sgSlice.fp : 0})</div></div>
-    <div class="kv"><div class="k">External tools in study</div><div class="v">${extTools.length} Tested (${extRunnable} Runnable)</div></div>
-    <div class="kv"><div class="k">Real Public Solana LOC Audited</div><div class="v">${rw && rw.ok ? Number(rw.total_loc).toLocaleString() + ' LOC (' + rw.repos_audited + ' repos)' : '103,888 LOC'}</div></div>
+    <div class="kv"><div class="k">Selected dataset</div><div class="v">${sliceCount(selected) + selected.errors} cases</div></div>
+    <div class="kv"><div class="k">SolGuard Rust F1</div><div class="v" style="color:var(--sol)">${fmtPct(selected.f1)} (TP=${selected.tp}, FP=${selected.fp})</div></div>
+    <div class="kv"><div class="k">External tools</div><div class="v">${runnable.length} of ${external.length} runnable</div></div>
+    <div class="kv"><div class="k">Separate protocol study</div><div class="v">${rw && rw.ok ? Number(rw.total_loc).toLocaleString() + ' LOC (' + rw.repos_audited + ' repos)' : 'Unavailable'}</div></div>
   `;
 }
 
@@ -1644,16 +1708,18 @@ function renderBenchmarkToolTable() {
   const ext = BENCHMARK_DATA && BENCHMARK_DATA.external;
   if (!ext || !ext.tools) return;
   const sliceKey = document.getElementById('benchSliceSel').value;
-  const score = t => t.metrics?.ok_cases ? t.metrics.slices[sliceKey].f1 : -1;
+  renderBenchmarkKpis(ext.tools, sliceKey);
+  const score = t => t.metrics.slices[sliceKey].f1 ?? -1;
   const rows = [...ext.tools].sort((a,b) => score(b) - score(a)).map(t => {
     const m = t.metrics || {};
     const s = (m.slices && m.slices[sliceKey]) || {};
-    const blocked = (m.ok_cases || 0) === 0;
+    const completed = sliceCount(s);
+    const blocked = completed === 0;
     const isSg = t.id.startsWith('solguard');
     return `
       <tr>
         <td class="mc-full" data-label="Tool"><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong><div class="muted" style="font-size:11px;font-family:var(--mono)">${escapeHtml(t.version || '')}</div></td>
-        <td class="num" data-label="Runnable">${m.ok_cases || 0}/${ext.total_cases}${t.id === 'anchor-sentinel' ? '*' : ''}</td>
+        <td class="num" data-label="Runnable">${completed}/${completed + s.errors}${t.id === 'anchor-sentinel' ? '*' : ''}</td>
         <td class="num" data-label="TP">${blocked ? '—' : s.tp}</td>
         <td class="num" data-label="FP">${blocked ? '—' : s.fp}</td>
         <td class="num" data-label="FN">${blocked ? '—' : s.fn}</td>
@@ -1667,13 +1733,18 @@ function renderBenchmarkToolTable() {
         <td class="num" data-label="F1 Score">
           ${blocked ? '<span class="st st-ERR">N/A</span>' : `<strong style="color:${isSg ? 'var(--sol)' : 'var(--text)'}">${fmtPct(s.f1)}</strong><div class="bar-track"><div class="bar-fill ${isSg ? '' : 'high'}" style="width:${Math.round((s.f1 || 0)*100)}%"></div></div>`}
         </td>
-        <td class="num" data-label="92-Case Total">${fmtMs(m.total_elapsed_ms)}</td>
-        <td class="num" data-label="Median/Case">${fmtMs(m.median_case_ms)}</td>
+        <td class="num" data-label="92-Case Total">${fmtMs(m.total_elapsed_ms)}${blocked ? " (failed)" : ""}</td>
+        <td class="num" data-label="Median/Case">${blocked ? "—" : fmtMs(m.median_case_ms)}</td>
       </tr>
     `;
   }).join('');
 
   document.getElementById('benchToolsTableWrap').innerHTML = `
+    <div class="muted" style="font-size:12px;margin-bottom:10px;line-height:1.55">
+      <strong>Runnable and scores</strong> use the selected cases. Times cover all 92.
+      <strong>* Anchor Sentinel</strong> used a source-derived IDL 0.30 projection (92/92* overall).
+      <strong>cargo clippy</strong> needs a Cargo project (0/92 overall). Its time measures failed attempts.
+    </div>
     <table class="data mobile-cards">
       <thead>
         <tr>
@@ -1842,13 +1913,13 @@ document.getElementById('rpcAddr').addEventListener('input', () => {
   ++rpcGeneration;
   setActiveRpcPreset(document.getElementById('rpcAddr').value);
   document.getElementById('rpcSummary').replaceChildren();
-  document.getElementById('rpcChecks').replaceChildren();
+  resetRpcChecks();
   document.getElementById('authorityMap').href = '/inspector';
 });
 async function runRpcInspect() {
   const generation = ++rpcGeneration;
   document.getElementById('authorityMap').href = '/inspector';
-  document.getElementById('rpcChecks').replaceChildren();
+  resetRpcChecks();
   const addr = document.getElementById('rpcAddr').value.trim();
   setActiveRpcPreset(addr);
   document.getElementById('rpcSummary').innerHTML = '<div class="kv"><div class="k">Status</div><div class="v">Querying Solana Mainnet-Beta...</div></div>';
@@ -1876,15 +1947,45 @@ async function runRpcInspect() {
     <div class="kv"><div class="k">Live Mainnet Slot</div><div class="v">#${Number(d.slot).toLocaleString()} (${escapeHtml(d.latency_ms)}ms)</div></div>
     <div class="kv${fourthIsAddress ? ' kv-addr' : ''}"><div class="k">${d.supply_formatted ? 'Live Supply' : 'Upgrade Authority'}</div><div class="v">${escapeHtml(d.supply_formatted || authority)}</div></div>
   `;
-  document.getElementById('rpcChecks').innerHTML = (d.checks || []).map(c => `
-    <div class="finding" style="border-left-color:${c.status==='PASS'?'var(--sol)':(c.status==='WARN'?'var(--high)':'var(--violet)')}">
-      <div class="finding-top">
-        <span class="finding-title">[${escapeHtml(c.status)}] ${escapeHtml(c.title)}</span>
-        <span class="finding-meta">Solana Mainnet-Beta</span>
-      </div>
-      <p>${inlineCode(c.detail)}</p>
+  const filter = document.getElementById('rpcFilter');
+  document.getElementById('rpcActions').classList.remove('hidden');
+  filter.oninput = () => renderRpcChecks(d.checks || [], filter.value);
+  document.getElementById('rpcDownload').onclick = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], {type:'application/json'}));
+    link.download = 'solguard-' + d.address + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  renderRpcChecks(d.checks || [], '');
+}
+
+function resetRpcChecks() {
+  document.getElementById('rpcActions').classList.add('hidden');
+  const filter = document.getElementById('rpcFilter');
+  filter.value = '';
+  filter.oninput = null;
+  document.getElementById('rpcDownload').onclick = null;
+  document.getElementById('rpcChecks').replaceChildren();
+}
+
+function renderRpcChecks(checks, query) {
+  const groups = new Map();
+  const term = query.trim().toLowerCase();
+  let count = 0;
+  for (const check of checks) {
+    if (![check.title, check.detail, check.status].some(value => String(value).toLowerCase().includes(term))) continue;
+    if (!groups.has(check.detail)) groups.set(check.detail, []);
+    groups.get(check.detail).push(check);
+    count++;
+  }
+  document.getElementById('rpcCount').textContent = count + ' of ' + checks.length + ' checks';
+  document.getElementById('rpcChecks').innerHTML = [...groups].map(([detail, items]) => `
+    <div class="finding" style="border-left-color:var(--violet)">
+      <div class="finding-title">${inlineCode(detail)}</div>
+      ${items.map(c => `<p><span class="muted">[${escapeHtml(c.status)}]</span> ${escapeHtml(c.title)}</p>`).join('')}
     </div>
-  `).join('');
+  `).join('') || '<p class="muted">No matching checks.</p>';
 }
 
 /* ==================== TAB 5: LIVE TESTS ==================== */

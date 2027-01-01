@@ -12,13 +12,14 @@ RUN apt-get update \
     && useradd -r -u 10001 solguard
 COPY --from=engine /build/target/release/solguard-ast /usr/local/bin/
 COPY auditor.py github_auditor.py gpu_triage.py patch_suggester.py rpc_inspector.py \
-     rust_ast.py rust_engine_bridge.py server.py solguard_cli.py test_solguard.py ./
+     rust_ast.py rust_engine_bridge.py server.py solguard_cli.py vsix_release.py test_solguard.py ./
 # The DX tab runs test_solguard.py, which reads the labeled fixtures.
 COPY benchmark/cases/ ./benchmark/cases/
 COPY benchmark/results.json ./benchmark/
 COPY benchmark/external/external_comparison.json ./benchmark/external/
 COPY demo_submission/real_world_audit_results.json demo_submission/DEMO_DAY_DECK.html ./demo_submission/
-COPY vscode-extension/solguard-vscode-2.0.0.vsix ./vscode-extension/
+COPY vscode-extension/solguard-vscode-2.0.0.vsix vscode-extension/package.json ./vscode-extension/
+COPY vscode-extension/out/*.js ./vscode-extension/out/
 COPY index.html inspector.html ./
 # Owner-only source files must also be readable by the non-root runtime.
 RUN chmod -R a+rX /app

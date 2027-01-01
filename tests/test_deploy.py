@@ -33,41 +33,70 @@ def docker(*args):
 
 class DockerRecipe(unittest.TestCase):
     def test_stale_download_cannot_pass_readiness(self):
-        # Keep the package name and version. Reproduce a partial deployment
-        # without overwriting the checkout or contacting a registry.
-        with tempfile.TemporaryDirectory() as tmp:
-            candidate = Path(tmp) / VSIX
-            with ZipFile(ROOT / "vscode-extension" / VSIX) as source, ZipFile(candidate, "w") as out:
-                for name in source.namelist():
-                    data = source.read(name)
-                    if name == "extension/patch_suggester.py":
-                        data += b"\n# older build\n"
-                    out.writestr(name, data)
-            process = subprocess.Popen(
-                [sys.executable, "-c",
-                 "import server, pathlib, sys; server.VSIX_PATH = pathlib.Path(sys.argv.pop()); server.main()",
-                 "--port", "0", str(candidate)], cwd=ROOT, stdout=subprocess.PIPE, text=True,
-                env=dict(os.environ, SOLGUARD_GPU_TRIAGE_URL="http://127.0.0.1:0"))
-            self.addCleanup(process.stdout.close)
-            self.addCleanup(process.wait, timeout=5)
-            self.addCleanup(process.terminate)
-            base = process.stdout.readline().strip().split(" live at ")[-1]
-            for state in ("stale", "truncated", "missing"):
-                if state == "truncated":
-                    candidate.write_bytes(b"PK")
-                elif state == "missing":
-                    candidate.unlink()
-                with self.subTest(state=state):
-                    with urlopen(base + "/api/health", timeout=5) as response:
-                        health = json.load(response)
-                    self.assertTrue(health["ok"])
-                    self.assertFalse(health["vsix_available"])
-                    self.assertFalse(health["release_ready"])
-                    for method in ("GET", "HEAD"):
-                        with self.assertRaises(HTTPError) as exc:
-                            urlopen(Request(base + "/downloads/" + VSIX, method=method), timeout=5)
-                        with exc.exception as response:
-                            self.assertEqual(response.code, 404 if state == "missing" else 503)
+        # Run both real HTTP handlers against a disposable package of the same version.
+        for module, handler in (("server", "SolGuardHandler"), ("inspector_server", "Handler")):
+            with self.subTest(module=module), tempfile.TemporaryDirectory() as tmp:
+                candidate = Path(tmp) / VSIX
+                process = subprocess.Popen(
+                    [sys.executable, "-c", """
+import importlib, pathlib, sys
+from http.server import ThreadingHTTPServer
+module = importlib.import_module(sys.argv[1])
+module.VSIX_PATH = pathlib.Path(sys.argv[3])
+with ThreadingHTTPServer(("127.0.0.1", 0), getattr(module, sys.argv[2])) as server:
+    print(server.server_port, flush=True)
+    server.serve_forever()
+""", module, handler, str(candidate)], cwd=ROOT, stdout=subprocess.PIPE, text=True,
+                    env=dict(os.environ, SOLGUARD_GPU_TRIAGE_URL="http://127.0.0.1:0"))
+                self.addCleanup(process.stdout.close)
+                self.addCleanup(process.wait, timeout=5)
+                self.addCleanup(process.terminate)
+                base = "http://127.0.0.1:" + process.stdout.readline().strip()
+                original = (ROOT / "vscode-extension" / VSIX).read_bytes()
+                candidate.write_bytes(original)
+                route = "/downloads/" + VSIX
+                for page in ("/inspector", "/pitch"):
+                    with urlopen(base + page, timeout=5) as response:
+                        self.assertIn(f'href="{route}"'.encode(), response.read())
+                with urlopen(base + "/api/health", timeout=5) as response:
+                    health = json.load(response)
+                    self.assertEqual(health["version"], "2.0.1")
+                    self.assertTrue(health["vsix_available"])
+                    self.assertTrue(health["release_ready"])
+                for method in ("GET", "HEAD"):
+                    with urlopen(Request(base + route, method=method), timeout=5) as response:
+                        self.assertEqual(response.url, base + route)
+                        self.assertEqual(response.headers.get_content_type(), "application/vsix")
+                        self.assertEqual(response.headers.get_filename(), VSIX)
+                        self.assertEqual(int(response.headers["Content-Length"]), len(original))
+                        self.assertEqual(response.headers["Cache-Control"], "no-store")
+                        self.assertEqual(response.read(), original if method == "GET" else b"")
+                for state in ("extension/patch_suggester.py", "extension/out/extension.js",
+                              "extension/package.json", "manifest", "missing_types", "truncated", "missing"):
+                    if state == "truncated":
+                        candidate.write_bytes(b"PK")
+                    elif state == "missing":
+                        candidate.unlink()
+                    else:
+                        with ZipFile(BytesIO(original)) as source, ZipFile(candidate, "w") as out:
+                            for name in source.namelist():
+                                if state == "missing_types" and name == "[Content_Types].xml":
+                                    continue
+                                data = source.read(name)
+                                if state == "manifest" and name == "extension.vsixmanifest":
+                                    data = data.replace(b'Id="solguard-vscode"', b'Id="wrong-extension"')
+                                out.writestr(name, data + b" " if name == state else data)
+                    with self.subTest(state=state):
+                        with urlopen(base + "/api/health", timeout=5) as response:
+                            health = json.load(response)
+                        self.assertTrue(health["ok"])
+                        self.assertFalse(health["vsix_available"])
+                        self.assertFalse(health["release_ready"])
+                        for method in ("GET", "HEAD"):
+                            with self.assertRaises(HTTPError) as exc:
+                                urlopen(Request(base + route, method=method), timeout=5)
+                            with exc.exception as response:
+                                self.assertEqual(response.code, 404 if state == "missing" else 503)
 
     def test_runtime_inputs_and_listener(self):
         # Fast regression guard on hosts without a daemon. The image trial
@@ -75,7 +104,8 @@ class DockerRecipe(unittest.TestCase):
         recipe = (ROOT / "Dockerfile").read_text().replace("\\\n", " ")
         lines = recipe.rsplit("FROM ", 1)[1].splitlines()
         inputs = {src for line in lines if line.startswith("COPY ") for src in line.split()[1:-1]}
-        required = {*ASSETS.values(), "server.py", "rust_engine_bridge.py", "auditor.py",
+        required = {*ASSETS.values(), "vsix_release.py", "vscode-extension/out/*.js",
+                    "vscode-extension/package.json", "server.py", "rust_engine_bridge.py", "auditor.py",
                     "github_auditor.py", "gpu_triage.py", "patch_suggester.py", "rpc_inspector.py",
                     "rust_ast.py", "solguard_cli.py", "test_solguard.py", "benchmark/results.json",
                     "benchmark/cases/", "benchmark/external/external_comparison.json",
@@ -141,6 +171,33 @@ class Deployment(unittest.TestCase):
                             self.assertEqual(response.headers.get_filename(), VSIX)
                             self.assertEqual(response.headers["Cache-Control"], "no-store")
 
+    def test_download_matches_judge_docs(self):
+        with urlopen(self.base + "/downloads/" + VSIX, timeout=5) as response:
+            package = response.read()
+        digest = sha256(package).hexdigest()
+        for doc in ("README.md", "evidence/README.md"):
+            with self.subTest(doc=doc):
+                text = (ROOT / doc).read_text(encoding="utf-8")
+                self.assertIn(digest, text, f"{doc} must identify this download, even if public deployment differs")
+                self.assertIn(f"{len(package):,}", text)
+
+    def test_arithmetic_guidance_matches_both_engines(self):
+        methods = ("checked_add", "checked_sub", "checked_mul", "checked_div") * 2
+        statements = [f"    balance = balance {op} amount;" for op in "+-*/"]
+        statements.extend(f"    balance {op}= amount;" for op in "+-*/")
+        source = "\n".join(["pub fn apply(mut balance: u64, amount: u64) -> Result<()> {",
+                            *statements, "    Ok(())", "}"])
+        for engine in ("python", "rust-syn"):
+            scan = self.api("/api/audit", {"engine": engine, "filename": "lib.rs", "source": source})
+            items = {f["line"]: f for f in scan["findings"] if f["rule_id"] == "SOL-003"}
+            self.assertEqual(sorted(items), list(range(2, 10)))
+            for line, method in enumerate(methods, start=2):
+                with self.subTest(engine=engine, line=line):
+                    item = items[line]
+                    operation = f".{method}(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?"
+                    self.assertIn(operation, item["fix"])
+                    self.assertEqual(item["patch"]["patched_lines"], [f"    balance = balance{operation};"])
+
     def test_downloaded_scanner_without_checkout(self):
         # Run the JavaScript from the download in an empty workspace. Importing
         # the scanner from the source tree would hide missing Python modules.
@@ -171,6 +228,23 @@ class Deployment(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             report = json.loads(result.stdout)
             self.assertEqual(report["engine"], "python-stdlib")
+            def assert_guidance(scan):
+                arithmetic = {f["line"]: f for f in scan["findings"] if f["rule_id"] == "SOL-003"}
+                for line, method in ((14, "checked_sub"), (15, "checked_add"), (31, "checked_add")):
+                    item = arithmetic[line]
+                    self.assertTrue(item["fix"].startswith(f"Use `.{method}("), item["fix"])
+                    self.assertEqual(item["fix"].count("checked_"), 1)
+                    replacement, = item["patch"]["patched_lines"]
+                    self.assertIn(f".{method}(", replacement)
+                    self.assertFalse(replacement.strip().startswith("//"))
+                bindings = [f for f in scan["findings"] if f["rule_id"] == "SOL-002"]
+                self.assertTrue(bindings)
+                for item in bindings:
+                    self.assertIn("has_one = authority", item["fix"])
+                    self.assertNotIn("seeds", item["fix"])
+                    self.assertIn("has_one = authority", item["patch"]["unified_diff"])
+
+            assert_guidance(report)
             # The downloaded Quick Fix must match both engines serving this sample.
             def subtraction_patch(scan):
                 finding, = [f for f in scan["findings"] if f["rule_id"] == "SOL-003" and f["line"] == 14]
@@ -181,7 +255,9 @@ class Deployment(unittest.TestCase):
             self.assertNotIn("ErrorCode::MathOverflow", patch[0])
             for engine in ("python", "rust-syn"):
                 payload = {"engine": engine, "filename": target.name, "source": target.read_text()}
-                self.assertEqual(subtraction_patch(self.api("/api/audit", payload)), patch)
+                scan = self.api("/api/audit", payload)
+                self.assertEqual(subtraction_patch(scan), patch)
+                assert_guidance(scan)
 
     def test_unknown_path(self):
         for method in ("GET", "HEAD"):

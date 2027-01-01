@@ -1,9 +1,9 @@
 {
-  "deck_sha256": "f13e01e4d626f8a3c089f621b3ac2b74055777fcc657509854dac974482b3cf3",
+  "deck_sha256": "5223afea667dc8b813b28c6275db9a48e6b8633be3cb09aa5d1b8c85923e3bce",
   "captures": [
     {
       "file": "home-1440x900.png",
-      "sha256": "503deb599ef4a939b7aabfd636e6e775f5eb53f06f6cc0bf417148702a484d8e",
+      "sha256": "4501542afe5976ddcb7ab77ba0b1725843b34da5526746aad538e941dcaddaa2",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -14,7 +14,7 @@
     },
     {
       "file": "inspector-1440x900.png",
-      "sha256": "e42f7c379b27fdce9ca5a25b88534744c65567224079e5c563d301472f19829b",
+      "sha256": "2eeacf7d19c0e964bc327ac049a2872e6743996d458573f80f0b969c4b630360",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -69,7 +69,7 @@
     },
     {
       "file": "pitch-dx-1440x900.png",
-      "sha256": "3333f84a8d309cb59e47653768fc0e96a8479b2ff089bf55daf4fccf41274b19",
+      "sha256": "03d0dc04ee344e35492307dca0c04312f4fadad33eb3eef2c2e3a2db6a0b7e9d",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -91,7 +91,7 @@
     },
     {
       "file": "pitch-founder-1440x900.png",
-      "sha256": "de9512138127bd49668a11f8f54b7de778ed3443b0eb500db051296fcfa2fcb4",
+      "sha256": "13a7a7d445353efed657ed266f3daf3890568ecb12c8d6f1780e2003f0543515",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -102,7 +102,7 @@
     },
     {
       "file": "pitch-all-1440x900.png",
-      "sha256": "1f680e0026d986fc0df27e45fd793c2b5e736dfcf300c49f409bdb4c4e0dfdf3",
+      "sha256": "5706c00bcd0c497890e4f677554dee9e9be049ee19f857740b349aa4f35c43c9",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -113,7 +113,7 @@
     },
     {
       "file": "standalone-inspector-1440x900.png",
-      "sha256": "2b2cdb7b38f265582cb71be0ae39088bde8f1f8ccf61d200b3f7d45d5d126834",
+      "sha256": "c940e9d054c39110c5eb86473e251810ceb8df8c1442d09d24722a1b946e210b",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,
@@ -124,7 +124,7 @@
     },
     {
       "file": "home-390x844.png",
-      "sha256": "f21feca4b1f2aa3d9b552fefff4bde4cc67a58b304bb275d1d065078fc2f1929",
+      "sha256": "ea8dccf300a629d83e671208d0b4dfc1bc026fc944d7fc14044147a52ae104f6",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -135,7 +135,7 @@
     },
     {
       "file": "inspector-390x844.png",
-      "sha256": "4f3f0892dcb5bfd3643c2e05d1c587fd286e7cbae79e9fe7dfba26868a8aa1e6",
+      "sha256": "84e65a86cdc3e53938e05af5a120aa00dcf60ae76ec1960dba50d7508d389010",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -190,7 +190,7 @@
     },
     {
       "file": "pitch-dx-390x844.png",
-      "sha256": "7460a56443216b2235e7a756f74847dadc73a56d6d7e282e847833ba2c9bab22",
+      "sha256": "ad7f4476b26eb183feedbff0b49c8f1956c5520605698890b7f88843d89b285a",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -212,7 +212,7 @@
     },
     {
       "file": "pitch-founder-390x844.png",
-      "sha256": "eccbc800390f68bddef51d0bcc516b5a7b0c5ef8eb0baaec0109410595de6cc7",
+      "sha256": "35e670bd62e385d3ccfd59a13bff1a86358162e6489412a54f88e8c1d6dcbb6d",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -223,7 +223,7 @@
     },
     {
       "file": "pitch-all-390x844.png",
-      "sha256": "15689c1d2500bee4c29f32896a10aa2cc849bbcf2e4cc4f59ec044040c762e08",
+      "sha256": "f757994655b42581dd03e6f54ae37afbb92c932b9b1e093587c9f1f84d264fe6",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -234,7 +234,7 @@
     },
     {
       "file": "standalone-inspector-390x844.png",
-      "sha256": "469cdc92de56eba5ce5b3bc541733e4847926570230e8b3ad1dde21e15dccd06",
+      "sha256": "1b7250526fe931dc9c4247c6526e0825b2c2b2c92f8b84500763db8d9ceb7a8e",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,

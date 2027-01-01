@@ -19,7 +19,7 @@ _HEAD_TOKENS = (
     "Playwright",
     "google-chrome",
     "Chromium",
-    "benchmark_sandbox/real_corpus is optional",
+    "optional private corpus is skipped when absent",
     "bash verify.sh",
     "STUDIO_VERSION",
     "TOOL_VERSION",
@@ -116,13 +116,20 @@ class TestDocsContract(unittest.TestCase):
         for banned in _BANNED:
             self.assertNotIn(banned, lowered, banned)
 
-    def test_public_pitch_probe_stays_below_the_judge_head(self) -> None:
-        body = self.readme.split("## Install-Free Quickstart", 1)[1]
-        self.assertIn("outbox/r003_public_pitch.json", body)
-        self.assertIn("09:18", body)
-        self.assertIn("HTTP 404", body)
-        self.assertIn("`inspector_server.py` does not serve the `.vsix` archive", self.readme)
-        self.assertNotIn("HTTP 404", self.head)
+    def test_public_links_do_not_cite_stale_host_notes(self) -> None:
+        self.assertNotIn("outbox/", self.readme)
+        self.assertNotIn("benchmark_sandbox", self.readme)
+        self.assertNotIn("404", self.readme)
+        self.assertNotIn("pending", self.readme.lower())
+        self.assertNotIn("until rollout", self.readme.lower())
+        self.assertIn("https://solguard.dtmino.com/pitch", self.readme)
+        self.assertIn(
+            "https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix",
+            self.readme,
+        )
+        self.assertIn("e7fa8d2ab822bf0d", self.readme)
+        self.assertIn("](evidence/README.md)", self.readme)
+        self.assertTrue((ROOT / "evidence" / "README.md").is_file())
 
     def test_sol003_problems_text_matches_compilable_quick_fix(self) -> None:
         import sys

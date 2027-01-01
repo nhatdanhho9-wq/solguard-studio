@@ -39,7 +39,9 @@ form button{height:51px;display:flex;align-items:center;gap:10px;padding:0 26px;
 form button:hover{background:#1e3db9}
 .examples{margin:11px 0 25px;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
 .examples button{padding:6px 12px;border-color:transparent;background:transparent;font-weight:bold}
-.examples button:hover,.examples button[aria-pressed=true]{color:var(--blue);background:#1a3044}
+.examples button[aria-pressed=true]{color:var(--blue);background:#1a3044}
+.examples button[aria-pressed=true]{border-color:currentColor}
+@media (hover:hover){.examples button[aria-pressed=false]:hover{background:#142136;text-decoration:underline}}
 #message{color:var(--soft);margin-bottom:16px}
 #message[data-error=true]{color:#ff93a6}
 #message:empty,[hidden]{display:none!important}
@@ -162,7 +164,7 @@ html{color-scheme:dark}
 </head>
 <body>
 <header><div class="wrap">
-  <a class="brand" href="/"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path d="M18 2 32 7v10q-1 10-14 17Q5 27 4 17V7Z" fill="#678aff"/><path d="M11 11h15l-3 4H8zm1 7h15l-3 4H9z" fill="white"/></svg>SolGuard Studio</a>
+  <a class="brand" href="/"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path d="M18 2 32 7v10q-1 10-14 17Q5 27 4 17V7Z" fill="#678aff"/><path d="M11 11h15l-3 4H8zm1 7h15l-3 4H9z" fill="white"/></svg>SolGuard Studio v2.0.1</a>
   <nav class="header-nav" aria-label="Inspector navigation">
     <a class="header-link" id="studioLink" href="/">← Live Studio</a>
     <a class="header-link" id="vsixLink" href="/downloads/solguard-vscode-2.0.0.vsix" download>VS Code .vsix ↓</a>

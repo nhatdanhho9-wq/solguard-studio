@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Judge-path links in README.md and evidence/README.md stay resolvable and current."""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+README = ROOT / "README.md"
+EVIDENCE = ROOT / "evidence" / "README.md"
+
+_PRIVATE_IP = re.compile(
+    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|192\.168\.\d{1,3}\.\d{1,3}"
+    r"|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}"
+    r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b"
+)
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
+_BANNED = (
+    "outbox/",
+    "benchmark_sandbox",
+    "404",
+    "until rollout",
+    "after rollout",
+    "older version",
+)
+
+
+def _assign(source: str, name: str) -> str:
+    match = re.search(rf'^{re.escape(name)} = "([^"]+)"', source, re.M)
+    if match is None:
+        raise AssertionError(f"missing {name}")
+    return match.group(1)
+
+
+def _targets(text: str) -> list[str]:
+    found: list[str] = []
+    for target in _LINK.findall(text):
+        if target.startswith(("https://", "http://", "mailto:", "#")):
+            continue
+        found.append(target.split("?", 1)[0])
+    return found
+
+
+class TestReadmeLinks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.readme = README.read_text(encoding="utf-8")
+        cls.evidence = EVIDENCE.read_text(encoding="utf-8")
+        cls.head = "\n".join(cls.readme.splitlines()[:70])
+
+    def test_evidence_index_exists_and_is_linked(self) -> None:
+        self.assertGreater(EVIDENCE.stat().st_size, 500)
+        self.assertIn("](evidence/README.md)", self.head)
+        self.assertIn("https://solguard.dtmino.com/pitch", self.head)
+        self.assertIn("](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true)", self.head)
+        self.assertIn("python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown", self.head)
+        self.assertLess(self.head.index("bash verify.sh"), self.head.index("python3 server.py --host 127.0.0.1 --port 8080"))
+
+    def test_versions_match_source(self) -> None:
+        studio = _assign((ROOT / "server.py").read_text(encoding="utf-8"), "STUDIO_VERSION")
+        cli = _assign((ROOT / "solguard_cli.py").read_text(encoding="utf-8"), "TOOL_VERSION")
+        package = json.loads((ROOT / "vscode-extension" / "package.json").read_text(encoding="utf-8"))
+        extension = package["version"]
+        self.assertEqual((studio, cli, extension), ("2.0.1", "2.0.0", "2.0.0"))
+        for text in (self.head, self.evidence):
+            self.assertIn(f"v{studio}", text)
+            self.assertIn(f"v{cli}", text)
+            self.assertIn("solguard-vscode-2.0.0.vsix", text)
+        self.assertIn("Authority Inspector", self.head)
+        self.assertIn("e7fa8d2ab822bf0d", self.readme)
+        self.assertIn("e7fa8d2ab822bf0d", self.evidence)
+        self.assertIn("55,811", self.readme)
+
+    def test_no_stale_internal_paths(self) -> None:
+        for label, text in (("README.md", self.readme), ("evidence/README.md", self.evidence)):
+            for banned in _BANNED:
+                self.assertNotIn(banned, text, f"{label} contains {banned!r}")
+            hits = _PRIVATE_IP.findall(text)
+            self.assertEqual(hits, [], f"private LAN IPs in {label}: {hits}")
+
+    def test_relative_links_resolve(self) -> None:
+        for base, text in ((ROOT, self.readme), (EVIDENCE.parent, self.evidence)):
+            for target in _targets(text):
+                path = (base / target).resolve()
+                self.assertTrue(path.is_file() or path.is_dir(), f"missing {target} from {base}")
+                self.assertTrue(str(path).startswith(str(ROOT)), target)
+
+
+if __name__ == "__main__":
+    unittest.main()

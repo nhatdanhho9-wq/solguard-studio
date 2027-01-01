@@ -187,6 +187,7 @@ declare module "vscode" {
   }
 
   export namespace workspace {
+    export const textDocuments: readonly TextDocument[];
     export const workspaceFolders: readonly WorkspaceFolder[] | undefined;
     export function getConfiguration(section?: string): WorkspaceConfiguration;
     export function onDidOpenTextDocument(listener: (doc: TextDocument) => unknown): Disposable;

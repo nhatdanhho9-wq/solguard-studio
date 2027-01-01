@@ -1,18 +1,18 @@
 {
-  "utc": "2027-01-01T11:58:04.398821+00:00",
+  "utc": "2027-01-01T14:44:28.108227+00:00",
   "vscode": "1.151.1",
   "version": "2.0.0",
   "engine": "python",
-  "vsix_sha256": "e7fa8d2ab822bf0dad6cd3433a4c4f6af74c40d397a484dd2520c3a376480df2",
+  "vsix_sha256": "986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e",
   "installed": {
+    "extension/auditor.py": "f738e55d1dae0583f6070a046f56bb21a7096c3a2dd77e1912505375d36a28d0",
     "extension/out/codeActions.js": "bcc87ddf63217feda8ed3a7725793c9b302f4033a23675ff4a5d81849f047ccb",
-    "extension/out/extension.js": "4b785c6a90fdd986f5b8937017be26585e88039947eb51826e138e91258f263f",
+    "extension/out/extension.js": "c5b7fc51897ffbcafcd763aa7efe7cf33e23248b8b73e0493f5d58f9968f9f6d",
     "extension/out/hover.js": "3550a3bf2d2e8e500a196c262309f204ed48724656ebc8d9fd82cfd05481b723",
     "extension/out/scanner.js": "8d4a31cff7b052cc5a9383b7b6dc6a61d62ca2e4a392c224eaea0397b06f408a",
-    "extension/auditor.py": "c6843160db9617932017f5314e3c9623e5d68dd03ac6c392dc8f6c29940b880a",
-    "extension/patch_suggester.py": "57bf415bd65621601e90c23c28ba85b497d09e6cfd82f45a801e3edd4ab57208",
-    "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23",
-    "extension/rust_ast.py": "a79515888f45956c049f9997277a89a5f9617aed32a66bdd5b7f16d2a99fecd1"
+    "extension/patch_suggester.py": "a5be3dc711ce6e25e69818cf2ab69aa7331ceaf5c1e0f9773af24b307b9f5597",
+    "extension/rust_ast.py": "a79515888f45956c049f9997277a89a5f9617aed32a66bdd5b7f16d2a99fecd1",
+    "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23"
   },
   "before_sha256": "64c35ed16f1345f26e349bf70b40ac80c59d1c31479d6647694a18775ba4d4e4",
   "saved_line_14": "        vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
@@ -35,10 +35,10 @@
     }
   ],
   "screenshots": {
-    "vscode-ready-1440x900.png": "58147070d73220b395de03d1ddb8a66b22c1dfbcfc113b9f3680bca16fa5a646",
-    "vscode-installed-1440x900.png": "9c3fbf58e3618b09fc235a8220f9c78c2961517db62a7165b20b3ff3d8c6e565",
-    "vscode-hover-1440x900.png": "a0b1a89514cd09d075b9800df446851545ba1178a2863a91daf9af534de2ba1b",
-    "vscode-quick-fix-1440x900.png": "5b0a3310564891b454a3f4ef8b24513f3be8e4ad37b3c47d9c94764f3a4fc03c",
-    "vscode-fixed-1440x900.png": "93037dcd5589495537277988e590b2536be6cdc48cbc316ec45dd61d88d129f7"
+    "vscode-ready-1440x900.png": "0dc9543d4b396f9d419e1be1d410a491488f2d59dd3ac78c926f693a794527f0",
+    "vscode-installed-1440x900.png": "33594644367d64c056c70070989c5a966b354d45f796877845fdaa6ca99ae0de",
+    "vscode-hover-1440x900.png": "ed3d4b7b1071897d394ad2271e5f95b4c425aaf507f00098ffd5f718adf4a61f",
+    "vscode-quick-fix-1440x900.png": "33c625f224451e3964ae149663b296d25f4d799c4648d9b45d106178bd8d3ee6",
+    "vscode-fixed-1440x900.png": "d12a70b7e74e090ce85a265007041bb7641b9a59455c4f032f2acbdf07a64b9d"
   }
 }

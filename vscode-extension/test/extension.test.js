@@ -219,7 +219,6 @@ async function run() {
 
   const ext = require(path.join(EXT_ROOT, "out", "extension.js"));
   const context = { subscriptions: [], extensionPath: EXT_ROOT };
-  const api = ext.activate(context);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "solguard-vscode-test-"));
   const vulnPath = path.join(tmpDir, "vuln_vault.rs");
@@ -270,6 +269,17 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
 
   // 1. Audit vulnerable Anchor program
   const vulnDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range);
+  // onLanguage:rust may activate after the first document-open event.
+  mock.workspace.textDocuments = [vulnDoc];
+  mock.window.activeTextEditor = { document: vulnDoc };
+  const api = ext.activate(context);
+  assert(mock._state.statusBarItems[0].text.includes("Auditing"), "File already open at activation was skipped");
+  const deadline = Date.now() + 30000;
+  while (!mock._state.diagnosticMap.has(vulnPath) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert(mock._state.diagnosticMap.get(vulnPath)?.some(d => d.code.value === "SOL-003"),
+    "Expected Problems before any save or manual command");
   const vulnReport = await api.auditDocument(vulnDoc);
   assert(vulnReport, "Expected non-null vulnerable audit report");
   assert(vulnReport.total_findings >= 3, `Expected >= 3 findings, got ${vulnReport.total_findings}`);
@@ -506,9 +516,15 @@ pub struct CheckRent<'info> {
     `Expected Python SOL-003 patch/fix parity with ProgramError::ArithmeticOverflow, got ${JSON.stringify(pySol003)}`
   );
 
+  mock.workspace.getConfiguration = () => ({
+    get: (key, defaultValue) => key === "auditOnSave" ? false : defaultValue,
+  });
+  const disabled = ext.activate({ subscriptions: [], extensionPath: EXT_ROOT });
+  assert(mock._state.statusBarItems.at(-1).text.includes("Ready"), "Disabled startup audit must stay idle");
+  assert.strictEqual(disabled.findingsStore.size, 0);
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log(
-    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-003,SOL-011,SOL-013) hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
+    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-003,SOL-011,SOL-013) startup_scan=OK hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
   );
 }
 

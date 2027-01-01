@@ -247,7 +247,7 @@ def _raw_line(lines: List[str], idx1: int) -> str:
 # Compound `+=`/`-=`/`*=`/`/=` (no spaces) and `x = x + y` both count.
 # `(?<![=!<>])` keeps `==`, `!=`, `<=`, `>=` from looking like assignment.
 ARITH_ASSIGN_RE = re.compile(
-    r"(?:(?<![=!<>])=(?!=)[^;]*(?:\s[\+\-\*\/]\s|\+\+|--)|(?<![=!<>])[\+\-\*\/]=(?!=))"
+    r"(?:(?<![=!<>])=(?!=)[^;]*?\s(?P<binary>[+*/-])\s|(?<![=!<>])(?P<compound>[+*/-])=(?!=))"
 )
 FINANCIAL_VAR_RE = re.compile(r"\b(?:balance|amount|lamports|supply|shares|total_\w+|reward\w*)\b")
 CHECKED_ARITH_RE = re.compile(r"\b(?:checked_(?:add|sub|mul|div)|saturating_)\w*\s*\(")
@@ -953,6 +953,8 @@ def _collect_findings_for_source(
                 and not _is_bound_to_signer_via_sibling(st, fname)
                 and not any(t in ftype for t in ("TokenAccount", "Mint", "AssociatedTokenAccount"))
             ):
+                signer = next((sf["name"] for sf in st["fields"]
+                               if _is_signer_enforced(sf.get("attrs", []), sf["ty"])), "authority")
                 findings.append({
                     "rule_id": "SOL-002",
                     "severity": "CRITICAL",
@@ -961,7 +963,7 @@ def _collect_findings_for_source(
                     "file": filename,
                     "snippet": snippet,
                     "root_cause": f"Mutable state account `{fname}` (`{ftype}`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
-                    "fix": f"Add `#[account(mut, seeds = [b\"{fname}\", authority.key().as_ref()], bump = {fname}.bump, has_one = authority)]`.",
+                    "fix": f"Add `has_one = {signer}` to the account constraints and require `{signer}` to sign.",
                 })
 
             # SOL-004A: Untyped Program Account in Accounts struct
@@ -1151,7 +1153,10 @@ def _collect_findings_for_source(
                     })
 
         # SOL-003: Unchecked arithmetic on financial state variable
-        if FINANCIAL_VAR_RE.search(code) and ARITH_ASSIGN_RE.search(code) and not CHECKED_ARITH_RE.search(code):
+        if FINANCIAL_VAR_RE.search(code) and (arith := ARITH_ASSIGN_RE.search(code)) and not CHECKED_ARITH_RE.search(code):
+            op = arith["binary"] or arith["compound"]
+            method = {"+": "checked_add", "-": "checked_sub", "*": "checked_mul", "/": "checked_div"}[op]
+            rhs = code[arith.end():].split(";", 1)[0].strip() or "rhs"
             findings.append({
                 "rule_id": "SOL-003",
                 "severity": "HIGH",
@@ -1160,7 +1165,7 @@ def _collect_findings_for_source(
                 "file": filename,
                 "snippet": snippet,
                 "root_cause": "Rust release builds (default in `cargo build-sbf` unless `overflow-checks = true`) wrap integer overflow/underflow silently, allowing balance wrap-around to `u64::MAX`.",
-                "fix": "Use `.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` or `.checked_add(...)`, and set `overflow-checks = true` in `Cargo.toml`.",
+                "fix": f"Use `.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` and set `overflow-checks = true` in `Cargo.toml`.",
             })
 
         # SOL-005: Non-canonical PDA via create_program_address without find_program_address

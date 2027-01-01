@@ -1,3 +1,27 @@
+# SolGuard Real-World Corpus Benchmark
+
+**Status:** CURRENT. The 2026-12-25 snapshot in Appendix A is SUPERSEDED. Quote the ledger below, not that snapshot.
+
+This file is the 111-file corpus ledger. Labeled F1 stays in `benchmark/RESULTS.md` §0.A and `benchmark/results.json` `slices`. Wall-clock is not averaged. Each row is one engine, one corpus, and one saved run.
+
+Saved SolGuard `_real_corpus.log` files store rule totals only. They do not store file or line. This report does not assign true-positive or false-positive labels to findings that the logs do not locate.
+
+## Current corpus ledger
+
+README, the pitch deck, and Studio Tab 3 round only the `external-paired` row: Python `1825.49 ms` displays as `1.83s` (4 findings) and Rust `146.96 ms` displays as `147 ms` (6 findings). They do not display the `python-labeled-rerun` clock. `LOC` is `n/a` on the paired logs because those logs do not record lines. `9768` is `benchmark/results.json` `real_corpus.lines_scanned`.
+
+| Run | Source | Log | generated_at | Engine | Files | LOC | Elapsed ms | Findings |
+|---|---|---|---|---|---:|---:|---:|---|
+| `external-paired` | `benchmark/external/external_comparison.json` | `benchmark/external/logs/solguard-rust-ast/_real_corpus.log` | `2026-12-30 02:16:59 +07` | `solguard-rust-ast` | 111 | n/a | 146.96 | 6 (SOL-003:3, SOL-008:2, SOL-009:1) |
+| `external-paired` | `benchmark/external/external_comparison.json` | `benchmark/external/logs/solguard/_real_corpus.log` | `2026-12-30 02:16:59 +07` | `solguard` | 111 | n/a | 1825.49 | 4 (SOL-003:1, SOL-008:2, SOL-009:1) |
+| `python-labeled-rerun` | `benchmark/results.json` | `n/a` | `2026-12-30 02:27:36 +07` | `python-stdlib` | 111 | 9768 | 1722.67 | 4 (SOL-003:1, SOL-008:2, SOL-009:1) |
+
+Python findings stay 4 on both saved runs (`SOL-003`: 1, `SOL-008`: 2, `SOL-009`: 1). Rust `syn 2.0` on the paired run is 6 (`SOL-003`: 3, `SOL-008`: 2, `SOL-009`: 1). `SOL-003` is present on every current row. The later Python harness has no separate corpus log. Its record is `benchmark/results.json`.
+
+## Appendix A — SUPERSEDED 2026-12-25 snapshot
+
+**SUPERSEDED.** The text below is the 2026-12-25 CLI pass. It is not the current corpus result. Current counts are the ledger above.
+
 # SolGuard Real-World Corpus Benchmark & False-Positive Audit Report
 
 - **Generated (UTC):** `2026-12-25T13:39:45.522811+00:00`

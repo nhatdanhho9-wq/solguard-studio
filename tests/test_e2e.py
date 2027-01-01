@@ -48,6 +48,7 @@ class Gallery(unittest.TestCase):
                          "inspector-filter", "invalid-address", "../screenshots/inspector-retry",
                          "../screenshots/inspector-program", "../screenshots/inspector-fields",
                          "../screenshots/studio-github", "../screenshots/studio-github-error",
+                         "../screenshots/studio-github-findings", "../screenshots/studio-attack-path-gpu",
                          "../screenshots/studio-rules"):
                 self.assertIn(f"{name}-{w}x{h}.png", files)
         for row in report["actions"]:
@@ -199,10 +200,7 @@ class BrowserJourneys(unittest.TestCase):
                         page.wait_for_function("async key => await navigator.clipboard.readText() === key", arg=key)
                     self.assertTrue(page.locator('a[href$=".vsix"]').first.is_visible())
                     target = "/downloads/" + VSIX
-                    if host == self.harness.standalone_base_url:
-                        target = "https://solguard.dtmino.com" + target
-                    else:
-                        self.assertEqual(self.download('a[href$=".vsix"]'), (ROOT / "vscode-extension" / VSIX).read_bytes())
+                    self.assertEqual(self.download('a[href$=".vsix"]'), (ROOT / "vscode-extension" / VSIX).read_bytes())
                     self.assertEqual(page.get_attribute('a[href$=".vsix"]', "href"), target)
                     page.get_by_role("button", name="Jupiter v6").click()
                     page.wait_for_selector('#facts dt:text-is("ProgramData retry")', timeout=5000)
@@ -212,7 +210,63 @@ class BrowserJourneys(unittest.TestCase):
                     if host == self.harness.standalone_base_url:
                         self.check_frame("inspector-retry", source="demo_submission/inspector-jupiter-retry.json",
                                          info=f"Replay slot {retry['slot']}, ProgramData {retry['program_data_slot']}")
+                    self.assertIn("v2.0.1", page.inner_text("header"))
+                    page.fill("#rpcAddr", "invalid")
+                    self.assertEqual(page.locator('#presets [aria-pressed=true]').count(), 0)
+                    page.unroute("**/api/inspect-rpc")
+                    page.press("#rpcAddr", "Enter")
+                    page.wait_for_selector('#message[data-error=true]')
+                    self.assertEqual(page.locator('#presets [aria-pressed=true]').count(), 0)
+                    self.assertFalse(page.is_visible("#report"))
                     page.context.close()
+
+    def test_rpc_groups_filter_and_download(self):
+        mint = snapshot("pyusd")
+        for width, height in VIEWPORTS:
+            with self.subTest(width=width):
+                page = self.visit(width, height)
+                page.route("**/api/inspect-rpc", lambda r: r.fulfill(json=mint))
+                page.goto(self.harness.base_url)
+                page.wait_for_selector("#findingsList .finding")
+                page.click("#tabBtnRpc")
+                page.locator("#presetBtns").get_by_text("PYUSD", exact=True).click()
+                page.wait_for_selector("#rpcChecks .finding")
+                for address in (mint["mint_authority"], mint["freeze_authority"]):
+                    self.assertEqual(page.inner_text("#rpcChecks").count(address), 1)
+                for check in mint["checks"]:
+                    self.assertIn(check["title"], page.inner_text("#rpcChecks"))
+                page.locator("#rpcFilter").press_sequentially("Freeze")
+                self.assertIn("Freeze authority", page.inner_text("#rpcChecks"))
+                self.assertNotIn("Mint authority", page.inner_text("#rpcChecks"))
+                self.assertEqual(json.loads(self.download("#rpcDownload")), mint)
+                page.fill("#rpcAddr", "invalid")
+                self.assertFalse(page.is_visible("#rpcDownload"))
+                self.assertEqual(page.inner_text("#rpcChecks"), "")
+                self.assertEqual(self.console + self.exceptions, [])
+                page.context.close()
+
+    def test_offline_feedback(self):
+        for width, height in VIEWPORTS:
+            with self.subTest(width=width):
+                page = self.visit(width, height)
+                sent = []
+                page.on("request", lambda r: sent.append(r.url) if r.url.endswith("/api/gpu-triage") else None)
+                page.goto(self.harness.base_url)
+                page.wait_for_selector("#findingsList .finding")
+                self.assertTrue(page.is_visible("#sourceHint"))
+                self.assertTrue(page.eval_on_selector("#code", """el => {
+                    const style = getComputedStyle(el);
+                    const lines = (el.clientHeight - parseFloat(style.paddingTop)
+                        - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
+                    return Number.isInteger(lines) && el.scrollHeight > el.clientHeight;
+                }"""))
+                if "Offline" in page.inner_text("#gpuStatusPill"):
+                    page.locator("#findingsList .gpu-help").first.click()
+                    self.assertIn("offline", page.inner_text("#offline_aud_0"))
+                    self.assertTrue(page.is_disabled("#gpubtn_aud_0"))
+                    self.assertFalse(sent)
+                self.assertEqual(self.console + self.exceptions, [])
+                page.context.close()
 
     def test_github_empty_input(self):
         for width, height in VIEWPORTS:
@@ -221,6 +275,10 @@ class BrowserJourneys(unittest.TestCase):
                 page.goto(self.harness.base_url)
                 page.wait_for_selector("#findingsList .finding")
                 page.click("#tabBtnGithub")
+                for field in ("ghUrl", "ghSubdir", "ghBranch", "ghEngine"):
+                    label = page.locator(f'label[for="{field}"]')
+                    self.assertTrue(label.is_visible())
+                    self.assertTrue(label.inner_text().strip())
                 page.fill("#ghUrl", "")
                 page.click("#btnAuditGithub")
                 page.wait_for_selector("#ghFindingsList .finding", timeout=5000)
@@ -254,14 +312,28 @@ class BrowserJourneys(unittest.TestCase):
                 page.wait_for_selector("#findingsList .finding")
                 page.click("#tabBtnBenchmark")
                 page.wait_for_selector("#benchToolsTableWrap tbody tr")
-                for key, expected in [
-                    ("in_scope_idiomatic", "100.0%"),
-                    ("all_idiomatic", "100.0%"),
-                    ("sealevel_attacks_all", "96.3%"),
-                    ("all_cases_incl_manual_secure", "98.8%"),
+                for key, expected, count, tp, fp in [
+                    ("in_scope_idiomatic", "100.0%", 81, 42, 0),
+                    ("all_idiomatic", "100.0%", 81, 42, 0),
+                    ("sealevel_attacks_all", "96.3%", 35, 13, 1),
+                    ("all_cases_incl_manual_secure", "98.8%", 92, 42, 1),
                 ]:
                     page.select_option("#benchSliceSel", key)
-                    rows = page.locator("#benchToolsTableWrap tbody tr").filter(has_text="SolGuard")
+                    kpis = page.inner_text("#benchKpiGrid")
+                    self.assertIn(f"{count} cases", kpis)
+                    self.assertIn(f"{expected} (TP={tp}, FP={fp})", kpis)
+                    table = page.locator("#benchToolsTableWrap")
+                    self.assertIn("IDL 0.30", table.inner_text())
+                    all_rows = table.locator("tbody tr")
+                    self.assertEqual(all_rows.count(), 8)
+                    for row in all_rows.all():
+                        blocked = "Blocked" in row.inner_text()
+                        expected_run = f"{0 if blocked else count}/{count}"
+                        star = "*" if "Anchor Sentinel" in row.inner_text() else ""
+                        self.assertEqual(row.locator("td").nth(1).inner_text(), expected_run + star)
+                        if blocked:
+                            self.assertIn("failed", row.locator("td").nth(9).inner_text().lower())
+                    rows = all_rows.filter(has_text="SolGuard")
                     self.assertEqual(rows.count(), 2)
                     for row in rows.all():
                         self.assertEqual(row.locator("td").nth(8).inner_text().strip(), expected)
@@ -284,6 +356,13 @@ class BrowserJourneys(unittest.TestCase):
                     command = button.evaluate("b => b.previousElementSibling.textContent")
                     button.click()
                     page.wait_for_function("async s => await navigator.clipboard.readText() === s", arg=command)
+                trial = page.inner_text("#cliTrial")
+                self.assertLess(trial.index("cargo build --release"), trial.index("--engine rust-syn"))
+                self.assertNotIn("install-pre-commit", trial)
+                self.assertNotIn("pr_comment_bot", trial)
+                page.click("#optionalHook summary")
+                self.assertIn("bash scripts/install-pre-commit.sh", page.inner_text("#optionalHook"))
+                page.click("#optionalHook summary")
                 archive = self.download("#btnDownloadVsix")
                 self.assertEqual(archive, (ROOT / "vscode-extension" / VSIX).read_bytes())
                 page.eval_on_selector("#testOutput", "el => el.scrollTop=el.scrollHeight")
@@ -338,10 +417,12 @@ class BrowserJourneys(unittest.TestCase):
         self.assertEqual(page.locator(".node a").inner_text(), program["upgrade_authority"])
         self.check_text_bounds(".node a, #account, #facts a code")
         self.check_frame("inspector-program", info=f"Jupiter v6 slot {program['slot']}, ProgramData {program['program_data_slot']}")
+        page.click("#rpcAddr")
         page.fill("#rpcAddr", "invalid")
         page.press("#rpcAddr", "Enter")
         page.wait_for_selector('#message:text("Base58")')
         self.assertFalse(page.is_visible("#report"))
+        self.assertEqual(page.locator('#presets [aria-pressed=true]').count(), 0)
         self.check_frame("invalid-address", info=page.inner_text("#message"), full=False)
 
     def live_studio(self, width):
@@ -353,6 +434,9 @@ class BrowserJourneys(unittest.TestCase):
         page.wait_for_selector("#sevCounts .b-rust")
         if width == 1440:
             self.check_frame("studio-auditor", info=page.inner_text("#auditMeta"), full=False)
+        if "Offline" in page.inner_text("#gpuStatusPill"):
+            page.locator("#findingsList .gpu-help").first.click()
+            self.assertIn("offline", page.inner_text("#offline_aud_0"))
         self.check_frame("studio-attack-path-gpu", info=page.inner_text("#gpuStatusPill"))
         for button, name, marker in [
             ("Sec", "hardened", "#sevCounts .b-pass"),
@@ -379,6 +463,17 @@ class BrowserJourneys(unittest.TestCase):
         page.wait_for_selector("#ghSummaryGrid")
         self.assertIn(result["repo"]["commit_short"], page.inner_text("#ghSummaryGrid"))
         self.check_frame("studio-github", info=page.inner_text("#ghSummaryGrid"), through="#ghToolbar")
+        # Exercise known labeled fixtures in the project itself.
+        page.fill("#ghUrl", "https://github.com/nhatdanhho9-wq/solguard-studio")
+        page.fill("#ghSubdir", "benchmark/cases/sealevel_attacks/0-signer-authorization__insecure")
+        with page.expect_response("**/api/audit-github", timeout=60000) as response:
+            page.click("#btnAuditGithub")
+        labeled = response.value.json()
+        self.assertTrue(labeled["ok"], labeled.get("error"))
+        page.wait_for_selector('#ghFindingsList [data-rule="SOL-001"]')
+        self.assertIn(labeled["repo"]["commit_short"], page.inner_text("#ghSummaryGrid"))
+        self.check_frame("studio-github-findings", info=page.inner_text("#ghSummaryGrid"),
+                         through="#ghFindingsList .finding:first-child")
         for label in ("BONK", "PYUSD", "Jupiter v6"):
             with page.expect_response("**/api/inspect-rpc") as response:
                 if label == "BONK":

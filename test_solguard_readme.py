@@ -27,7 +27,7 @@ _REQUIRED_IN_HEAD = (
     "demo_submission/REAL_WORLD_AUDIT_REPORT.md",
     "solguard-vscode-2.0.0.vsix",
     "python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown",
-    "benchmark_sandbox/real_corpus is optional",
+    "optional private corpus is skipped when absent",
     "bash verify.sh",
     "python3 server.py --host 127.0.0.1 --port 8080",
     "100% F1",

@@ -20,10 +20,7 @@ import re
 import subprocess
 import sys
 import time
-import zipfile
-import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from io import BytesIO
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -51,6 +48,7 @@ from rust_engine_bridge import (
     get_rust_engine_rules,
 )
 from solguard_cli import RULES_CATALOG, TOOL_VERSION
+from vsix_release import VSIX_PATH, read_vsix
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB guard
 EXT_BENCH_JSON = ROOT / "benchmark" / "external" / "external_comparison.json"
@@ -65,24 +63,10 @@ HTML_ROUTES = {
     "/pitch": PITCH_PATH,
 }
 STUDIO_VERSION = "2.0.1"
-VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
 
 
 def _read_vsix() -> Optional[bytes]:
-    """A partial rollout can leave an older scanner under the same filename."""
-    try:
-        data = VSIX_PATH.read_bytes()
-        with zipfile.ZipFile(BytesIO(data)) as package:
-            for name in ("extension.vsixmanifest", "extension/package.json", "extension/out/extension.js",
-                         "extension/out/scanner.js", "extension/out/codeActions.js", "extension/out/hover.js"):
-                if not package.read(name):
-                    return None
-            for name in ("auditor.py", "patch_suggester.py", "rust_engine_bridge.py", "rust_ast.py"):
-                if package.read("extension/" + name) != (ROOT / name).read_bytes():
-                    return None
-        return data
-    except (OSError, KeyError, zipfile.BadZipFile, zlib.error, RuntimeError, EOFError):
-        return None
+    return read_vsix(VSIX_PATH)
 
 
 _GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}

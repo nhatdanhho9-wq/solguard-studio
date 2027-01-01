@@ -49,7 +49,7 @@ class TestPitch(unittest.TestCase):
                                     self.assertEqual(content, DECK.read_bytes() if method == "GET" else b"")
                                 else:
                                     self.assertIn(b'id="deckStudioLink" href="https://solguard.dtmino.com/"', content)
-                                    self.assertEqual(content.count(b'href="https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix"'), 2)
+                                    self.assertEqual(content.count(b'href="/downloads/solguard-vscode-2.0.0.vsix"'), 2)
                                     self.assertNotIn(b'href="/"', content)
                         finally:
                             conn.close()

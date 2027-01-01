@@ -164,7 +164,7 @@ FIELD_LINE_RE = re.compile(
     r"^(?P<indent>\s*)(?P<vis>(?:pub(?:\([^)]*\))?\s+)?)(?P<name>[A-Za-z_]\w*)\s*:\s*(?P<ftype>[^=;{}/\n]*?[^\s,=;{}/\n])(?P<trail>\s*,?\s*(?://.*)?)$"
 )
 COMPOUND_ARITH_RE = re.compile(
-    r"^(?P<indent>\s*)(?P<lhs>[A-Za-z_][\w.]*)\s*(?P<op>\+=|-=|\*=|/=)\s*(?P<rhs>[^;]+);(?P<trail>.*)$"
+    r"^(?P<indent>\s*)(?P<lhs>[A-Za-z_][\w.]*|\*\*(?P<account>[A-Za-z_][\w.]*)\.lamports\.borrow_mut\(\))\s*(?P<op>\+=|-=|\*=|/=)\s*(?P<rhs>[^;]+);(?P<trail>.*)$"
 )
 BIN_ARITH_RE = re.compile(
     r"^(?P<indent>\s*)(?P<prefix>(?:let\s+(?:mut\s+)?)?[A-Za-z_][\w.]*\s*=\s*)(?P<left>[A-Za-z_][\w.()]*)\s+(?P<op>[+\-*/])\s+(?P<right>[^;]+);(?P<trail>.*)$"
@@ -398,7 +398,9 @@ def _patch_sol003(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
         method = op_map[m_comp.group("op")]
         lhs = m_comp.group("lhs")
         rhs = m_comp.group("rhs").strip()
-        patched = f"{m_comp.group('indent')}{lhs} = {lhs}.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{m_comp.group('trail')}"
+        account = m_comp.group("account")
+        value = f"{account}.lamports()" if account else lhs
+        patched = f"{m_comp.group('indent')}{lhs} = {value}.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{m_comp.group('trail')}"
         return idx0, idx0, [patched], "high", f"Replace unchecked `{m_comp.group('op')}` with `.{method}().ok_or(...)?`."
 
     m_bin = BIN_ARITH_RE.match(orig)
@@ -959,6 +961,11 @@ def build_attack_path(finding: Dict[str, Any], lines: Optional[List[str]] = None
     idx0 = min(len(lines) - 1, line_no - 1) if lines else -1
     ix, st, fl = _infer_attack_path_target(lines or [], idx0, finding)
     target_label = format_attack_path_target(ix, st, fl)
+    if rule_id in {"SOL-002", "SOL-003"} and finding.get("fix"):
+        tpl = {**tpl, "mitigation": finding["fix"]}
+        constraint = re.search(r"has_one = [\w]+|checked_(?:add|sub|mul|div)", finding["fix"])
+        if constraint:
+            tpl["missing_constraint"] = constraint.group()
     return {
         "rule_id": rule_id,
         "severity": str(finding.get("severity", "MEDIUM")).upper(),

@@ -15,7 +15,7 @@ code --install-extension solguard-vscode-2.0.0.vsix
 
 The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py`, and `rust_ast.py`. Python 3.11+ is enough for that engine. In **Preferences → Open User Settings**, set `solguard.cliDir` only when you want a full checkout that contains `solguard_cli.py` and the compiled `solguard-ast` binary. Set `solguard.pythonPath` if Python 3.11+ is unavailable as `python3`.
 
-After activation, the default checks run on open and save. If the status stays at **Ready**, save a Rust file or run **SolGuard: Audit Active Anchor File** and open **Problems**.
+Open a Rust file and check **Problems**. The extension scans files already open at activation and scans again on open and save. Turn off `solguard.auditOnSave` to scan only on demand with **SolGuard: Audit Active Anchor File**.
 
 ## Build & Verify
 ```bash

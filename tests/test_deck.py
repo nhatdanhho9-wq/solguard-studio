@@ -117,7 +117,9 @@ class DeckTests(unittest.TestCase):
                 page.wait_for_selector('#copyCommand:text-is("Copied")')
                 self.assertEqual(page.evaluate("navigator.clipboard.readText()"),
                                  "git clone https://github.com/nhatdanhho9-wq/solguard-studio.git "
-                                 "&& cd solguard-studio && bash verify.sh")
+                                 "&& cd solguard-studio && python3 -m venv .venv "
+                                 "&& .venv/bin/python -m pip install playwright "
+                                 "&& .venv/bin/playwright install chromium && bash verify.sh")
 
     def test_clipboard_denied_selects_full_command(self):
         page = self.slide(7)

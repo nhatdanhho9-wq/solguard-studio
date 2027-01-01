@@ -853,15 +853,18 @@ fn make_attr_fix_lines(
     }
 }
 
-fn suggest_checked_arith_line(raw: &str, op: &str) -> String {
-    let method = match op {
+fn checked_method(op: &str) -> &'static str {
+    match op {
         "+" | "+=" => "checked_add",
         "-" | "-=" => "checked_sub",
         "*" | "*=" => "checked_mul",
         "/" | "/=" => "checked_div",
-        _ => "checked_add",
-    };
+        _ => unreachable!("parser only records arithmetic operators"),
+    }
+}
 
+fn suggest_checked_arith_line(raw: &str, op: &str) -> String {
+    let method = checked_method(op);
     // Scope rewrite to the enclosing statement bounded by `{`, `}`, `;` so compact lines stay valid Rust
     if let Some(op_idx) = raw.find(op) {
         let stmt_start = raw[..op_idx]
@@ -886,8 +889,12 @@ fn suggest_checked_arith_line(raw: &str, op: &str) -> String {
                 let lhs = stmt[..rel_idx].trim();
                 let rhs = stmt[rel_idx + op.len()..].trim();
                 if !lhs.is_empty() && !rhs.is_empty() {
+                    let value = lhs.strip_prefix("**")
+                        .and_then(|s| s.strip_suffix(".lamports.borrow_mut()"))
+                        .map(|account| format!("{account}.lamports()"))
+                        .unwrap_or_else(|| lhs.to_string());
                     return format!(
-                        "{prefix}{lead_ws}{lhs} = {lhs}.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{tail}"
+                        "{prefix}{lead_ws}{lhs} = {value}.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;{tail}"
                     );
                 }
             }
@@ -1245,10 +1252,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                             .unwrap_or(false);
 
                     if !skip_publess_close {
-                        let addition = format!(
-                            "seeds = [b\"{}\", {}.key().as_ref()], bump = {}.bump, has_one = {}",
-                            f.name, first_signer_name, f.name, first_signer_name
-                        );
+                        let addition = format!("has_one = {first_signer_name}");
                         let new_attr = format!("#[account(mut, {})]", addition);
                         let fix_lines = make_attr_fix_lines(&snippet, &addition, &new_attr, None);
                         findings.push(Finding {
@@ -1267,10 +1271,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                                 "Mutable state account `{}` (`{}`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
                                 f.name, f.ty
                             ),
-                            fix: format!(
-                                "Add `#[account(mut, seeds = [b\"{}\", {}.key().as_ref()], bump = {}.bump, has_one = {})]`.",
-                                f.name, first_signer_name, f.name, first_signer_name
-                            ),
+                            fix: format!("Add `{addition}` to the account constraints and require `{first_signer_name}` to sign."),
                             fix_preview: make_unified_diff(
                                 fname_file,
                                 f.line,
@@ -1282,7 +1283,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                                 instruction: primary_ix.clone(),
                                 accounts_struct: Some(st.name.clone()),
                                 vulnerable_field: Some(f.name.clone()),
-                                missing_constraint: format!("has_one = {} / canonical seeds", first_signer_name),
+                                missing_constraint: addition,
                                 exploit_steps: vec![
                                     format!("Attacker signs with their own keypair and substitutes any victim `{}` account into `{}`.", f.account_inner_ty.as_deref().unwrap_or("Account"), f.name),
                                     format!("Anchor verifies only type discriminator & mutability, not ownership by `{}`.", first_signer_name),
@@ -1748,6 +1749,8 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                 }
                 sol003_lines.insert(ev.line);
                 let patched = suggest_checked_arith_line(&snippet, &ev.op);
+                let method = checked_method(&ev.op);
+                let rhs = ev.expr_str.split_once(&ev.op).map_or("rhs", |(_, rhs)| rhs.trim());
                 findings.push(Finding {
                     rule_id: "SOL-003".into(),
                     severity: Severity::High,
@@ -1761,14 +1764,14 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                         "Raw `{}` arithmetic in `{}` wraps silently on overflow/underflow in release Solana SBF builds (unless `overflow-checks = true`), allowing balance wrap-around to `u64::MAX`.",
                         ev.op, func.name
                     ),
-                    fix: "Use `.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` or `.checked_add(...)`, and set `overflow-checks = true` in `Cargo.toml`.".into(),
+                    fix: format!("Use `.{method}({rhs}).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` and set `overflow-checks = true` in `Cargo.toml`."),
                     fix_preview: make_unified_diff(fname_file, ev.line, &snippet, &[patched]),
                     confidence: "HIGH".into(),
                     attack_path: AttackPath {
                         instruction: Some(func.name.clone()),
                         accounts_struct: func.context_struct.clone(),
                         vulnerable_field: ev.lhs_idents.first().cloned(),
-                        missing_constraint: "checked_add / checked_sub / checked_mul".into(),
+                        missing_constraint: method.into(),
                         exploit_steps: vec![
                             format!("Attacker supplies crafted amount to `{}` triggering `{}` wrap-around.", func.name, ev.op),
                             "In release SBF bytecode, unsigned integer underflow wraps 0 - 1 to u64::MAX.".into(),

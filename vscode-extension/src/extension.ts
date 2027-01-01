@@ -70,15 +70,20 @@ export function activate(context: vscode.ExtensionContext): {
     };
   };
 
+  // Only the newest scan of an open file may update Problems.
+  const pending = new Map<string, symbol>();
   const auditDocument = async (doc: vscode.TextDocument): Promise<SolGuardReport | undefined> => {
     if (doc.languageId !== "rust" && !doc.fileName.endsWith(".rs")) {
       return undefined;
     }
     const cfg = getConfig();
+    const request = Symbol();
+    pending.set(doc.uri.fsPath, request);
     statusBar.text = "$(sync~spin) SolGuard: Auditing...";
     try {
       const liveBuffer = doc.isDirty ? doc.getText() : undefined;
       const report = await runSolGuardScan(doc.uri.fsPath, cfg.pythonPath, cfg.solguardDir, cfg.engine, liveBuffer);
+      if (pending.get(doc.uri.fsPath) !== request) return undefined;
       findingsStore.set(doc.uri.fsPath, report.findings);
       diagnostics.set(doc.uri, findingsToDiagnostics(doc, report.findings));
       const issueLabel = report.total_findings === 0 ? "Clean" : `${report.total_findings} issue(s)`;
@@ -90,6 +95,7 @@ export function activate(context: vscode.ExtensionContext): {
       );
       return report;
     } catch (err) {
+      if (pending.get(doc.uri.fsPath) !== request) return undefined;
       const msg = err instanceof Error ? err.message : String(err);
       statusBar.text = "$(warning) SolGuard: Error";
       output.appendLine(`[SolGuard Error] ${msg}`);
@@ -235,10 +241,18 @@ export function activate(context: vscode.ExtensionContext): {
       }
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => {
+      pending.delete(doc.uri.fsPath);
       diagnostics.delete(doc.uri);
       findingsStore.delete(doc.uri.fsPath);
     })
   );
+
+  // onLanguage:rust can fire after VS Code has already opened the first file.
+  if (getConfig().auditOnSave) {
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.uri.scheme === "file") void auditDocument(doc);
+    }
+  }
 
   return { auditDocument, findingsStore };
 }

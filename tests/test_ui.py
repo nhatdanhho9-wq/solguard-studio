@@ -178,16 +178,17 @@ class TestStudioAndInspectorUI(unittest.TestCase):
         page.route("**/api/inspect-rpc", _handle)
 
     def test_b1_b2_inspector_addresses_copy_and_vsix_link(self) -> None:
-        # Studio serves the downloadable .vsix package directly.
-        conn = HTTPConnection("127.0.0.1", self.studio_httpd.server_port, timeout=5)
-        try:
-            conn.request("GET", "/downloads/solguard-vscode-2.0.0.vsix")
-            resp = conn.getresponse()
-            body = resp.read()
-            self.assertEqual(resp.status, 200)
-            self.assertTrue(body.startswith(b"PK"), "VSIX download must be a valid ZIP archive")
-        finally:
-            conn.close()
+        # Both Studio and standalone Inspector serve the downloadable .vsix package directly.
+        for port in (self.studio_httpd.server_port, self.standalone_httpd.server_port):
+            conn = HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                conn.request("GET", "/downloads/solguard-vscode-2.0.0.vsix")
+                resp = conn.getresponse()
+                body = resp.read()
+                self.assertEqual(resp.status, 200, f"port={port}")
+                self.assertTrue(body.startswith(b"PK"), "VSIX download must be a valid ZIP archive")
+            finally:
+                conn.close()
 
         for server_name, base_url in (
             ("studio", self.studio_url),
@@ -202,13 +203,10 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     page.wait_for_selector("#report:not([hidden])")
                     page.wait_for_selector("#branches .node a")
 
-                    # #B2: Header contains Live Studio, VS Code .vsix download, and Pitch Deck unclipped
+                    # #B2: Header contains v2.0.1, Live Studio, same-host VS Code .vsix download, and Pitch Deck unclipped
                     expected_studio = "/" if server_name == "studio" else "https://solguard.dtmino.com/"
-                    expected_vsix = (
-                        "/downloads/solguard-vscode-2.0.0.vsix"
-                        if server_name == "studio"
-                        else "https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix"
-                    )
+                    expected_vsix = "/downloads/solguard-vscode-2.0.0.vsix"
+                    self.assertIn("v2.0.1", page.locator("header").inner_text())
                     self.assertEqual(page.locator("#studioLink").get_attribute("href"), expected_studio)
                     self.assertEqual(page.locator("#vsixLink").get_attribute("href"), expected_vsix)
                     self.assertEqual(page.locator("#pitchDeckLink").get_attribute("href"), "/pitch")
@@ -442,8 +440,10 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                 )
                 copy_btns.nth(1).click()
                 cli_copied = page.evaluate("navigator.clipboard.readText()")
+                self.assertIn("cargo build --release", cli_copied)
                 self.assertIn("--engine rust-syn", cli_copied)
                 self.assertIn("--fail-on high", cli_copied)
+                self.assertNotIn("install-pre-commit", cli_copied)
 
                 overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
                 self.assertLessEqual(overflow, 0)
@@ -698,9 +698,28 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     ).first
                     self.assertEqual(card.count(), 1, f"Missing SOL-003 line-14 card ({engine_label})")
                     fix_box_text = card.locator(".fix-box").inner_text()
+                    self.assertIn(".checked_sub(", fix_box_text, f"Line 14 must suggest checked_sub ({engine_label})")
                     self.assertIn(expected_err, fix_box_text, f"SOL-003 fix hint mismatch ({engine_label})")
                     self.assertNotIn("ErrorCode::InsufficientBalance", fix_box_text)
                     self.assertNotIn("ErrorCode::MathOverflow", fix_box_text)
+
+                    # Lines 15 (+ amount) and 31 (+=) must suggest checked_add, never checked_sub
+                    for add_line in (15, 31):
+                        add_card = page.locator(
+                            '#findingsList .finding[data-rule="SOL-003"]',
+                            has_text=f"vulnerable_vault.rs:{add_line}",
+                        ).first
+                        self.assertEqual(add_card.count(), 1, f"Missing SOL-003 line-{add_line} ({engine_label})")
+                        add_fix = add_card.locator(".fix-box").inner_text()
+                        self.assertIn(".checked_add(", add_fix, f"Line {add_line} must suggest checked_add ({engine_label})")
+                        self.assertNotIn("checked_sub", add_fix, f"Line {add_line} must not suggest checked_sub ({engine_label})")
+
+                    # SOL-002 fix text must match the has_one = authority patch preview (no stray seeds/bump)
+                    sol002_card = page.locator('#findingsList .finding[data-rule="SOL-002"]').first
+                    self.assertEqual(sol002_card.count(), 1, f"Missing SOL-002 card ({engine_label})")
+                    sol002_fix = sol002_card.locator(".fix-box").inner_text()
+                    self.assertIn("has_one = authority", sol002_fix)
+                    self.assertNotIn("seeds", sol002_fix)
                     card.get_by_role("button", name="Rust Fix Diff").click()
                     diff_panel = card.locator(".diff-panel")
                     self.assertTrue(diff_panel.is_visible(), f"SOL-003 diff panel hidden ({engine_label})")

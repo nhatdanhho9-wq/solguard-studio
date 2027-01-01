@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host gate #B3: SOL-003 quick fix must type-check on Anchor 0.31.1.
+"""Host gate #B3: SOL-003 quick fix must type-check on Anchor 0.31.1 and 0.32.1.
 
 `anchor_lang::prelude::*` already defines `ErrorCode`. A patch that writes
 `ErrorCode::MathOverflow` binds that framework enum, which has no such variant.
@@ -74,23 +74,33 @@ class QuickFixCompiles(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="solguard-qf-") as temp:
             crate = pathlib.Path(temp)
             (crate / "src").mkdir()
-            for name in ("Cargo.toml", "Cargo.lock"):
-                shutil.copyfile(FIXTURE / name, crate / name)
-            good = _cargo_check("\n".join(fixed) + "\n", crate)
-            self.assertEqual(
-                good.returncode,
-                0,
-                "anchor-lang rejected the saved quick fix\n"
-                + (good.stderr or good.stdout)[-4000:],
-            )
-            self.assertNotIn("could not compile", (good.stderr or "") + (good.stdout or ""))
+            # Compile the exact first edit and then both addition edits, including
+            # the lamport dereference where reusing the LHS would borrow twice.
+            all_fixed = fixed.copy()
+            findings = audit_anchor_source(source, "vulnerable_vault.rs")["findings"]
+            for line in (15, 31):
+                item, = [f for f in findings if f["rule_id"] == "SOL-003" and f["line"] == line]
+                addition = suggest_patch(source, item)
+                self.assertEqual((addition["start_line"], addition["end_line"]), (line, line))
+                replacement, = addition["patched_lines"]
+                self.assertIn(".checked_add(", replacement)
+                all_fixed[line - 1] = replacement
 
-            bad = _cargo_check("\n".join(broken) + "\n", crate)
-            noise = (bad.stderr or "") + (bad.stdout or "")
-            self.assertNotEqual(bad.returncode, 0, "ErrorCode::MathOverflow compiled, which hides #B3")
-            self.assertIn("error[E0599]", noise)
-            self.assertIn("MathOverflow", noise)
-            self.assertIn("ErrorCode", noise)
+            for version, fixture in (("0.31.1", FIXTURE), ("0.32.1", FIXTURE / "anchor-0.32.1")):
+                for name in ("Cargo.toml", "Cargo.lock"):
+                    shutil.copyfile(fixture / name, crate / name)
+                for edits, program in (("14", fixed), ("14,15,31", all_fixed)):
+                    with self.subTest(anchor=version, lines=edits):
+                        good = _cargo_check("\n".join(program) + "\n", crate)
+                        self.assertEqual(good.returncode, 0, (good.stderr or good.stdout)[-4000:])
+                        self.assertNotIn("could not compile", good.stderr + good.stdout)
+
+                bad = _cargo_check("\n".join(broken) + "\n", crate)
+                noise = (bad.stderr or "") + (bad.stdout or "")
+                self.assertNotEqual(bad.returncode, 0, "ErrorCode::MathOverflow compiled, which hides #B3")
+                self.assertIn("error[E0599]", noise)
+                self.assertIn("MathOverflow", noise)
+                self.assertIn("ErrorCode", noise)
 
 
 if __name__ == "__main__":

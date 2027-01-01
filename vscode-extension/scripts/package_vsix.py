@@ -86,19 +86,26 @@ def main() -> int:
     vsix_name = f"{pkg['name']}-{pkg['version']}.vsix"
     vsix_path = EXT_ROOT / vsix_name
 
-    with zipfile.ZipFile(vsix_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", CONTENT_TYPES_XML)
-        zf.writestr("extension.vsixmanifest", build_manifest(pkg))
-        zf.write(pkg_path, "extension/package.json")
-        zf.write(EXT_ROOT / "README.md", "extension/README.md")
-        zf.write(EXT_ROOT / "CHANGELOG.md", "extension/CHANGELOG.md")
-        zf.write(EXT_ROOT / "LICENSE", "extension/LICENSE.txt")
+    # Fixed metadata keeps the same bytes across clean checkouts and rebuilds.
+    with zipfile.ZipFile(vsix_path, "w") as zf:
+        def add(name: str, content: str | bytes) -> None:
+            info = zipfile.ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            zf.writestr(info, content, compress_type=zipfile.ZIP_DEFLATED)
+
+        add("[Content_Types].xml", CONTENT_TYPES_XML)
+        add("extension.vsixmanifest", build_manifest(pkg))
+        add("extension/package.json", pkg_path.read_bytes())
+        for name in ("README.md", "CHANGELOG.md"):
+            add(f"extension/{name}", (EXT_ROOT / name).read_bytes())
+        add("extension/LICENSE.txt", (EXT_ROOT / "LICENSE").read_bytes())
         for f in sorted(out_dir.rglob("*")):
             if f.is_file():
                 rel = f.relative_to(EXT_ROOT).as_posix()
-                zf.write(f, f"extension/{rel}")
+                add(f"extension/{rel}", f.read_bytes())
         for name in BUNDLED_PY:
-            zf.write(REPO_ROOT / name, f"extension/{name}")
+            add(f"extension/{name}", (REPO_ROOT / name).read_bytes())
 
     size_kb = vsix_path.stat().st_size / 1024.0
     print(f"Packaged VSIX: {vsix_path} ({size_kb:.1f} KiB)")
