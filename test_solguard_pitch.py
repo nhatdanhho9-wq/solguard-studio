@@ -19,6 +19,11 @@ SLIDES = ("overview", "problem", "benchmark", "protocols", "dx", "market", "foun
 SOURCE = "https://blog.colosseum.com/announcing-the-winners-of-the-solana-cypherpunk-hackathon/"
 
 
+def source_hashes():
+    return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+            for name in ("index.html", "inspector.html")}
+
+
 class TestPitch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -70,7 +75,17 @@ class TestPitch(unittest.TestCase):
         report = json.loads((proof / "viewport-report.json").read_text())
         self.assertEqual(report["deck_sha256"], hashlib.sha256(DECK.read_bytes()).hexdigest(),
                          "Deck changed. Refresh with SOLGUARD_PITCH_PROOF=evidence python3 -m unittest test_solguard_pitch")
+        self.assertCountEqual(
+            [row["file"] for row in report["captures"]],
+            [f"{name}-{size}.png" for size in ("1440x900", "390x844")
+             for name in ("home", "inspector", "standalone-inspector",
+                          *(f"pitch-{slide}" for slide in (*SLIDES, "all")))],
+        )
+        self.assertEqual(report["source_sha256"], source_hashes(),
+                         "Refresh Studio and Inspector screenshots with SOLGUARD_PITCH_PROOF=evidence.")
         for row in report["captures"]:
+            self.assertEqual(row["internal_px"], 0)
+            self.assertEqual(row["clipped"], [])
             self.assertTrue(row["javascript"])
             self.assertFalse(row["errors"])
             self.assertEqual(row["overflow_px"], 0)
@@ -130,6 +145,7 @@ class TestPitch(unittest.TestCase):
 
     def test_layout(self):
         self.output = os.environ.get("SOLGUARD_PITCH_PROOF")
+        sources = source_hashes()
         self.records = []
         with sync_playwright() as pw:
             browser = _launch_chromium(pw)
@@ -194,6 +210,8 @@ class TestPitch(unittest.TestCase):
                             page.close()
             browser.close()
         if self.output:
-            report = {"deck_sha256": hashlib.sha256(DECK.read_bytes()).hexdigest(), "captures": self.records}
+            self.assertEqual(sources, source_hashes(), "Studio or Inspector changed during capture")
+            report = {"deck_sha256": hashlib.sha256(DECK.read_bytes()).hexdigest(),
+                      "source_sha256": sources, "captures": self.records}
             (Path(self.output) / "viewport-report.json").write_text(json.dumps(report, indent=2) + "\n")
 

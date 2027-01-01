@@ -152,7 +152,13 @@ class TestPatchSuggester(unittest.TestCase):
         p1 = suggest_patch(src_inline, {"rule_id": "SOL-001", "file": "lib.rs", "line": 5, "title": "Signer", "fix": ""})
         self.assertEqual(p1["patched_lines"], ["    #[account(mut)] pub authority: Signer<'info>,"])
         p2 = suggest_patch(src_inline, {"rule_id": "SOL-002", "file": "lib.rs", "line": 4, "title": "Owner", "fix": ""})
-        self.assertEqual(p2["patched_lines"], ["    #[account(mut, has_one = authority)] pub vault: Account<'info, Vault>,"])
+        self.assertEqual(
+            p2["patched_lines"],
+            [
+                "    #[account(mut, has_one = authority)] pub vault: Account<'info, Vault>,",
+                "    #[account(mut)] pub authority: Signer<'info>,",
+            ],
+        )
         p10 = suggest_patch(src_inline, {"rule_id": "SOL-010", "file": "lib.rs", "line": 7, "title": "PDA", "fix": ""})
         self.assertEqual(p10["patched_lines"], ['    #[account(mut, seeds = [b"pool"], bump)] pub pool: Account<\'info, Pool>,'])
         p11 = suggest_patch(src_inline, {"rule_id": "SOL-011", "file": "lib.rs", "line": 11, "title": "Dup", "fix": ""})
@@ -217,39 +223,77 @@ class TestPrCommentBot(unittest.TestCase):
                 f"Expected 1-click GitHub suggestion on SOL-002: {sol002_comments}",
             )
 
-            # Scoped diff filtering test: if only the field line (not attribute line) changed, keep diff fallback safely
+            # Scoped diff filtering test: if only the field line (not full patch span) changed, keep diff fallback safely
             report = audit_anchor_source(SAMPLE_VULNERABLE_VAULT, "vault.rs")
-            sol002_finding = next(f for f in report["findings"] if f["rule_id"] == "SOL-002")
+            withdraw_sol002 = next(
+                f for f in report["findings"] if f["rule_id"] == "SOL-002" and "Withdraw.vault" in f["title"]
+            )
+            close_sol002 = next(
+                f for f in report["findings"] if f["rule_id"] == "SOL-002" and "CloseVault.vault" in f["title"]
+            )
             scoped_field_only = build_pr_review_payload(
                 report,
                 target_path=str(vuln_file),
-                changed_lines={"vault.rs": {sol002_finding["line"]}},
+                changed_lines={"vault.rs": {withdraw_sol002["line"]}},
                 fail_on="high",
             )
             self.assertEqual(len(scoped_field_only["comments"]), 1)
-            self.assertEqual(scoped_field_only["comments"][0]["line"], sol002_finding["line"])
+            self.assertEqual(scoped_field_only["comments"][0]["line"], withdraw_sol002["line"])
             self.assertIn("```diff", scoped_field_only["comments"][0]["body"])
 
-            # If both attribute and field lines changed, anchor 1-click suggestion on attribute line
+            # Multi-line SOL-002 patch on Withdraw.vault (lines 39..41): partial overlap falls back to diff,
+            # while full span emits GitHub multi-line 1-click suggestion (start_line=39, line=41).
+            scoped_partial_multi = build_pr_review_payload(
+                report,
+                target_path=str(vuln_file),
+                changed_lines={"vault.rs": {withdraw_sol002["line"] - 1, withdraw_sol002["line"]}},
+                fail_on="high",
+            )
+            self.assertEqual(len(scoped_partial_multi["comments"]), 1)
+            self.assertIn("```diff", scoped_partial_multi["comments"][0]["body"])
+
+            scoped_full_multi = build_pr_review_payload(
+                report,
+                target_path=str(vuln_file),
+                changed_lines={
+                    "vault.rs": {
+                        withdraw_sol002["line"] - 1,
+                        withdraw_sol002["line"],
+                        withdraw_sol002["line"] + 1,
+                    }
+                },
+                fail_on="high",
+            )
+            withdraw_multi = next(
+                c for c in scoped_full_multi["comments"] if "`SOL-002`" in c["body"] and "Withdraw.vault" in c["body"]
+            )
+            self.assertEqual(withdraw_multi.get("start_line"), withdraw_sol002["line"] - 1)
+            self.assertEqual(withdraw_multi.get("start_side"), "RIGHT")
+            self.assertEqual(withdraw_multi["line"], withdraw_sol002["line"] + 1)
+            self.assertIn("```suggestion", withdraw_multi["body"])
+            self.assertIn("has_one = authority", withdraw_multi["body"])
+            self.assertIn("pub authority: Signer<'info>,", withdraw_multi["body"])
+
+            # Single-line attribute patch on CloseVault.vault: both attribute+field and attr-only anchor on line - 1
             scoped_both = build_pr_review_payload(
                 report,
                 target_path=str(vuln_file),
-                changed_lines={"vault.rs": {sol002_finding["line"] - 1, sol002_finding["line"]}},
+                changed_lines={"vault.rs": {close_sol002["line"] - 1, close_sol002["line"]}},
                 fail_on="high",
             )
             self.assertEqual(len(scoped_both["comments"]), 1)
-            self.assertEqual(scoped_both["comments"][0]["line"], sol002_finding["line"] - 1)
+            self.assertEqual(scoped_both["comments"][0]["line"], close_sol002["line"] - 1)
             self.assertIn("```suggestion", scoped_both["comments"][0]["body"])
 
             # If ONLY the #[account(mut)] attribute line changed (e.g. PR dropped has_one), still flag & suggest on it
             scoped_attr_only = build_pr_review_payload(
                 report,
                 target_path=str(vuln_file),
-                changed_lines={"vault.rs": {sol002_finding["line"] - 1}},
+                changed_lines={"vault.rs": {close_sol002["line"] - 1}},
                 fail_on="high",
             )
             self.assertEqual(len(scoped_attr_only["comments"]), 1)
-            self.assertEqual(scoped_attr_only["comments"][0]["line"], sol002_finding["line"] - 1)
+            self.assertEqual(scoped_attr_only["comments"][0]["line"], close_sol002["line"] - 1)
             self.assertIn("```suggestion", scoped_attr_only["comments"][0]["body"])
             self.assertIn("has_one = authority", scoped_attr_only["comments"][0]["body"])
 

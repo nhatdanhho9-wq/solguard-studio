@@ -22,7 +22,38 @@ pub struct AuthState { pub authority: Pubkey }
 """
 
 
+RAW_AUTHORITY = """use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut)]
+    pub vault: Account<'info, VaultState>,
+    pub authority: AccountInfo<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
+"""
+
+
 class Sol002OwnerScope(unittest.TestCase):
+    def test_raw_authority_preview_changes_the_signer_type(self) -> None:
+        from patch_suggester import suggest_patch
+
+        report = audit_source_with_rust_engine(RAW_AUTHORITY, "withdraw.rs")
+        finding = next(item for item in report["findings"] if item["rule_id"] == "SOL-002")
+        edit = suggest_patch(RAW_AUTHORITY, finding)
+        joined = "\n".join(edit["patched_lines"])
+        self.assertIn("has_one = authority", joined)
+        self.assertIn("pub authority: Signer<'info>,", joined)
+        self.assertNotIn("AccountInfo", joined)
+        self.assertIn("Signer<'info>", finding["fix"])
+        self.assertNotIn("seeds", finding["fix"])
+        added = [
+            line[1:]
+            for line in finding["fix_preview"].splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
+        self.assertEqual(added, edit["patched_lines"])
+
     def test_rust_preview_refuses_self_has_one(self) -> None:
         report = audit_source_with_rust_engine(SELF_NAMED, "auth.rs")
         finding = next(

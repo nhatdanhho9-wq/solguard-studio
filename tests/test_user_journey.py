@@ -747,6 +747,83 @@ const { SolGuardCodeActionProvider } = require(path.join(extDir, 'out', 'codeAct
             self.assertEqual(clean_review["comments"], [])
             self.assertIn("Clean Pass", clean_review["body"])
 
+    def test_pre_commit_hook_e2e_and_no_stale_ready_workaround(self) -> None:
+        hook = ROOT / "scripts" / "solguard-pre-commit.sh"
+        self.assertTrue(hook.is_file(), f"Missing pre-commit hook: {hook}")
+
+        with tempfile.TemporaryDirectory(prefix="solguard-precommit-e2e-") as tmp:
+            repo = pathlib.Path(tmp)
+            prog_dir = repo / "programs" / "vault" / "src"
+            prog_dir.mkdir(parents=True)
+
+            def git(*args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=repo,
+                    env=dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull),
+                    text=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                return proc.stdout
+
+            git("init", "-q")
+            git("config", "user.name", "SolGuard Test")
+            git("config", "user.email", "solguard@example.org")
+
+            lib_rs = prog_dir / "lib.rs"
+            lib_rs.write_text(SAMPLE_VULNERABLE_VAULT, encoding="utf-8")
+            git("add", "programs/vault/src/lib.rs")
+
+            for engine in ("python", "rust-syn"):
+                with self.subTest(case="vulnerable", engine=engine):
+                    proc = subprocess.run(
+                        ["bash", str(hook)],
+                        cwd=repo,
+                        env=dict(os.environ, SOLGUARD_ENGINE=engine, SOLGUARD_FAIL_ON="high"),
+                        text=True,
+                        capture_output=True,
+                        timeout=45,
+                    )
+                    self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                    self.assertIn(f"[SolGuard:{engine}]", proc.stdout)
+                    self.assertIn("Commit blocked", proc.stdout)
+                    self.assertIn("has_one = authority", proc.stdout)
+                    self.assertIn("checked_sub", proc.stdout)
+
+            lib_rs.write_text(SAMPLE_SECURE_VAULT, encoding="utf-8")
+            git("add", "programs/vault/src/lib.rs")
+
+            for engine in ("python", "rust-syn"):
+                with self.subTest(case="hardened", engine=engine):
+                    proc = subprocess.run(
+                        ["bash", str(hook)],
+                        cwd=repo,
+                        env=dict(os.environ, SOLGUARD_ENGINE=engine, SOLGUARD_FAIL_ON="high"),
+                        text=True,
+                        capture_output=True,
+                        timeout=45,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    self.assertIn(f"[SolGuard:{engine}] PASS", proc.stdout)
+                    self.assertIn("100/100", proc.stdout)
+
+        # Lock #B3: startup scan populates Problems immediately; prohibit stale Ready->Save workaround text.
+        banned_phrases = (
+            "if the status reads ready, save the file",
+            "if the status stays at ready, save the file",
+        )
+        for rel in (
+            "README.md",
+            "index.html",
+            "demo_submission/DEMO_DAY_DECK.html",
+            "demo_submission/DEMO_DAY_PITCH_SCRIPT.md",
+        ):
+            lowered = (ROOT / rel).read_text(encoding="utf-8").lower()
+            for phrase in banned_phrases:
+                self.assertNotIn(phrase, lowered, f"Stale Ready->Save workaround found in {rel}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -177,17 +177,46 @@ def build_pr_review_payload(
             source_cache[raw_file] = _read_source_for_finding(target_path, raw_file)
         patch = suggest_patch(source_cache[raw_file], f)
 
-        patch_line = (
-            int(patch["start_line"])
-            if patch["patched_lines"] and patch["start_line"] == patch["end_line"]
-            else None
+        has_patch = bool(patch["patched_lines"])
+        patch_start = int(patch["start_line"]) if has_patch else None
+        patch_end = int(patch["end_line"]) if has_patch else None
+        patch_is_single = has_patch and patch_start == patch_end
+        patch_is_multi = (
+            has_patch
+            and patch_start is not None
+            and patch_end is not None
+            and patch_start < patch_end
+            and (patch_end - patch_start) <= 10
+        )
+        patch_line = patch_start if patch_is_single else None
+        patch_range: Set[int] = (
+            set(range(patch_start, patch_end + 1))
+            if (patch_is_multi and patch_start is not None and patch_end is not None)
+            else ({patch_line} if patch_line is not None else set())
         )
         adjacent_patch_in_diff = (
             patch_line is not None
             and abs(patch_line - line_no) <= 3
             and (changed_lines is None or (file_lines is not None and patch_line in file_lines))
         )
-        if changed_lines is not None and line_no not in file_lines and not adjacent_patch_in_diff:
+        multi_patch_near = (
+            patch_is_multi
+            and patch_start is not None
+            and patch_end is not None
+            and (patch_start - 3) <= line_no <= (patch_end + 3)
+        )
+        multi_patch_all_in_diff = multi_patch_near and (
+            changed_lines is None or (file_lines is not None and patch_range.issubset(file_lines))
+        )
+        multi_patch_any_in_diff = multi_patch_near and (
+            file_lines is not None and bool(patch_range & file_lines)
+        )
+        if (
+            changed_lines is not None
+            and line_no not in file_lines
+            and not adjacent_patch_in_diff
+            and not multi_patch_any_in_diff
+        ):
             continue
 
         attack = patch["attack_path"]
@@ -219,6 +248,7 @@ def build_pr_review_payload(
                 f"**Recommended Fix ({patch['confidence']} confidence):** {patch['summary']}",
             ]
         )
+        comment_start_line: Optional[int] = None
         comment_line = line_no
         use_suggestion = False
         if patch_line is not None:
@@ -227,20 +257,28 @@ def build_pr_review_payload(
             elif adjacent_patch_in_diff:
                 comment_line = patch_line
                 use_suggestion = True
+        elif multi_patch_all_in_diff and patch_start is not None and patch_end is not None:
+            comment_start_line = patch_start
+            comment_line = patch_end
+            use_suggestion = True
+        elif multi_patch_any_in_diff and file_lines is not None and line_no not in file_lines:
+            comment_line = min(patch_range & file_lines)
 
         if use_suggestion:
             body_parts.extend(["", patch["github_suggestion"]])
         elif patch["unified_diff"]:
             body_parts.extend(["", "```diff", patch["unified_diff"], "```"])
 
-        inline_comments.append(
-            {
-                "path": rel_path,
-                "line": comment_line,
-                "side": "RIGHT",
-                "body": "\n".join(body_parts),
-            }
-        )
+        comment_obj: Dict[str, Any] = {
+            "path": rel_path,
+            "line": comment_line,
+            "side": "RIGHT",
+            "body": "\n".join(body_parts),
+        }
+        if comment_start_line is not None and comment_start_line < comment_line:
+            comment_obj["start_line"] = comment_start_line
+            comment_obj["start_side"] = "RIGHT"
+        inline_comments.append(comment_obj)
 
     return {
         "event": event,

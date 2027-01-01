@@ -111,6 +111,16 @@ class BrowserJourneys(unittest.TestCase):
             for name in ("evidence", "screenshots"):
                 (Path(OUTPUT) / name).mkdir(parents=True, exist_ok=True)
 
+    @classmethod
+    def tearDownClass(cls):
+        if not OUTPUT or not getattr(cls, "actions", None):
+            return
+        if cls.sources != source_hashes():
+            raise AssertionError("Sources changed during capture")
+        report = dict(utc=datetime.now(timezone.utc).isoformat(), browser=cls.harness.browser.version,
+                      source_sha256=cls.sources, actions=cls.actions)
+        (Path(OUTPUT) / "evidence/browser-actions.json").write_text(json.dumps(report, indent=2) + "\n")
+
     def visit(self, width, height):
         ctx, page, self.console, self.exceptions = self.harness._new_tracked_page(width, height)
         self.addCleanup(ctx.close)
@@ -502,7 +512,3 @@ class BrowserJourneys(unittest.TestCase):
                 self.live_inspector()
                 page.context.close()
             self.assertEqual(self.sources, source_hashes(), "Sources changed during capture")
-            report = dict(utc=datetime.now(timezone.utc).isoformat(), browser=self.harness.browser.version,
-                          source_sha256=self.sources,
-                          actions=self.actions)
-            (Path(OUTPUT) / "evidence/browser-actions.json").write_text(json.dumps(report, indent=2) + "\n")

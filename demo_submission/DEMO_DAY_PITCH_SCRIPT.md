@@ -12,7 +12,7 @@ SolGuard brings 13 deterministic checks for Anchor programs into the pull reques
 
 Open Studio. The Vault example is already loaded. Compare it with **Hardened Vault** and watch the findings change. The account view shows which fields belong to each instruction.
 
-In VS Code, install the extension with Python 3.11+. The package includes the Python engine. After activation it checks Rust files on open and save. If the status reads Ready, save the file and open Problems. The [editor screenshots](../evidence/README.md) show a suggested change on line 14 and the result after saving.
+In VS Code, install the extension with Python 3.11+. The package includes the Python engine. On activation it checks the active Rust file immediately and rescans on open and save, populating **Problems** right away with operator-accurate `SOL-003` hints (`checked_sub` vs `checked_add`) and `has_one = authority` for `SOL-002`. The [editor screenshots](../evidence/README.md) show startup diagnostics, Quick Fixes on line 14 and `CloseVault` line 48, and locked `anchor-lang` `0.31.1`/`0.32.1` compile verification.
 
 ## 1:00–1:45 · Check the numbers
 

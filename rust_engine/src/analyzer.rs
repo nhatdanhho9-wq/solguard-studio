@@ -737,13 +737,23 @@ fn raw_line(lines: &[String], idx1: usize) -> String {
 }
 
 fn make_unified_diff(file: &str, line: usize, old_line: &str, new_lines: &[String]) -> String {
+    make_span_diff(file, line, &[old_line.to_string()], new_lines)
+}
+
+fn make_span_diff(file: &str, start: usize, old_lines: &[String], new_lines: &[String]) -> String {
     let mut out = format!(
-        "--- a/{file}\n+++ b/{file}\n@@ -{line},1 +{line},{} @@\n-{old_line}\n",
+        "--- a/{file}\n+++ b/{file}\n@@ -{start},{} +{start},{} @@\n",
+        old_lines.len(),
         new_lines.len()
     );
-    for nl in new_lines {
+    for old in old_lines {
+        out.push('-');
+        out.push_str(old);
+        out.push('\n');
+    }
+    for new in new_lines {
         out.push('+');
-        out.push_str(nl);
+        out.push_str(new);
         out.push('\n');
     }
     out
@@ -1265,13 +1275,48 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                             .filter(|_| f.name != first_signer_name)
                         {
                             if let Some(field) = signer {
-                                fix = format!("Add `{addition}` to the account constraints and require `{first_signer_name}` to sign.");
-                                confidence = if is_signer_enforced(&field.attrs, &field.ty) {
-                                    "HIGH"
+                                if is_signer_enforced(&field.attrs, &field.ty) {
+                                    fix = format!("Add `{addition}` to the account constraints and require `{first_signer_name}` to sign.");
+                                    confidence = "HIGH";
+                                    fix_preview = make_unified_diff(fname_file, line, old, &[binding]);
+                                } else if is_raw_unchecked_type(&field.ty) && field.line != line {
+                                    let auth_line = field.line;
+                                    let start = line.min(auth_line);
+                                    let end = line.max(auth_line);
+                                    if start >= 1 && end <= pf.lines.len() {
+                                        let old_lines = pf.lines[start - 1..end].to_vec();
+                                        let new_lines: Vec<String> = (start..=end)
+                                            .map(|n| {
+                                                let current = pf.lines[n - 1].clone();
+                                                if n == line {
+                                                    binding.clone()
+                                                } else if n == auth_line {
+                                                    replace_unchecked_field_type(
+                                                        &current,
+                                                        &field.name,
+                                                        "Signer<'info>",
+                                                    )
+                                                } else {
+                                                    current
+                                                }
+                                            })
+                                            .collect();
+                                        if new_lines != old_lines {
+                                            fix = format!("Add `{addition}` and change `{first_signer_name}` to `Signer<'info>`.");
+                                            confidence = "MEDIUM";
+                                            fix_preview = make_span_diff(
+                                                fname_file,
+                                                start,
+                                                &old_lines,
+                                                &new_lines,
+                                            );
+                                        }
+                                    }
                                 } else {
-                                    "MEDIUM"
-                                };
-                                fix_preview = make_unified_diff(fname_file, line, old, &[binding]);
+                                    fix = format!("Add `{addition}` to the account constraints and require `{first_signer_name}` to sign.");
+                                    confidence = "MEDIUM";
+                                    fix_preview = make_unified_diff(fname_file, line, old, &[binding]);
+                                }
                             } else if f.account_inner_ty.as_ref()
                                 .and_then(|ty| state_structs_by_name.get(ty))
                                 .is_some_and(|state| state.fields.iter().any(|(name, ty)| {

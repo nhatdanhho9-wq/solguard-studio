@@ -235,6 +235,38 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             f"Internal container horizontal overflow detected on {label}: {metrics}",
         )
 
+    def _assert_editor_lines_fit(self, page, label: str, *, require_in_view: bool = True) -> None:
+        """The source editor keeps whole lines and a visible scrollbar inside the first screen."""
+        metrics = page.locator("#code").evaluate(
+            """el => {
+                const box = el.getBoundingClientRect();
+                const cs = getComputedStyle(el);
+                const line = parseFloat(cs.lineHeight);
+                const padTop = parseFloat(cs.paddingTop);
+                const padBot = parseFloat(cs.paddingBottom);
+                const inner = el.clientHeight - padTop - padBot;
+                return {
+                    bottom: box.bottom,
+                    vh: window.innerHeight,
+                    overflowY: cs.overflowY,
+                    scrollH: el.scrollHeight,
+                    clientH: el.clientHeight,
+                    gutter: el.offsetWidth - el.clientWidth,
+                    remainder: inner % line,
+                };
+            }"""
+        )
+        if require_in_view:
+            self.assertLessEqual(
+                metrics["bottom"],
+                metrics["vh"] + 0.5,
+                f"{label} editor extends below the viewport: {metrics}",
+            )
+        self.assertGreater(metrics["scrollH"], metrics["clientH"] + 1, f"{label} editor does not scroll: {metrics}")
+        self.assertGreaterEqual(metrics["gutter"], 8, f"{label} scrollbar gutter missing: {metrics}")
+        self.assertLess(metrics["remainder"], 0.6, f"{label} last editor line is clipped: {metrics}")
+        self.assertEqual(metrics["overflowY"], "scroll", label)
+
     def _assert_rules_drawer_complete(
         self, page, label: str, width: int, proof_filename: str
     ) -> None:
@@ -415,6 +447,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 page.locator("#findingsList .gpu-help").first.click()
                 self.assertIn("offline", page.locator("#offline_aud_0").inner_text().lower())
             self.assertTrue(page.locator("#sourceHint").is_visible())
+            self._assert_editor_lines_fit(page, "1440x900")
 
             # Rule catalog drawer must render all 13 rules without backticks, clipping, or overlap
             self._assert_rules_drawer_complete(
@@ -559,6 +592,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             vsix_card = page.locator("#panel-tests .card").first.inner_text()
             self.assertIn("solguard.cliDir", vsix_card)
             self.assertIn("Python 3.11+", vsix_card)
+            self.assertNotIn("If the status stays at Ready, save the file.", vsix_card)
             copy_btns = page.locator("#panel-tests .copy-command")
             self.assertEqual(copy_btns.count(), 2)
             copy_btns.nth(1).click()
@@ -599,6 +633,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             page.goto(self.base_url, wait_until="networkidle")
             page.wait_for_selector("#findingsList .finding")
             self.assertTrue(page.locator("#pitchDeckLink").is_visible())
+            self._assert_editor_lines_fit(page, "390x844", require_in_view=False)
             self._assert_no_horizontal_overflow(page, "390x844 initial vulnerable")
 
             # Open 13-rule catalog drawer on mobile and check all 13 rules, overflow, and saved PNG

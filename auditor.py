@@ -953,8 +953,20 @@ def _collect_findings_for_source(
                 and not _is_bound_to_signer_via_sibling(st, fname)
                 and not any(t in ftype for t in ("TokenAccount", "Mint", "AssociatedTokenAccount"))
             ):
-                signer = next((sf["name"] for sf in st["fields"]
-                               if _is_signer_enforced(sf.get("attrs", []), sf["ty"])), "authority")
+                signer_field = next((sf for sf in st["fields"]
+                                     if _is_signer_enforced(sf.get("attrs", []), sf["ty"])), None)
+                raw_authority = next((sf for sf in st["fields"]
+                                      if sf["name"] == "authority" and sf["name"] != fname
+                                      and re.search(r"\b(?:AccountInfo|UncheckedAccount)\b", sf["ty"])), None)
+                if signer_field:
+                    fix = (
+                        f"Add `has_one = {signer_field['name']}` to the account constraints "
+                        f"and require `{signer_field['name']}` to sign."
+                    )
+                elif raw_authority:
+                    fix = "Add `has_one = authority` and change `authority` to `Signer<'info>`."
+                else:
+                    fix = "Add `has_one = authority` to the account constraints and require `authority` to sign."
                 findings.append({
                     "rule_id": "SOL-002",
                     "severity": "CRITICAL",
@@ -963,7 +975,7 @@ def _collect_findings_for_source(
                     "file": filename,
                     "snippet": snippet,
                     "root_cause": f"Mutable state account `{fname}` (`{ftype}`) has no `has_one`, `seeds`, or `constraint` binding it to an authorized signer, enabling unauthorized state mutation or account substitution.",
-                    "fix": f"Add `has_one = {signer}` to the account constraints and require `{signer}` to sign.",
+                    "fix": fix,
                 })
 
             # SOL-004A: Untyped Program Account in Accounts struct

@@ -3,14 +3,14 @@
   "vscode": "1.151.1",
   "version": "2.0.0",
   "engine": "python",
-  "vsix_sha256": "5aac1e9f43af6f34230ffcd154de550b0afd5ee0b835044b030939a7bf81b8fc",
+  "vsix_sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33",
   "installed": {
-    "extension/auditor.py": "f738e55d1dae0583f6070a046f56bb21a7096c3a2dd77e1912505375d36a28d0",
+    "extension/auditor.py": "009ae0dcf88940231f9048de6899b73e6cd8733bc959fe15457c58388226c971",
     "extension/out/codeActions.js": "bcc87ddf63217feda8ed3a7725793c9b302f4033a23675ff4a5d81849f047ccb",
     "extension/out/extension.js": "c5b7fc51897ffbcafcd763aa7efe7cf33e23248b8b73e0493f5d58f9968f9f6d",
     "extension/out/hover.js": "3550a3bf2d2e8e500a196c262309f204ed48724656ebc8d9fd82cfd05481b723",
     "extension/out/scanner.js": "8d4a31cff7b052cc5a9383b7b6dc6a61d62ca2e4a392c224eaea0397b06f408a",
-    "extension/patch_suggester.py": "32be396ffa9c44375782618f195f6749c598238f2efa28c34deb76249343706b",
+    "extension/patch_suggester.py": "aeb89621340d5bd7b6154b9db0e34f20e8650841d60bf18cb8a84a0fd386c6b7",
     "extension/rust_ast.py": "a79515888f45956c049f9997277a89a5f9617aed32a66bdd5b7f16d2a99fecd1",
     "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23"
   },

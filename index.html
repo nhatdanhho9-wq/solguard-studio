@@ -170,12 +170,15 @@
   .file-tab.active { border-color: var(--sol); color: var(--sol); background: #0C1F1A; }
 
   textarea#code {
-    width: 100%; height: 592px; background: #060A10; color: #E2ECF8; border: none;
+    width: 100%; height: 472px; background: #060A10; color: #E2ECF8; border: none;
     padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 20px;
-    scrollbar-color: #6583ab #101827; scrollbar-gutter: stable;
+    overflow-y: scroll; scrollbar-color: #9eb6d4 #101827; scrollbar-gutter: stable;
     resize: vertical; outline: none; display: block;
     white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
   }
+  textarea#code::-webkit-scrollbar { width: 12px; }
+  textarea#code::-webkit-scrollbar-track { background: #101827; }
+  textarea#code::-webkit-scrollbar-thumb { background: #9eb6d4; border-radius: 6px; }
 
   /* Score & Badges */
   .score-bar {

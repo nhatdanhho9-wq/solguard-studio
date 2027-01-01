@@ -352,6 +352,51 @@ def _patch_sol001(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
     return idx0, idx0, [f"{indent}#[account(signer)]", orig], "medium", "Add `#[account(signer)]` constraint on authority field."
 
 
+def _is_raw_account_type(ty: str) -> bool:
+    return "Signer" not in ty and bool(re.search(r"\b(?:AccountInfo|UncheckedAccount)\b", ty))
+
+
+def _promote_raw_authority(
+    lines: List[str],
+    fields: List[Dict[str, Any]],
+    start: int,
+    end: int,
+    binding: List[str],
+    signer_name: str,
+) -> Optional[Tuple[int, int, List[str], str, str]]:
+    """Put the Signer rewrite in the same edit as has_one when that account is still raw."""
+    raw = next(
+        (f for f in fields if f["name"] == signer_name and _is_raw_account_type(str(f.get("ty", "")))),
+        None,
+    )
+    if raw is None:
+        return None
+    auth_idx = int(raw["line"]) - 1
+    if auth_idx < 0 or auth_idx >= len(lines) or start <= auth_idx <= end:
+        return None
+    lo = min(start, auth_idx)
+    hi = max(end, auth_idx)
+    chunk = lines[lo : hi + 1]
+    rel_s = start - lo
+    rel_e = end - lo
+    chunk = chunk[:rel_s] + list(binding) + chunk[rel_e + 1 :]
+    delta = len(binding) - (end - start + 1)
+    auth_rel = (auth_idx - lo + delta) if auth_idx > end else (auth_idx - lo)
+    if auth_rel < 0 or auth_rel >= len(chunk):
+        return None
+    rewritten = re.sub(
+        r"\b(?:AccountInfo|UncheckedAccount)\s*<\s*([^>]+)\s*>",
+        r"Signer<\1>",
+        chunk[auth_rel],
+        count=1,
+    )
+    if rewritten == chunk[auth_rel]:
+        return None
+    chunk[auth_rel] = rewritten
+    summary = f"Add `has_one = {signer_name}` and change `{signer_name}` to `Signer<'info>`."
+    return lo, hi, chunk, "medium", summary
+
+
 def _patch_sol002(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str, str]:
     from rust_ast import extract_accounts_structs, strip_comments_and_strings
 
@@ -368,6 +413,9 @@ def _patch_sol002(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
         return _bind_sol002(lines, idx0, signer)
     if any(f["name"] == "authority" for f in fields):
         start, end, binding, _, _ = _bind_sol002(lines, idx0, "authority")
+        promoted = _promote_raw_authority(lines, fields, start, end, binding, "authority")
+        if promoted:
+            return promoted
         return (start, end, binding, "medium",
                 "Bind has_one = authority. Also require the existing authority account to sign.")
 
