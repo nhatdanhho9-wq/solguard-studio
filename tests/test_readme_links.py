@@ -71,21 +71,24 @@ class TestReadmeLinks(unittest.TestCase):
             self.assertIn(f"v{cli}", text)
             self.assertIn("solguard-vscode-2.0.0.vsix", text)
         self.assertIn("Authority Inspector", self.head)
-        self.assertIn("e7fa8d2ab822bf0d", self.readme)
-        self.assertIn("e7fa8d2ab822bf0d", self.evidence)
-        self.assertIn("55,811", self.readme)
         archive = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         size = f"{archive.stat().st_size:,}"
         self.assertIn(digest, self.readme, "README must cite the on-disk VSIX, not a previous package")
+        self.assertIn(digest[:12], self.evidence)
         self.assertIn(size, self.readme)
-        public = "e7fa8d2ab822bf0dad6cd3433a4c4f6af74c40d397a484dd2520c3a376480df2"
-        self.assertIn(public, self.readme)
-        if digest != public:
-            self.assertIn("not the same file", self.readme)
-        self.assertIn("5a59abc", self.readme)
+        routes = json.loads((ROOT / "evidence" / "public-routes.json").read_text(encoding="utf-8"))
+        for resp in routes.get("responses", []):
+            self.assertEqual(resp.get("http"), 200, resp.get("route"))
+            self.assertTrue(resp.get("matches_local"), f"public route out of sync: {resp}")
+            if resp.get("route") == "/downloads/solguard-vscode-2.0.0.vsix":
+                self.assertEqual(resp.get("sha256"), digest)
+                self.assertEqual(resp.get("local_sha256"), digest)
         self.assertIn("test_inline_attr_and_compact_arith_fix_previews", self.readme)
         self.assertIn("ProgramError::ArithmeticOverflow", self.readme)
+        self.assertNotIn("e7fa8d2ab822bf0d", self.readme)
+        self.assertNotIn("not the same file", self.readme)
+        self.assertNotIn("still fails", self.readme)
         self.assertNotIn("986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e", self.readme)
 
     def test_no_stale_internal_paths(self) -> None:

@@ -127,7 +127,9 @@ class TestDocsContract(unittest.TestCase):
             "https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix",
             self.readme,
         )
-        self.assertIn("e7fa8d2ab822bf0d", self.readme)
+        import hashlib
+        vsix_digest = hashlib.sha256((ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix").read_bytes()).hexdigest()
+        self.assertIn(vsix_digest[:12], self.readme)
         self.assertIn("](evidence/README.md)", self.readme)
         self.assertTrue((ROOT / "evidence" / "README.md").is_file())
 

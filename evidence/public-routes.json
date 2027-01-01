@@ -1,5 +1,5 @@
 {
-  "utc": "2027-01-01T15:15:00.690568+00:00",
+  "utc": "2027-01-01T16:47:53.510593+00:00",
   "origin": "https://solguard.dtmino.com",
   "browser": "Google Chrome 159.0.8154.112",
   "health": {
@@ -14,35 +14,35 @@
     {
       "route": "/",
       "http": 200,
-      "bytes": 95898,
-      "matches_local": false,
-      "sha256": "799b4951be35ec5175ada3b887e160a73213e3b5c975a537c71207651a69a430",
-      "local_sha256": "b575f6037e820433e3120963bfe1c93bcd187886e4f8f73cf3930b8e4d31f904",
+      "bytes": 100898,
+      "matches_local": true,
+      "sha256": "cc7b8c0d621a145f6a3a799be4c1ef4913d7b9970a8859bdd42e50892515a739",
+      "local_sha256": "cc7b8c0d621a145f6a3a799be4c1ef4913d7b9970a8859bdd42e50892515a739",
       "pitch_link": true
     },
     {
       "route": "/inspector",
       "http": 200,
-      "bytes": 29512,
-      "matches_local": false,
-      "sha256": "2281e1d27f2816df28f2e7508b7fccb97b6f0e4e627bf6eb3facd8df34cb4a9a",
+      "bytes": 29670,
+      "matches_local": true,
+      "sha256": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
       "local_sha256": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
       "pitch_link": true
     },
     {
       "route": "/pitch",
       "http": 200,
-      "bytes": 39046,
-      "matches_local": false,
-      "sha256": "f13e01e4d626f8a3c089f621b3ac2b74055777fcc657509854dac974482b3cf3",
+      "bytes": 39343,
+      "matches_local": true,
+      "sha256": "5223afea667dc8b813b28c6275db9a48e6b8633be3cb09aa5d1b8c85923e3bce",
       "local_sha256": "5223afea667dc8b813b28c6275db9a48e6b8633be3cb09aa5d1b8c85923e3bce"
     },
     {
       "route": "/downloads/solguard-vscode-2.0.0.vsix",
       "http": 200,
-      "bytes": 55811,
-      "matches_local": false,
-      "sha256": "e7fa8d2ab822bf0dad6cd3433a4c4f6af74c40d397a484dd2520c3a376480df2",
+      "bytes": 57853,
+      "matches_local": true,
+      "sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33",
       "local_sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33"
     }
   ],

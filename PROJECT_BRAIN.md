@@ -1,3 +1,12 @@
+# SolGuard Studio — Project Brain
+
+Last Verified: 2027-01-01 16:48 UTC · Zone 2 Synchronized Release · Live `https://solguard.dtmino.com` + GitHub `main` synced byte-for-byte (`matches_local: true` on `/`, `/inspector`, `/pitch`, and VSIX `abe9888f73ff`, 57,853 bytes); `solguard-ast` rebuilt on VM118; `scan_secret_hygiene(check_private_ips=True)` clean.
+
+## Commander Release Sync (2027-01-01 23:48 +07)
+- **Live Host (`https://solguard.dtmino.com`):** Deployed verified tree + rebuilt `rust_engine/target/release/solguard-ast` on VM118 (`solguard-studio.service` active on `:9188`). `bash outbox/check_public_pitch.sh https://solguard.dtmino.com` returned `rc=0` with all 4 routes (`/`, `/inspector`, `/pitch`, `/downloads/solguard-vscode-2.0.0.vsix`) returning HTTP 200 and matching local files byte-for-byte (`matches_local: true`).
+- **VSIX Archive:** `vscode-extension/solguard-vscode-2.0.0.vsix` = `57,853` bytes, SHA-256 `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33` — identical across workspace, live host, and GitHub `main`.
+- **Docs & Contracts:** Updated `README.md`, `evidence/README.md`, `evidence/public-routes.json`, `tests/test_readme_links.py`, and `tests/test_docs.py` to lock live synchronized VSIX digest and `matches_local: true`.
+
 # PROJECT BRAIN — SolGuard Studio (`solguard-studio`)
 Last Verified: 2027-01-01 15:46 UTC · R003 · Agent-Agy-2 · `bash verify.sh` rc=0 (203 tests: 201 passed, 2 skipped), Docker `test_deploy.py` 9/9 OK, Workspace VSIX `abe9888f73ff` (57,853 bytes) ≠ Public `e7fa8d2ab822` (55,811 bytes).
 
