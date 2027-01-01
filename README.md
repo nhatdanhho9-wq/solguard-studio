@@ -1,19 +1,14 @@
-# SolGuard Studio v2.0
+# SolGuard Studio v2.0.1
 
-**Deterministic Solana/Anchor static security auditor (compiled Rust `syn 2.0` AST + zero-dependency Python fallback), one-click IDE/PR remediation, opt-in local GPU AI triage (`$0` API cost), and live Solana Mainnet Beta RPC & Token-2022 Authority Inspector.**
+## 30-second judge path · Demo Day & Race Update #4
 
-Built for small Solana/Anchor dev teams and hackathon builders who lack `$30k–$100k` pre-launch audit budgets and need fast, accurate, low-noise security feedback directly inside `git commit`, VS Code, GitHub PRs, and a live Web Studio.
+SolGuard helps Solana Anchor teams review code before release. Its Rust `syn 2.0` and Python engines cover 13 rules. The [92-case benchmark](benchmark/RESULTS.md) reports **100% F1** on 81 idiomatic cases and **96.3% F1** on 35 Sealevel cases (Auditware Radar scored 92.9%). The [eight-protocol timing study](demo_submission/REAL_WORLD_AUDIT_REPORT.md) measured a **37.9×** Rust speedup.
 
-## 30-second judge path (Demo Day & Race Update #4)
+**[View all seven slides on GitHub](demo_submission/PITCH.md)** · [Live Studio](https://solguard.dtmino.com) · [VS Code .vsix](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) · [Benchmark results](benchmark/RESULTS.md)
 
-SolGuard Studio is a deterministic dual-engine Solana Anchor auditor (Rust `syn 2.0` and a Python fallback, 13 rules `SOL-001`–`SOL-013`). On the public 92-case set it scores **100% F1** on 81 idiomatic cases and **96.3% F1** on 35 Sealevel programs (Auditware Radar scores 92.9% on that same slice), with a measured **37.9×** Rust speedup across 8 protocols and 103,888 LOC ([`demo_submission/REAL_WORLD_AUDIT_REPORT.md`](demo_submission/REAL_WORLD_AUDIT_REPORT.md)). Buyers are Solana Anchor teams and hackathon builders. Adoption is the live Studio, [GitHub Actions](.github/workflows/solguard-audit.yml), the [PR suggestion bot](.github/workflows/solguard-pr-review.yml), and the VS Code `.vsix`. Founder evidence is the shipped code, the public logs in [`benchmark/external/logs/`](benchmark/external/logs/), and Race Updates from [@danhsecvn](https://x.com/danhsecvn). Figures match [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
+The [interactive deck](demo_submission/DEMO_DAY_DECK.html) is the same file `server.py` and `inspector_server.py` serve at `GET /pitch`. After the commands below, open `http://127.0.0.1:8080/pitch`.
 
-| Check | One click |
-| --- | --- |
-| Live Studio | [https://solguard.dtmino.com](https://solguard.dtmino.com) |
-| Pitch deck | Open [`demo_submission/DEMO_DAY_DECK.html`](demo_submission/DEMO_DAY_DECK.html) in the repo. After the server command below, the same deck is `GET /pitch` at `http://127.0.0.1:8080/pitch`. The deploy target [https://solguard.dtmino.com/pitch](https://solguard.dtmino.com/pitch) returned HTTP 404 on 2027-01-01, before this route was published. |
-| VS Code `.vsix` | [solguard-vscode-2.0.0.vsix](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) ([repo copy](vscode-extension/solguard-vscode-2.0.0.vsix)) |
-| 92-case benchmark | commands in the next block |
+### Reproduce the 92 cases locally
 
 ```bash
 git clone https://github.com/nhatdanhho9-wq/solguard-studio.git

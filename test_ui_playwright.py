@@ -16,6 +16,7 @@ from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
 from auditor import SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
+from inspector_server import Handler as StandaloneInspectorHandler
 from server import SAMPLE_TOKEN2022_MULTIFILE, SolGuardHandler
 
 
@@ -128,6 +129,14 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
         cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.thread.start()
 
+        cls.standalone_httpd = ThreadingHTTPServer(("127.0.0.1", 0), StandaloneInspectorHandler)
+        cls.standalone_port = cls.standalone_httpd.server_address[1]
+        cls.standalone_base_url = f"http://127.0.0.1:{cls.standalone_port}"
+        cls.standalone_thread = threading.Thread(
+            target=cls.standalone_httpd.serve_forever, daemon=True
+        )
+        cls.standalone_thread.start()
+
         cls.pw = sync_playwright().start()
         cls.browser = _launch_chromium(cls.pw)
 
@@ -135,6 +144,9 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls.browser.close()
         cls.pw.stop()
+        cls.standalone_httpd.shutdown()
+        cls.standalone_httpd.server_close()
+        cls.standalone_thread.join(timeout=3)
         cls.httpd.shutdown()
         cls.httpd.server_close()
         cls.thread.join(timeout=3)
@@ -156,13 +168,65 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
 
     def _assert_no_horizontal_overflow(self, page, label: str) -> None:
         metrics = page.evaluate(
-            "() => ({ scrollWidth: document.documentElement.scrollWidth, "
-            "clientWidth: document.documentElement.clientWidth, innerWidth: window.innerWidth })"
+            """() => {
+                const root = document.documentElement;
+                const bars = [...document.querySelectorAll(
+                    '.header-badges, nav.workbench-nav, .top-actions, .nav'
+                )];
+                const clipped = [];
+                for (const bar of bars) {
+                    const r = bar.getBoundingClientRect();
+                    if (!r.width || !r.height) continue;
+                    for (const el of bar.children) {
+                        const b = el.getBoundingClientRect();
+                        if (!b.width || !b.height) continue;
+                        if (
+                            b.left < Math.max(0, r.left) - 0.5 ||
+                            b.right > Math.min(window.innerWidth, r.right) + 0.5 ||
+                            el.scrollWidth > el.clientWidth + 1
+                        ) {
+                            clipped.push(el.id || el.className || el.tagName);
+                        }
+                    }
+                }
+                const internalOverflow = [];
+                for (const box of [
+                    ...bars,
+                    ...document.querySelectorAll('.slide, .table-wrap'),
+                ]) {
+                    const r = box.getBoundingClientRect();
+                    if (!r.width || !r.height) continue;
+                    const diff = box.scrollWidth - box.clientWidth;
+                    if (diff > 1) {
+                        internalOverflow.push({
+                            id: box.id || box.className || box.tagName,
+                            diff,
+                        });
+                    }
+                }
+                return {
+                    scrollWidth: root.scrollWidth,
+                    clientWidth: root.clientWidth,
+                    innerWidth: window.innerWidth,
+                    clipped,
+                    internalOverflow,
+                };
+            }"""
         )
         self.assertLessEqual(
             metrics["scrollWidth"],
             metrics["innerWidth"],
             f"Horizontal overflow detected on {label}: {metrics}",
+        )
+        self.assertEqual(
+            metrics["clipped"],
+            [],
+            f"Clipped header/nav controls detected on {label}: {metrics}",
+        )
+        self.assertEqual(
+            metrics["internalOverflow"],
+            [],
+            f"Internal container horizontal overflow detected on {label}: {metrics}",
         )
 
     def _post_markdown(self, payload: dict):
@@ -422,6 +486,12 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 self.assertEqual(page.locator("#counter").inner_text().strip(), "6 / 7")
                 page.click("#btnToggleMode")
                 self.assertEqual(page.locator("#counter").inner_text().strip(), "7 slides")
+                nav_pos = page.evaluate(
+                    "() => ({ navPos: getComputedStyle(document.querySelector('.nav')).position, "
+                    "topPos: getComputedStyle(document.querySelector('.topbar')).position })"
+                )
+                self.assertEqual(nav_pos["navPos"], "sticky", f"All Slides nav must be sticky on {label}")
+                self.assertEqual(nav_pos["topPos"], "sticky", f"All Slides topbar must be sticky on {label}")
                 self._assert_no_horizontal_overflow(page, f"/pitch {label} scroll-mode")
                 page.click("#btnToggleMode")
                 self.assertEqual(page.locator("#counter").inner_text().strip(), "6 / 7")
@@ -437,6 +507,13 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     "auditware radar",
                     "37.9x",
                     "market size & go-to-market",
+                    "1,576",
+                    "9,000",
+                    "7,625",
+                    "8,933,158",
+                    "colosseum",
+                    "electric capital",
+                    "crates.io",
                     "github actions",
                     ".vsix",
                     "founder fit",
@@ -450,42 +527,47 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 context.close()
 
     def test_inspector_desktop_and_mobile_pitch_nav_and_zero_overflow(self):
-        for width, height in ((1440, 900), (390, 844)):
-            label = f"{width}x{height}"
-            context, page, console_errors, page_errors = self._new_tracked_page(width, height)
-            try:
-                resp = page.goto(f"{self.base_url}/inspector", wait_until="domcontentloaded")
-                self.assertIsNotNone(resp)
-                self.assertEqual(resp.status, 200)
+        for server_name, base_url in (
+            ("studio", self.base_url),
+            ("standalone", self.standalone_base_url),
+        ):
+            for width, height in ((1440, 900), (390, 844)):
+                label = f"{server_name}:{width}x{height}"
+                context, page, console_errors, page_errors = self._new_tracked_page(width, height)
+                try:
+                    resp = page.goto(f"{base_url}/inspector", wait_until="domcontentloaded")
+                    self.assertIsNotNone(resp)
+                    self.assertEqual(resp.status, 200)
 
-                pitch_link = page.locator("#pitchDeckLink")
-                self.assertTrue(pitch_link.is_visible())
-                self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
-                self.assertIn("Pitch Deck", pitch_link.inner_text())
+                    pitch_link = page.locator("#pitchDeckLink")
+                    self.assertTrue(pitch_link.is_visible())
+                    self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
+                    self.assertIn("Pitch Deck", pitch_link.inner_text())
 
-                # Wait for either live RPC report or graceful offline/rate-limit status
-                page.wait_for_function(
-                    "() => { const rep = document.getElementById('report'); "
-                    "const msg = document.getElementById('message').innerText.trim(); "
-                    "return (rep && !rep.hidden) || (msg.length > 0 && !msg.includes('Reading finalized')); }",
-                    timeout=20000,
-                )
-                self._assert_no_horizontal_overflow(page, f"/inspector {label}")
+                    # Wait for either live RPC report or graceful offline/rate-limit status
+                    page.wait_for_function(
+                        "() => { const rep = document.getElementById('report'); "
+                        "const msg = document.getElementById('message').innerText.trim(); "
+                        "return (rep && !rep.hidden) || (msg.length > 0 && !msg.includes('Reading finalized')); }",
+                        timeout=20000,
+                    )
+                    self._assert_no_horizontal_overflow(page, f"/inspector {label}")
 
-                # Verify Pitch Deck link stays within viewport and navigates cleanly to /pitch
-                box = pitch_link.bounding_box()
-                self.assertIsNotNone(box)
-                self.assertLessEqual(box["x"] + box["width"], width + 1)
+                    # Verify Pitch Deck link stays within viewport and navigates cleanly to /pitch
+                    box = pitch_link.bounding_box()
+                    self.assertIsNotNone(box)
+                    self.assertLessEqual(box["x"] + box["width"], width + 1)
 
-                with page.expect_navigation(wait_until="networkidle"):
-                    pitch_link.click()
-                self.assertTrue(page.url.endswith("/pitch"))
-                self._assert_no_horizontal_overflow(page, f"/inspector->/pitch {label}")
+                    with page.expect_navigation(wait_until="networkidle"):
+                        pitch_link.click()
+                    self.assertTrue(page.url.endswith("/pitch"))
+                    self.assertEqual(page.locator("#counter").inner_text().strip(), "1 / 7")
+                    self._assert_no_horizontal_overflow(page, f"/inspector->/pitch {label}")
 
-                self.assertEqual(console_errors, [], f"/inspector console errors ({label}): {console_errors}")
-                self.assertEqual(page_errors, [], f"/inspector page errors ({label}): {page_errors}")
-            finally:
-                context.close()
+                    self.assertEqual(console_errors, [], f"/inspector console errors ({label}): {console_errors}")
+                    self.assertEqual(page_errors, [], f"/inspector page errors ({label}): {page_errors}")
+                finally:
+                    context.close()
 
 
 if __name__ == "__main__":

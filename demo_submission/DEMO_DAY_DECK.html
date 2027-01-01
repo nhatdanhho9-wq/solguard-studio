@@ -155,12 +155,23 @@
     height: 100vh;
     position: relative;
   }
+  body.scroll-mode .topbar {
+    position: sticky;
+    top: 0;
+  }
   body.scroll-mode .deck {
     height: auto;
-    padding: 72px 0 80px;
+    padding: 8px 0 16px;
     display: flex;
     flex-direction: column;
     gap: 28px;
+  }
+  body.scroll-mode .nav {
+    position: sticky;
+    bottom: 0;
+  }
+  body.scroll-mode .nav .step-btn {
+    display: none;
   }
   .slide {
     position: absolute;
@@ -187,6 +198,7 @@
     padding: 28px 48px;
     border-bottom: 1px solid var(--border);
     overflow: visible;
+    scroll-margin-top: 64px;
   }
   .slide-inner {
     width: min(1320px, 100%);
@@ -252,6 +264,9 @@
     font-size: 14px;
     color: #c2d1e8;
   }
+  .card p + p, .card p + ul, .card ul + p {
+    margin-top: 8px;
+  }
   .card ul {
     padding-left: 18px;
     display: flex;
@@ -312,6 +327,7 @@
   }
 
   /* Responsive Tables */
+  .card p + p, .card p + ul { margin-top: 10px; }
   .table-wrap {
     width: 100%;
     max-width: 100%;
@@ -488,6 +504,31 @@
   }
   @media (max-width: 960px) {
     .topbar { padding: 0 14px; }
+    .table-wrap table, .table-wrap tbody, .table-wrap tr { display: block; min-width: 0; }
+    .table-wrap thead { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden; }
+    .table-wrap td, .table-wrap td.num {
+      display: block;
+      padding: 5px 12px;
+      border: none;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .table-wrap td:first-child {
+      padding-block: 10px;
+      font-weight: 700;
+      background: #152035;
+    }
+    .table-wrap td:last-child { padding-bottom: 12px; }
+    .table-wrap td:not(:first-child)::before {
+      content: attr(data-label);
+      display: inline-block;
+      min-width: 44%;
+      margin-right: 8px;
+      font: 600 12px var(--sans);
+      color: var(--muted);
+    }
+    .table-wrap .badge { white-space: normal; }
     .brand-sub { display: none; }
     .slide, body.scroll-mode .slide { padding: 18px 16px; }
     .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
@@ -509,32 +550,42 @@
     .top-actions {
       width: 100%;
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 5px;
     }
     .top-btn {
-      padding: 5px 4px;
+      padding: 5px 6px;
       font-size: 11px;
       border-radius: 6px;
       min-width: 0;
+      max-width: 100%;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.2;
     }
     .slide {
-      top: 80px;
-      bottom: 56px;
+      top: 118px;
+      bottom: 92px;
       padding: 14px 12px 20px;
     }
-    body.scroll-mode .deck { padding: 88px 0 70px; }
+    body.scroll-mode .deck { padding: 8px 0 16px; }
     .slide-inner { gap: 13px; }
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-4 .metric { font-size: 23px; }
     p.lead { font-size: 14.5px; }
     .card { padding: 13px 14px; }
     .card h3 { font-size: 15px; }
     .card p, .card li { font-size: 13px; }
     .nav {
-      height: 56px;
-      padding: 0 10px;
+      height: auto;
+      min-height: 52px;
+      padding: 6px 8px;
       gap: 6px;
+      flex-wrap: wrap;
     }
-    .slide-pills { gap: 4px; }
+    .slide-pills { gap: 4px; flex-wrap: wrap; max-width: 100%; }
+    .cta-row .top-btn { max-width: 100%; }
+    body.scroll-mode .slide { scroll-margin-top: 84px; }
     .slide-pill {
       min-width: 24px;
       padding: 4px 0;
@@ -577,7 +628,7 @@
     <div class="slide-inner">
       <div class="eyebrow">Superteam Vietnam · Winter Challenge Demo Day · Self-Serve 3-Minute Deck</div>
       <h1>SolGuard Studio v2.0.1</h1>
-      <p class="lead">Deterministic dual-engine Solana/Anchor static security auditor (compiled Rust <code>syn 2.0</code> AST + zero-dep Python fallback), 13 rules (<code>SOL-001..013</code>), one-click IDE &amp; PR fixes, and live Mainnet Token-2022 authority inspector—built for small Anchor teams without $30k–$100k audit budgets.</p>
+      <p class="lead">Small Solana teams need feedback while a pull request is still open. SolGuard brings 13 deterministic Anchor checks to the editor and code review.</p>
       <div class="grid-4">
         <div class="card accent-border">
           <div class="metric">100.0%</div>
@@ -593,7 +644,7 @@
         </div>
         <div class="card violet-border">
           <div class="metric purple">13 Rules</div>
-          <div class="metric-label">Rust/Python Parity · 100% Offline + $0 Opt-In GPU</div>
+          <div class="metric-label">Same rules in Rust and Python · Works offline</div>
         </div>
       </div>
       <div class="grid-3">
@@ -620,25 +671,17 @@
   <section class="slide" data-title="Problem & Solution">
     <div class="slide-inner">
       <div class="eyebrow">01 · Problem &amp; Solution</div>
-      <h2>Small Anchor Teams Ship Blind Between Commits and $50k Audits</h2>
+      <h2>What can a small Anchor team check before release?</h2>
       <div class="grid-2">
         <div class="card">
-          <h3>The Problem</h3>
-          <ul>
-            <li><strong>High-frequency Anchor bugs hit production early:</strong> missing <code>Signer</code>, missing <code>has_one</code>/PDA ownership, unchecked arithmetic, arbitrary CPI, unsafe closure, and Token-2022 extension hazards.</li>
-            <li><strong>Audit economics leave early squads uncovered:</strong> hackathon builders and early-stage Solana teams ship weekly PRs months before raising for $30k–$100k manual audits.</li>
-            <li><strong>Existing analyzers stall adoption:</strong> Docker/LLVM/<code>anchor build</code> prerequisites block fast CI, while regex-only scripts emit 70–142 noisy alerts on clean Anchor code without actionable diffs.</li>
-            <li><strong>Token-2022 integration blind spots:</strong> teams integrating mints or programs lack a quick read-only view of live Mainnet mint, freeze, permanent-delegate, transfer-hook, and upgrade authorities.</li>
-          </ul>
+          <h3>The review gap</h3>
+          <p>Hackathon teams change code daily. A formal security review may come much later, after the author has moved on.</p>
+          <p>Reviewers need to know which changes deserve attention and what the author can do next.</p>
         </div>
         <div class="card accent-border">
-          <h3>The Solution · SolGuard Studio v2.0.1</h3>
-          <ul>
-            <li><strong>Deterministic Dual-Engine Parity:</strong> Compiled Rust <code>syn 2.0</code> AST binary (<code>solguard-ast</code>, 3.3 MB, <strong>37.9x</strong> faster) + zero-dependency Python 3.11+ stdlib fallback sharing all <strong>13 rules</strong> (<code>SOL-001..013</code>) across API, CLI, PR bot, and IDE.</li>
-            <li><strong>Pinpoint Remediation, Not Raw Warnings:</strong> Interactive Account-Constraint Visualizer, 3-step Attack-Path traces, concrete unified Rust diffs, and Cargo <code>[profile.release] overflow-checks</code> policy awareness.</li>
-            <li><strong>Live Mainnet Beta RPC Inspector (<code>/inspector</code>):</strong> Finalized on-chain reads decoding SPL/Token-2022 extensions and 45-byte BPF Loader v3 <code>ProgramData</code> headers.</li>
-            <li><strong>Strictly Decoupled AI:</strong> Static detection runs <strong>100% offline</strong> with zero LLM mutation; optional local RTX 3060 triage adds plain-English explanations at <code>$0</code> API cost.</li>
-          </ul>
+          <h3>Feedback on the pull request</h3>
+          <p>SolGuard applies the same <strong>13 rules</strong> with a compiled Rust <code>syn 2.0</code> engine or a Python fallback. Both run offline.</p>
+          <p>Developers can review proposed edits in context. A human reviewer still decides whether the change is safe.</p>
         </div>
       </div>
     </div>
@@ -653,12 +696,12 @@
         <table>
           <thead>
             <tr>
-              <th>Security Tool (Executed Live)</th>
+              <th>Tool in benchmark</th>
               <th class="num">Runnable</th>
               <th class="num">Idiomatic F1 (81)</th>
               <th class="num">Sealevel F1 (35)</th>
               <th class="num">111-File Noise</th>
-              <th>Setup / Honest Trade-off</th>
+              <th>Scope and context</th>
             </tr>
           </thead>
           <tbody>
@@ -713,21 +756,9 @@
           </tbody>
         </table>
       </div>
-      <div class="grid-2">
-        <div class="card">
-          <h3>Targeted v1.0 &rarr; v2.0.1 Accuracy Gains</h3>
-          <ul>
-            <li>Added full <code>SOL-011..013</code> parity (duplicate mutable accounts, reinitialization, sysvar spoofing) plus compound arithmetic (<code>+=</code>/<code>-=</code>) and raw-<code>AccountInfo</code> guard tracing.</li>
-            <li>Both engines agree 100% on rule sets across all 92 labeled cases; all <code>93/93</code> raw logs per tool are committed in <code>benchmark/external/logs/</code>.</li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3>Honest Comparison Policy</h3>
-          <ul>
-            <li><strong>Where Radar excels:</strong> 45 broader DeFi templates beyond <code>SOL-001..013</code>; however on 111 real production files (Paxos + Midas), Radar emits <strong>70</strong> alerts vs SolGuard's <strong>4–6</strong>.</li>
-            <li><strong>Where X-Ray excels:</strong> 100% idiomatic precision via LLVM-IR dataflow when a full compilable Cargo workspace is present.</li>
-          </ul>
-        </div>
+      <div class="card">
+        <h3>How to read the results</h3>
+        <p>The 81 idiomatic and 35 Sealevel cases overlap within the 92-case set. On Sealevel, SolGuard scored 96.3% F1 and Auditware Radar scored 92.9%. These figures apply to this benchmark. The separate 111-file noise study uses a private corpus.</p>
       </div>
     </div>
   </section>
@@ -735,7 +766,7 @@
   <!-- Slide 4: Proof — 8 Real-World Public Solana Protocols -->
   <section class="slide" data-title="Real Protocols">
     <div class="slide-inner">
-      <div class="eyebrow">01C · Real-World Validation · 8 Public Tier-1 Solana Protocols</div>
+      <div class="eyebrow">01C · Real-World Validation · 8 Public Solana Protocols</div>
       <h2>459 Files · 103,888 LOC Audited in 1.17s (Rust syn) — 37.9x Speedup</h2>
       <div class="table-wrap">
         <table>
@@ -747,7 +778,7 @@
               <th class="num">LOC</th>
               <th class="num">Py (13r)</th>
               <th class="num">Rust syn (13r)</th>
-              <th>Triaged Reality</th>
+              <th>Review notes</th>
             </tr>
           </thead>
           <tbody>
@@ -763,7 +794,7 @@
         </table>
       </div>
       <div class="card">
-        <p><strong>Closed-Loop Proof:</strong> Real-world triage immediately eliminated <code>#[error_code]</code> enum FPs on Orca (<code>284 &rarr; 160</code>) and honored workspace <code>[profile.release] overflow-checks = true</code> (suppressing <code>102</code> Rust / <code>78</code> Python <code>SOL-003</code> noise hits while keeping Orca and Drift flagged where overflow checks are off). Every repo commit and finding is logged in <code>demo_submission/REAL_WORLD_AUDIT_REPORT.md</code>.</p>
+        <p>The Rust engine took <strong>1.17 seconds</strong> across eight repositories. Python took <strong>44.57 seconds</strong>. Timings depend on the workload and hardware. The report lists each repository and commit.</p>
       </div>
     </div>
   </section>
@@ -772,34 +803,19 @@
   <section class="slide" data-title="DX & Inspector">
     <div class="slide-inner">
       <div class="eyebrow">01D · Developer Experience &amp; Live Mainnet RPC Inspector</div>
-      <h2>Meet Solana Builders Inside Their Daily Editor, PRs &amp; On-Chain Reviews</h2>
+      <h2>From a local edit to a team review</h2>
       <div class="grid-3">
         <div class="card">
-          <h3>VS Code Extension (<code>.vsix</code>)</h3>
-          <ul>
-            <li>Packaged <code>solguard-vscode-2.0.0.vsix</code> ready to install in 1 command.</li>
-            <li>Live squiggles on open, save, and unsaved dirty Rust buffers.</li>
-            <li>Attack-Path hover cards + 1-click <code>WorkspaceEdit</code> Rust quick-fixes.</li>
-            <li>Status bar live security score &amp; grade.</li>
-          </ul>
+          <h3>In VS Code</h3>
+          <p>The <code>.vsix</code> extension shows feedback while developers edit a Rust file. They can review suggested changes before saving.</p>
         </div>
         <div class="card">
-          <h3>CLI, Pre-Commit &amp; GitHub PR Bot</h3>
-          <ul>
-            <li>Zero-dep CLI: <code>solguard_cli.py scan --fix-preview</code> (text / JSON / OASIS SARIF 2.1.0).</li>
-            <li>Diff-scoped <code>pr_comment_bot.py</code> posts inline GitHub <code>suggestion</code> fixes on PR hunks.</li>
-            <li>1-command <code>scripts/install-pre-commit.sh</code> local git hook.</li>
-            <li>Opt-in local GPU triage (<code>Qwen2.5-Coder-3B</code>, <code>$0</code> API cost, offline-safe).</li>
-          </ul>
+          <h3>On GitHub</h3>
+          <p>GitHub Actions runs the same checks for the team. The PR bot puts suggestions next to changed lines so reviewers can discuss them.</p>
         </div>
         <div class="card accent-border">
-          <h3>Live Mainnet Inspector (<code>/inspector</code>)</h3>
-          <ul>
-            <li>Real Solana Mainnet-Beta JSON-RPC at <code>finalized</code> commitment (zero mock data).</li>
-            <li><strong>PYUSD live probe:</strong> decoded all <strong>8 active Token-2022 extensions</strong> &amp; 12 authority fields (incl. <code>PermanentDelegate</code> &amp; <code>TransferHook</code>).</li>
-            <li><strong>Jupiter v6 live probe:</strong> 45-byte BPF Loader v3 <code>ProgramData</code> header + upgrade authority.</li>
-            <li>Distinguishes explicit <code>null</code> (revoked) vs missing RPC fields; exports PR Markdown &amp; JSON.</li>
-          </ul>
+          <h3>On Solana Mainnet</h3>
+          <p>The read-only Inspector shows who holds each authority for a token or program. Teams can share a link or export a record for review.</p>
         </div>
       </div>
     </div>
@@ -809,31 +825,31 @@
   <section class="slide" data-title="Market & GTM">
     <div class="slide-inner">
       <div class="eyebrow">02 · Market Size &amp; Go-to-Market</div>
-      <h2>Bottom-Up DevEx Wedge Into Solana Anchor &amp; Token-2022 Teams</h2>
+      <h2>Start with Solana teams preparing their first release</h2>
       <div class="grid-3">
-        <div class="card">
-          <h3>Target Market (Prospective Segments)</h3>
-          <ul>
-            <li><strong>Primary Beachhead:</strong> Early-stage Solana/Anchor teams and hackathon squads (Superteam, Colosseum) shipping PRs prior to $30k–$100k manual audits.</li>
-            <li><strong>Expanding Token-2022 Scope:</strong> Every new Token-2022 asset adds extension authorities (<code>PermanentDelegate</code>, <code>TransferHook</code>, fee/close roles) requiring pre-integration review.</li>
-            <li><strong>Honest Traction Status:</strong> Pre-revenue v2.0.1 open-source launch—validated on 8 public Tier-1 Solana repos; external team onboarding starts post-Demo Day (zero fabricated user counts or TAM claims).</li>
-          </ul>
-        </div>
         <div class="card accent-border">
-          <h3>Zero-Friction Distribution Channels</h3>
+          <h3>Quantified Solana Builder Market</h3>
           <ul>
-            <li><strong>GitHub Actions &amp; PR Bot:</strong> Drop-in workflow (<code>solguard-pr-review.yml</code>) + SARIF Code Scanning puts 1-click Rust fix suggestions directly on every teammate's PR.</li>
-            <li><strong>VS Code <code>.vsix</code> &amp; Pre-Commit:</strong> Direct IDE quick-fixes and local git hooks catch <code>SOL-001..013</code> before code ever leaves the developer's laptop.</li>
-            <li><strong>Self-Serve Web Funnel:</strong> Zero-install Web Studio (<code>solguard.dtmino.com</code>) shallow-clones &amp; audits public Anchor repos (capped at 250 files / 6 MiB, 45s clone guard; <code>1.17s</code> Rust scan across 103.8k benchmark LOC) and inspects live Mainnet mints.</li>
+            <li><strong>1,576 projects / 9,000+ participants</strong> submitted in one cohort — <a href="https://blog.colosseum.com/announcing-the-winners-of-the-solana-cypherpunk-hackathon/" target="_blank" rel="noopener noreferrer">Colosseum Cypherpunk (Dec 2025) ↗</a>.</li>
+            <li><strong>7,625 new Solana developers</strong> joined in 2024 (#1 ecosystem for new crypto developers, +83% YoY — <a href="https://www.coindesk.com/tech/2024/12/12/solana-was-the-biggest-draw-for-new-crypto-developers-in-2024-electric-capital" target="_blank" rel="noopener noreferrer">CoinDesk, citing the Electric Capital 2024 Developer Report ↗</a>).</li>
+            <li><strong>8,933,158</strong> all-time downloads and <strong>1,549,464</strong> in the last 90 days for <code>anchor-lang</code> (<a href="https://crates.io/crates/anchor-lang" target="_blank" rel="noopener noreferrer">crates.io API, read 2027-01-01 ↗</a>).</li>
+          </ul>
+          <p>Downloads include repeat installs. We have no estimate of paying teams.</p>
+        </div>
+        <div class="card">
+          <h3>Reach builders where they work</h3>
+          <p>Start with hackathon teams and small Solana Anchor projects preparing for review.</p>
+          <ul>
+            <li>Let builders try Studio in the browser.</li>
+            <li>Offer the VS Code <code>.vsix</code> for individual developers.</li>
+            <li>Use GitHub Actions and the PR bot for team review.</li>
           </ul>
         </div>
         <div class="card violet-border">
-          <h3>Rollout &amp; Open-Core Path</h3>
-          <ul>
-            <li><strong>Next 30 Days (Pilot Target):</strong> Onboard an initial cohort of 5–10 Superteam Vietnam &amp; SolanaDevEx Anchor repos onto the free MIT GitHub Action + <code>.vsix</code>, turning real PR false positives directly into Rust <code>syn 2.0</code> AST improvements.</li>
-            <li><strong>Rule Expansion:</strong> Add PDA authority cross-refs, oracle staleness, rounding-direction, and CPI-reentrancy AST checks guided by pilot repo triage.</li>
-            <li><strong>Open-Core Sustainability:</strong> Keep the 13-rule CLI, VS Code extension, and PR bot MIT-open; build team org dashboards, custom protocol invariant packs, and pre-audit readiness pipelines.</li>
-          </ul>
+          <h3>30-day pilot target</h3>
+          <p>Invite Superteam Vietnam builders to try SolGuard in <strong>5–10 Anchor repositories</strong>.</p>
+          <p>Measure how many teams use it on a second pull request. Ask which checks they kept and why.</p>
+          <p>SolGuard is pre-revenue. The 5–10 repo pilot is a trial plan. It does not replace the hackathon, developer, or crate counts above.</p>
         </div>
       </div>
     </div>
@@ -843,23 +859,17 @@
   <section class="slide" data-title="Founder Fit">
     <div class="slide-inner">
       <div class="eyebrow">03 · Founder Fit &amp; Verifiable Execution</div>
-      <h2>Security &amp; Systems Engineering Proven Directly in Shipped Code</h2>
+      <h2>Security and systems engineering you can review</h2>
       <div class="grid-2">
         <div class="card violet-border">
-          <h3>Founder Fit (Verifiable Shipped Scope)</h3>
-          <ul>
-            <li><strong>Compiler &amp; Security Systems Depth:</strong> Built both the compiled Rust <code>syn 2.0</code> AST engine (<code>rust_engine/</code>, <code>37.9x</code> speedup) and zero-dependency Python stdlib auditor (<code>auditor.py</code>, <code>rust_ast.py</code>) with 100% 13-rule parity and automated Rust diff synthesis (<code>patch_suggester.py</code>).</li>
-            <li><strong>Low-Level Solana Protocol Craft:</strong> Implemented raw 45-byte BPF Loader v3 <code>ProgramData</code> header decoding, Token-2022 extension parsing, and workspace Cargo <code>[profile.release] overflow-checks</code> policy resolution.</li>
-            <li><strong>End-to-End DevEx Shipping:</strong> Delivered the Web Studio, standalone Mainnet Inspector, packaged VS Code <code>.vsix</code>, OASIS SARIF 2.1.0 CLI, GitHub PR suggestion bot, and decoupled local GPU triage daemon in one cohesive open-source repo (<code>@danhsecvn</code> · <code>nhatdanhho9-wq/solguard-studio</code>).</li>
-          </ul>
+          <h3>What @danhsecvn shipped</h3>
+          <p>The repository shows the engineering work behind SolGuard. A Rust <code>syn 2.0</code> engine and a Python implementation cover the same 13 rules.</p>
+          <p>The browser, VS Code extension and PR bot bring the results into a developer’s existing review process.</p>
         </div>
         <div class="card accent-border">
-          <h3>Measurement-First Engineering Credibility</h3>
-          <ul>
-            <li><strong>Zero Hand-Waving, Zero Fabricated Metrics:</strong> Published all 92 labeled benchmark cases, <code>93/93</code> raw logs across 6 real external analyzers, and 8 Tier-1 Solana protocol triage reports (<code>103,888</code> LOC) for public audit.</li>
-            <li><strong>Closed-Loop Execution Speed:</strong> Turned live mentor feedback and real-repo false positives directly into shipped AST fixes (Sealevel F1 <code>76.5% &rarr; 96.3%</code>, Idiomatic F1 <code>85.7% &rarr; 100.0%</code>, Orca alerts <code>284 &rarr; 160</code>).</li>
-            <li><strong>Single-Command Reproducibility:</strong> Fresh-clone <code>bash verify.sh</code> compiles Rust, enforces all 92 benchmark cases, HTTP E2E, DX, Rust AST, and Desktop/Mobile Playwright UI gates.</li>
-          </ul>
+          <h3>How to check the claims</h3>
+          <p>Review the <a href="https://github.com/nhatdanhho9-wq/solguard-studio/blob/main/benchmark/RESULTS.md">92 labeled cases and results ↗</a> for the accuracy figures.</p>
+          <p>The <a href="https://github.com/nhatdanhho9-wq/solguard-studio/blob/main/demo_submission/REAL_WORLD_AUDIT_REPORT.md">eight-protocol report ↗</a> covers 103,888 lines of code. Its 37.9x speedup applies to that workload.</p>
         </div>
       </div>
       <div class="card">
@@ -887,6 +897,14 @@
 </footer>
 
 <script>
+  // Use the same column names when mobile rows stack vertically.
+  for (const table of document.querySelectorAll('.table-wrap table')) {
+    const headers = Array.from(table.tHead.rows[0].cells, cell => cell.textContent);
+    for (const row of table.tBodies[0].rows) {
+      for (const cell of row.cells) cell.dataset.label = headers[cell.cellIndex];
+    }
+  }
+
   const slides = Array.from(document.querySelectorAll('.slide'));
   const pillsWrap = document.getElementById('slidePills');
   const counterEl = document.getElementById('counter');

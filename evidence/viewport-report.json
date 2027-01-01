@@ -1,200 +1,247 @@
-[
-  {
-    "route": "/",
-    "viewport": "1440x900",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0 \u2014 Solana Anchor Static Auditor, Attack-Path Studio & Mainnet Inspector",
-      "pitchLinkText": "Pitch Deck \u2197",
-      "coveredByNav": [],
-      "eyebrow": ""
+{
+  "deck_sha256": "f2f55f822d27cd21cff78eda6f0586eb22a07f2bbf0afaed5035d66cec767cec",
+  "captures": [
+    {
+      "file": "home-1440x900.png",
+      "sha256": "95d6b8697f56e3dc7931d9512294a64691c5885f79c1dd8abd822f52cae2261f",
+      "route": "/",
+      "server": "studio",
+      "javascript": false,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/home-1440x900.png"
-  },
-  {
-    "route": "/",
-    "viewport": "390x844",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0 \u2014 Solana Anchor Static Auditor, Attack-Path Studio & Mainnet Inspector",
-      "pitchLinkText": "Pitch Deck \u2197",
-      "coveredByNav": [],
-      "eyebrow": ""
+    {
+      "file": "inspector-1440x900.png",
+      "sha256": "5f0fad9bcb8e6bf5daaf50cefc44783ccc0866c04c333b743351305f99f44f0c",
+      "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/home-390x844.png"
-  },
-  {
-    "route": "/inspector",
-    "viewport": "1440x900",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "Authority inspector \u00b7 SolGuard Studio",
-      "pitchLinkText": "Pitch Deck \u2197",
-      "coveredByNav": [],
-      "eyebrow": ""
+    {
+      "file": "pitch-overview-1440x900.png",
+      "sha256": "887fe6d81d6a599bc96a9517f4d519cf27a53e7a9ce5b1bc40cd8d7392e6ea8d",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/inspector-1440x900.png"
-  },
-  {
-    "route": "/inspector",
-    "viewport": "390x844",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "Authority inspector \u00b7 SolGuard Studio",
-      "pitchLinkText": "Pitch Deck \u2197",
-      "coveredByNav": [],
-      "eyebrow": ""
+    {
+      "file": "pitch-problem-1440x900.png",
+      "sha256": "e1029ebb3b000cdbaedf27478024a9cf56b45afcc3be7279f554165ad820ad2f",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/inspector-390x844.png"
-  },
-  {
-    "route": "/pitch",
-    "viewport": "1440x900",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [],
-      "eyebrow": "SUPERTEAM VIETNAM \u00b7 WINTER CHALLENGE DEMO DAY \u00b7 SELF-SERVE 3-MINUTE DECK"
+    {
+      "file": "pitch-benchmark-1440x900.png",
+      "sha256": "bc2569d4faddae331fdbc9fb1f36ceb7f0dd63df32ddf2b1274724d68dab153b",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-1440x900.png"
-  },
-  {
-    "route": "/pitch#PROBLEM",
-    "viewport": "1440x900",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [],
-      "eyebrow": "01 \u00b7 PROBLEM & SOLUTION"
+    {
+      "file": "pitch-protocols-1440x900.png",
+      "sha256": "f66ee43ae748a2e32a1ea1597b8471d7d9928a9f3b53f468cee868bedfe9dbce",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-problem-1440x900.png"
-  },
-  {
-    "route": "/pitch#MARKET",
-    "viewport": "1440x900",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [],
-      "eyebrow": "02 \u00b7 MARKET SIZE & GO-TO-MARKET"
+    {
+      "file": "pitch-dx-1440x900.png",
+      "sha256": "0f6cbe5e460e128f7f622cedd6bb9c335a596da0c1581be13ff8c49012fb8b1b",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-market-1440x900.png"
-  },
-  {
-    "route": "/pitch#FOUNDER",
-    "viewport": "1440x900",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [],
-      "eyebrow": "03 \u00b7 FOUNDER FIT & VERIFIABLE EXECUTION"
+    {
+      "file": "pitch-market-1440x900.png",
+      "sha256": "849a1b7e73f94761feb1b3ce5644b1163b4a7fccec2b81598167b91a7201d32b",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-founder-1440x900.png"
-  },
-  {
-    "route": "/pitch",
-    "viewport": "390x844",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [],
-      "eyebrow": "SUPERTEAM VIETNAM \u00b7 WINTER CHALLENGE DEMO DAY \u00b7 SELF-SERVE 3-MINUTE DECK"
+    {
+      "file": "pitch-founder-1440x900.png",
+      "sha256": "8717e023a1cb896c531daa0663d58a021714b475628ccdb3326b272b09c9fb6c",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-390x844.png"
-  },
-  {
-    "route": "/pitch#PROBLEM",
-    "viewport": "390x844",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [
-        "Pinpoint Remediation, Not Raw Warnings: Interactive Account-"
-      ],
-      "eyebrow": "01 \u00b7 PROBLEM & SOLUTION"
+    {
+      "file": "pitch-all-1440x900.png",
+      "sha256": "26b4fd1e9cefc6ad982544c8746b885715fac8d193074876595ed1041a0e24ba",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-problem-390x844.png"
-  },
-  {
-    "route": "/pitch#MARKET",
-    "viewport": "390x844",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [
-        "Rollout & Open-Core Path"
-      ],
-      "eyebrow": "02 \u00b7 MARKET SIZE & GO-TO-MARKET"
+    {
+      "file": "standalone-inspector-1440x900.png",
+      "sha256": "cf04c51ecc3d08d1d6fa4186ad07aab61a2733579571b7fb1023ed6cb6fcf10a",
+      "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "server": "standalone",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-market-390x844.png"
-  },
-  {
-    "route": "/pitch#FOUNDER",
-    "viewport": "390x844",
-    "status": 200,
-    "console_errors": [],
-    "page_errors": [],
-    "metrics": {
-      "docOverflow": 0,
-      "slideOverflow": 0,
-      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
-      "pitchLinkText": "",
-      "coveredByNav": [
-        "Closed-Loop Execution Speed: Turned live mentor feedback and"
-      ],
-      "eyebrow": "03 \u00b7 FOUNDER FIT & VERIFIABLE EXECUTION"
+    {
+      "file": "home-390x844.png",
+      "sha256": "42aeba082c3358c09eae11c30c17cce8f7c892d87fa5bd8e116f37015326353f",
+      "route": "/",
+      "server": "studio",
+      "javascript": false,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
     },
-    "screenshot": "evidence/pitch-founder-390x844.png"
-  }
-]
+    {
+      "file": "inspector-390x844.png",
+      "sha256": "756867be17f6b3d4e59d8c1fe1758675f545d61fb42689458cae84efaa366b8e",
+      "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-overview-390x844.png",
+      "sha256": "babec52eaf21e7722a8570ad28459a1f37846666eb9090404a03b0a1bb06a392",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-problem-390x844.png",
+      "sha256": "4f4b1cd1573a6f73d2c85bbe094026313cc24abd62bc02c1f7aa4801d0874483",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-benchmark-390x844.png",
+      "sha256": "165c357cb4b0bf00c6ae44a2b4101775a3257789a76b5db392247293bc594e7c",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-protocols-390x844.png",
+      "sha256": "309d3557310e4ada5427d9fcc3e45ab376cda35feb580f1eb854e85e9b051219",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-dx-390x844.png",
+      "sha256": "028153ea7d787256d6c0087ecfb4b942ec8a22aeaa81adb14cc0abe8d7398724",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-market-390x844.png",
+      "sha256": "41143d870cc80cc0f4ec489ddd14df095ff084986a8f07d72fb3965e24875f0b",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-founder-390x844.png",
+      "sha256": "fdb89a2b40bdae2257161f63de9d5ea105734ad8b94c459d8c05035bc9b9d4b1",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "pitch-all-390x844.png",
+      "sha256": "da748366ea204c43aaf56604d46e291b5f2a76f3cf0b61061d1dc41422f6ed7f",
+      "route": "/pitch",
+      "server": "studio",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    },
+    {
+      "file": "standalone-inspector-390x844.png",
+      "sha256": "e7960145fe68d5ccfd0acaab9f8afe572b335305a5aabfd6131bb1a6c202e07c",
+      "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "server": "standalone",
+      "javascript": true,
+      "errors": [],
+      "overflow_px": 0,
+      "internal_px": 0,
+      "clipped": []
+    }
+  ]
+}

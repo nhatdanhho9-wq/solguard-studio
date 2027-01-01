@@ -20,7 +20,9 @@ _PRIVATE_IP = re.compile(
 _REQUIRED_IN_HEAD = (
     "30-second judge path",
     "https://solguard.dtmino.com",
-    "https://solguard.dtmino.com/pitch",
+    "](demo_submission/PITCH.md)",
+    "GET /pitch",
+    "inspector_server.py",
     "demo_submission/DEMO_DAY_DECK.html",
     "demo_submission/REAL_WORLD_AUDIT_REPORT.md",
     "solguard-vscode-2.0.0.vsix",
@@ -51,6 +53,9 @@ class TestReadmeJudgePath(unittest.TestCase):
             head.index("python3 server.py --host 127.0.0.1 --port 8080"),
             "verify.sh must run before the foreground server in the judge block",
         )
+        self.assertNotIn("404", head, "judge path must not advertise a dead public /pitch URL")
+        self.assertNotIn("pending", head.lower(), "judge path must link the in-repo deck, not a pending deploy")
+        self.assertNotIn("https://solguard.dtmino.com/pitch", head)
 
     def test_readme_has_no_private_lan_ip(self) -> None:
         text = README.read_text(encoding="utf-8")

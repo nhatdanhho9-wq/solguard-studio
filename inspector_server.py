@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 
 from rpc_inspector import PRESETS, inspect_solana_address
 
+PITCH_PATH = Path(__file__).resolve().parent / "demo_submission" / "DEMO_DAY_DECK.html"
+
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, data, code=200):
@@ -15,16 +17,26 @@ class Handler(BaseHTTPRequestHandler):
         body = data if html else json.dumps(data, allow_nan=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8" if html else "application/json")
-        self.send_header("Content-Length", str(len(body)))
+        if self.command != "HEAD":
+            self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        self.do_GET()
 
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/inspector", "/inspector.html"):
             self._send(Path(__file__).with_name("inspector.html").read_bytes())
+        elif path == "/pitch" and PITCH_PATH.is_file():
+            self._send(PITCH_PATH.read_bytes())
+        elif path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
         elif path == "/api/samples":
             self._send({"presets": PRESETS})
         elif path == "/api/health":

@@ -396,17 +396,29 @@
     .logo { width: 28px; height: 28px; font-size: 13px; border-radius: 7px; }
     .brand h1 { font-size: 15px; }
     .brand .sub { display: none; }
-    .header-badges {
-      flex-wrap: nowrap; overflow-x: auto; width: 100%; gap: 6px; padding-bottom: 2px;
-      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    .header-badges, nav.workbench-nav {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      gap: 5px;
     }
-    .header-badges::-webkit-scrollbar, nav.workbench-nav::-webkit-scrollbar { display: none; }
-    .pill { padding: 3px 8px; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
-    nav.workbench-nav {
-      flex-wrap: nowrap; overflow-x: auto; padding: 6px 12px; gap: 4px;
-      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    .pill {
+      justify-content: center;
+      padding: 5px 6px;
+      font-size: 11px;
+      text-align: center;
+      min-width: 0;
     }
-    .tab { padding: 6px 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+    #gpuStatusPill, #tabBtnTests { grid-column: 1 / -1; }
+    nav.workbench-nav { padding: 6px 12px; }
+    .tab {
+      padding: 7px 6px;
+      font-size: 12px;
+      line-height: 1.3;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      border-color: var(--border);
+    }
     main { padding: 10px 10px 24px; }
     .grid { gap: 12px; }
     .score-bar { grid-template-columns: 92px 1fr; gap: 10px; padding: 10px 12px; }
