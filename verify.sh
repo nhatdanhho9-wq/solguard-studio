@@ -1,26 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d "/root/.cache/ms-playwright" ]; then
-  export PLAYWRIGHT_BROWSERS_PATH="/root/.cache/ms-playwright"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+unset PYTHONOPTIMIZE
+
+# Prefer the checkout over any globally installed copy. A warm build is incremental.
+export CARGO_TARGET_DIR="$PWD/rust_engine/target"
+if command -v cargo >/dev/null 2>&1; then
+  cargo build --release --manifest-path rust_engine/Cargo.toml --locked
+  export SOLGUARD_AST_BIN="$CARGO_TARGET_DIR/release/solguard-ast"
+  test -x "$SOLGUARD_AST_BIN"
+elif ! python3 -c 'from rust_engine_bridge import find_rust_engine_bin; raise SystemExit(find_rust_engine_bin() is None)'; then
+  echo "ERROR: Install Rust with Cargo to build solguard-ast or supply a compiled SOLGUARD_AST_BIN." >&2
+  exit 1
 fi
-export PATH="/opt/evo-arsenal/bin:${PATH}"
 
 python3 -m py_compile \
   auditor.py rpc_inspector.py server.py rust_ast.py solguard_cli.py \
   github_auditor.py patch_suggester.py gpu_triage.py pr_comment_bot.py rust_engine_bridge.py \
   test_solguard.py test_solguard_cli.py test_solguard_rpc.py test_server_e2e.py \
-  test_dx_tooling.py test_gpu_triage.py test_rust_engine.py test_benchmark.py
-
-if [ -f test_ui_playwright.py ]; then
-  python3 -m py_compile test_ui_playwright.py
-fi
+  test_dx_tooling.py test_gpu_triage.py test_rust_engine.py test_benchmark.py \
+  benchmark/run_benchmark.py test_ui_playwright.py
 
 python3 -m unittest discover -s . -p 'test_solguard*.py' -v
 python3 -m unittest test_server_e2e.py test_dx_tooling.py test_gpu_triage.py test_rust_engine.py -v
 python3 -m unittest benchmark/external/test_external_benchmark.py -v
 
-python3 solguard_cli.py scan benchmark_sandbox/real_corpus --format json | python3 -c '
+if [[ -d benchmark_sandbox/real_corpus ]]; then
+  python3 solguard_cli.py scan benchmark_sandbox/real_corpus --format json | python3 -c '
 import json, sys
 data = json.load(sys.stdin)
 findings = data.get("findings", [])
@@ -43,23 +50,20 @@ for f in findings:
     rid, sev, fn, ln, title = f["rule_id"], f["severity"], f["file"], f["line"], f["title"]
     print(f"  - [{rid}] {sev} {fn}:{ln} :: {title}")
 '
-
-if [ -f test_ui_playwright.py ]; then
-  PW_PY=""
-  for cand in .evo-venv/bin/python3 /data/evo-os/tools-venv/bin/python3 python3; do
-    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import playwright" >/dev/null 2>&1; then
-      PW_PY="$cand"
-      break
-    fi
-  done
-  if [ -z "$PW_PY" ]; then
-    echo "ERROR: playwright not found in .evo-venv, /data/evo-os/tools-venv, or system python3" >&2
-    exit 1
-  fi
-  "$PW_PY" -m unittest test_ui_playwright.py -v
+elif [[ -e benchmark_sandbox/real_corpus || -L benchmark_sandbox/real_corpus ]]; then
+  echo "ERROR: benchmark_sandbox/real_corpus must be a directory." >&2
+  exit 1
+else
+  echo "REAL_CORPUS_BENCHMARK_GATE SKIP: optional private corpus absent"
 fi
 
-python3 -m py_compile benchmark/run_benchmark.py test_benchmark.py
+# This suite also executes the benchmark CLI with an isolated output file.
 python3 -m unittest test_benchmark.py -v
-python3 benchmark/run_benchmark.py --dataset benchmark/cases --format json -o /tmp/solguard_bench_verify.json
-python3 -c 'import json; d=json.load(open("/tmp/solguard_bench_verify.json")); assert d["total_cases"] >= 60; print("LABELED_BENCHMARK_GATE PASS (in-scope idiomatic slice; full 92-case incl. 11 manual secure/ keeps FP=1 TN=49 F1=98.8%):", d["total_cases"], "cases | in_scope_idiomatic:", d["slices"]["in_scope_idiomatic"])'
+
+for candidate in python3 .evo-venv/bin/python3 /data/evo-os/tools-venv/bin/python3; do
+  if "$candidate" -c "import playwright.sync_api" >/dev/null 2>&1; then
+    exec "$candidate" -m unittest test_ui_playwright.py -v
+  fi
+done
+echo "ERROR: Install Playwright for Python and Chromium or Google Chrome to run UI tests." >&2
+exit 1

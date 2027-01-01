@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 442.33
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_v2/sol001_typed_signer__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 326.07,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

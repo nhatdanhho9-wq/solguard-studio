@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 451.6
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol002_unconstrained_escrow_mut__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 332.1,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 594.5
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol002_address_constraint_binding__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 429.62,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

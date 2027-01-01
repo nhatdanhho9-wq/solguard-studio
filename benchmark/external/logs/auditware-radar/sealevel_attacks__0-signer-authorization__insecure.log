@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 504.53
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/0-signer-authorization__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 345.74,
+  "findings": [
+    {
+      "rule": "Missing Signer Check",
+      "template_file": "missing_signer_check.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "When an instruction does not verify that a caller signed the transaction, any account may be passed in its place. Anchor proves this with a Signer field, or the handler can check is_signer directly.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/0-signer-authorization__insecure/src/lib.rs:14:3-9"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

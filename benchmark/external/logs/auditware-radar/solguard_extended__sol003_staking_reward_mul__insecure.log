@@ -1,0 +1,37 @@
+RC: 0
+ELAPSED_MS: 479.05
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol003_staking_reward_mul__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 350.81,
+  "findings": [
+    {
+      "rule": "Anchor Reward Overflow",
+      "template_file": "anchor_reward_overflow.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "Reward or interest calculations that multiply staked amounts by rates without checked_mul can silently overflow on Solana, distributing incorrect reward amounts or panicking.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol003_staking_reward_mul__insecure/src/lib.rs:11:35-41"
+      ]
+    },
+    {
+      "rule": "Unchecked Arithmetics",
+      "template_file": "unchecked_arithmetics.yaml",
+      "severity": "Low",
+      "certainty": "Medium",
+      "description": "Arithmetic operations without overflow checks can lead to unexpected behavior, incorrect calculations, or security vulnerabilities when values exceed their maximum limits.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol003_staking_reward_mul__insecure/src/lib.rs:11:35-41"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

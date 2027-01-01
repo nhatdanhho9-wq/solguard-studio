@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 466.98
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol009_canonical_pda_helper_cpi__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 348.63,
+  "findings": [
+    {
+      "rule": "SPL Token Mint Consistency",
+      "template_file": "spl_token_mint_consistency.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "Token transfer flows that separately trust a Mint account and a TokenAccount without enforcing that the token account uses the same mint can allow asset substitution.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol009_canonical_pda_helper_cpi__secure/src/lib.rs:13:40-52"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

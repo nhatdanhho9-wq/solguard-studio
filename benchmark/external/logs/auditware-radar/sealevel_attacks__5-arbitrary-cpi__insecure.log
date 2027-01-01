@@ -1,0 +1,37 @@
+RC: 0
+ELAPSED_MS: 469.62
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/5-arbitrary-cpi__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 348.93,
+  "findings": [
+    {
+      "rule": "Arbitrary Cross-Program Invocation",
+      "template_file": "arbitrary_cpi.yaml",
+      "severity": "Medium",
+      "certainty": "Medium",
+      "description": "If not validated properly, when a program implements a Cross-Program Invocation, callers of the program may provide an arbitrary or untrusted program - manipulating the program to call instructions on an untrusted target program.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/5-arbitrary-cpi__insecure/src/lib.rs:10:12-15"
+      ]
+    },
+    {
+      "rule": "Unvalidated CPI Program Account",
+      "template_file": "unvalidated_cpi_program_account.yaml",
+      "severity": "High",
+      "certainty": "Low",
+      "description": "Dispatching a cross-program invocation to a program account that the caller supplied and the program never tied to a known address. Anchor's Program<'info, T> makes that check declarative; a raw UncheckedAccount or AccountInfo in the same slot means whoever builds the transaction chooses which program runs. Native programs need the equivalent comparison against the expected program id before invoking through the account.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/5-arbitrary-cpi__insecure/src/lib.rs:11:34-40"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

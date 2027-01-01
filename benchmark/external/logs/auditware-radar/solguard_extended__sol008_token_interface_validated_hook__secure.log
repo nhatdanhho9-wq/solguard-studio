@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 486.5
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol008_token_interface_validated_hook__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 367.81,
+  "findings": [
+    {
+      "rule": "Mint Configuration Unvalidated",
+      "template_file": "mint_configuration_unvalidated.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Accepting a token mint and pricing amounts in its raw units without checking the mint's decimals. Two mints sharing a symbol and differing in decimals value the same integer amount orders of magnitude apart, so a protocol that never checks credits whatever the caller's mint claims. The fix compares the mint's decimals against the value the protocol prices in.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol008_token_interface_validated_hook__secure/src/lib.rs:11:12-33"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

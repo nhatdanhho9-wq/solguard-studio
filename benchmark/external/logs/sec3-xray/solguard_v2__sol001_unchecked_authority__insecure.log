@@ -1,0 +1,89 @@
+RC: 0
+ELAPSED_MS: 970.23
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_xjttjo9u/program/
+path: ./solguard_xray_xjttjo9u/program
+source path: ./solguard_xray_xjttjo9u/program/src
+IR file: ./solguard_xray_xjttjo9u/program/solguard_xray_xjttjo9u_program.ll
+List of paths: [./solguard_xray_xjttjo9u/program/solguard_xray_xjttjo9u_program.ll]
+
+Analyzing ./solguard_xray_xjttjo9u/program/solguard_xray_xjttjo9u_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+Found attack surface #1: sol.withdraw.2
+
+**************** attack surface #1: sol.withdraw **************** 
+Found a potential vulnerability at line 13, column 8 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 7|        Ok(())
+ 8|    }
+ 9|}
+ 10|#[derive(Accounts)]
+ 11|pub struct Withdraw<'info> {
+ 12|    #[account(mut, has_one = authority)]
+>13|    pub vault: Account<'info, VaultState>,
+ 14|    pub authority: AccountInfo<'info>,
+ 15|}
+ 16|#[account]
+ 17|pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_xjttjo9u_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_xjttjo9u/program/src/lib.rs":6:8): error: 'llvm.call' op calling function with void result must not produce values
+==============VULNERABLE: UnvalidatedAccount!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:36 PM GMT+0",
+    "irFile": "./solguard_xray_xjttjo9u/program/solguard_xray_xjttjo9u_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 131,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "vault",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 8,
+          "dir": "./solguard_xray_xjttjo9u",
+          "filename": "program/src/lib.rs",
+          "line": 13,
+          "snippet": " 7|        Ok(())\n 8|    }\n 9|}\n 10|#[derive(Accounts)]\n 11|pub struct Withdraw<'info> {\n 12|    #[account(mut, has_one = authority)]\n>13|    pub vault: Account<'info, VaultState>,\n 14|    pub authority: AccountInfo<'info>,\n 15|}\n 16|#[account]\n 17|pub struct VaultState { pub authority: Pubkey, pub balance: u64 }\n",
+          "sourceLine": " 13|    pub vault: Account<'info, VaultState>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      }
+    ],
+    "version": 1
+  }
+]

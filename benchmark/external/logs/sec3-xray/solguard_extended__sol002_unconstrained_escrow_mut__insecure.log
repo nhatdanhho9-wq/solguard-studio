@@ -1,0 +1,93 @@
+RC: 0
+ELAPSED_MS: 754.97
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_18lc5uzt/program/
+path: ./solguard_xray_18lc5uzt/program
+source path: ./solguard_xray_18lc5uzt/program/src
+IR file: ./solguard_xray_18lc5uzt/program/solguard_xray_18lc5uzt_program.ll
+List of paths: [./solguard_xray_18lc5uzt/program/solguard_xray_18lc5uzt_program.ll]
+
+Analyzing ./solguard_xray_18lc5uzt/program/solguard_xray_18lc5uzt_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: SoLGuardBench002A1111111111111111111111111
+Found attack surface #1: sol.update_escrow_terms.2
+
+**************** attack surface #1: sol.update_escrow_terms **************** 
+Found a potential vulnerability at line 18, column 8 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 12|    }
+ 13|}
+ 14|
+ 15|#[derive(Accounts)]
+ 16|pub struct UpdateEscrow<'info> {
+ 17|    #[account(mut)]
+>18|    pub escrow: Account<'info, EscrowState>,
+ 19|    pub maker: Signer<'info>,
+ 20|}
+ 21|
+ 22|#[account]
+ 23|pub struct EscrowState {
+ 24|    pub maker: Pubkey,
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_18lc5uzt_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_18lc5uzt/program/src/lib.rs":10:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: UnvalidatedAccount!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "SoLGuardBench002A1111111111111111111111111"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:34 PM GMT+0",
+    "irFile": "./solguard_xray_18lc5uzt/program/solguard_xray_18lc5uzt_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 136,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "escrow",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 8,
+          "dir": "./solguard_xray_18lc5uzt",
+          "filename": "program/src/lib.rs",
+          "line": 18,
+          "snippet": " 12|    }\n 13|}\n 14|\n 15|#[derive(Accounts)]\n 16|pub struct UpdateEscrow<'info> {\n 17|    #[account(mut)]\n>18|    pub escrow: Account<'info, EscrowState>,\n 19|    pub maker: Signer<'info>,\n 20|}\n 21|\n 22|#[account]\n 23|pub struct EscrowState {\n 24|    pub maker: Pubkey,\n",
+          "sourceLine": " 18|    pub escrow: Account<'info, EscrowState>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      }
+    ],
+    "version": 1
+  }
+]

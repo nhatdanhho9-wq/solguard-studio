@@ -1,0 +1,93 @@
+RC: 0
+ELAPSED_MS: 108.86
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_mut",
+      "severity": "medium",
+      "program": "src_0",
+      "instruction": "close",
+      "account": "destination",
+      "file": "./solguard_sentinel_v_c3g575/workspace/programs/src_0/src/lib.rs",
+      "line": 37,
+      "column": 4,
+      "message": "Account `destination` on instruction `close` is not declared mutable but its name implies a write target.",
+      "hint": "Add `#[account(mut)]` to the field and set `writable: true` in the IDL."
+    },
+    {
+      "rule": "missing_mut",
+      "severity": "medium",
+      "program": "src_0",
+      "instruction": "force_defund",
+      "account": "destination",
+      "file": "./solguard_sentinel_v_c3g575/workspace/programs/src_0/src/lib.rs",
+      "line": 37,
+      "column": 4,
+      "message": "Account `destination` on instruction `force_defund` is not declared mutable but its name implies a write target.",
+      "hint": "Add `#[account(mut)]` to the field and set `writable: true` in the IDL."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "close",
+      "account": "account",
+      "file": "./solguard_sentinel_v_c3g575/workspace/programs/src_0/src/lib.rs",
+      "line": 36,
+      "column": 4,
+      "message": "Account `account` on instruction `close` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "close",
+      "account": "destination",
+      "file": "./solguard_sentinel_v_c3g575/workspace/programs/src_0/src/lib.rs",
+      "line": 37,
+      "column": 4,
+      "message": "Account `destination` on instruction `close` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "force_defund",
+      "account": "account",
+      "file": "./solguard_sentinel_v_c3g575/workspace/programs/src_0/src/lib.rs",
+      "line": 36,
+      "column": 4,
+      "message": "Account `account` on instruction `force_defund` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "force_defund",
+      "account": "destination",
+      "file": "./solguard_sentinel_v_c3g575/workspace/programs/src_0/src/lib.rs",
+      "line": 37,
+      "column": 4,
+      "message": "Account `destination` on instruction `force_defund` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    }
+  ],
+  "summary": {
+    "critical": 4,
+    "high": 0,
+    "medium": 2,
+    "low": 0,
+    "info": 0,
+    "total": 6
+  }
+}
+
+--- STDERR ---
+

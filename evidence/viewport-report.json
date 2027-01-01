@@ -1,0 +1,200 @@
+[
+  {
+    "route": "/",
+    "viewport": "1440x900",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0 \u2014 Solana Anchor Static Auditor, Attack-Path Studio & Mainnet Inspector",
+      "pitchLinkText": "Pitch Deck \u2197",
+      "coveredByNav": [],
+      "eyebrow": ""
+    },
+    "screenshot": "evidence/home-1440x900.png"
+  },
+  {
+    "route": "/",
+    "viewport": "390x844",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0 \u2014 Solana Anchor Static Auditor, Attack-Path Studio & Mainnet Inspector",
+      "pitchLinkText": "Pitch Deck \u2197",
+      "coveredByNav": [],
+      "eyebrow": ""
+    },
+    "screenshot": "evidence/home-390x844.png"
+  },
+  {
+    "route": "/inspector",
+    "viewport": "1440x900",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "Authority inspector \u00b7 SolGuard Studio",
+      "pitchLinkText": "Pitch Deck \u2197",
+      "coveredByNav": [],
+      "eyebrow": ""
+    },
+    "screenshot": "evidence/inspector-1440x900.png"
+  },
+  {
+    "route": "/inspector",
+    "viewport": "390x844",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "Authority inspector \u00b7 SolGuard Studio",
+      "pitchLinkText": "Pitch Deck \u2197",
+      "coveredByNav": [],
+      "eyebrow": ""
+    },
+    "screenshot": "evidence/inspector-390x844.png"
+  },
+  {
+    "route": "/pitch",
+    "viewport": "1440x900",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [],
+      "eyebrow": "SUPERTEAM VIETNAM \u00b7 WINTER CHALLENGE DEMO DAY \u00b7 SELF-SERVE 3-MINUTE DECK"
+    },
+    "screenshot": "evidence/pitch-1440x900.png"
+  },
+  {
+    "route": "/pitch#PROBLEM",
+    "viewport": "1440x900",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [],
+      "eyebrow": "01 \u00b7 PROBLEM & SOLUTION"
+    },
+    "screenshot": "evidence/pitch-problem-1440x900.png"
+  },
+  {
+    "route": "/pitch#MARKET",
+    "viewport": "1440x900",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [],
+      "eyebrow": "02 \u00b7 MARKET SIZE & GO-TO-MARKET"
+    },
+    "screenshot": "evidence/pitch-market-1440x900.png"
+  },
+  {
+    "route": "/pitch#FOUNDER",
+    "viewport": "1440x900",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [],
+      "eyebrow": "03 \u00b7 FOUNDER FIT & VERIFIABLE EXECUTION"
+    },
+    "screenshot": "evidence/pitch-founder-1440x900.png"
+  },
+  {
+    "route": "/pitch",
+    "viewport": "390x844",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [],
+      "eyebrow": "SUPERTEAM VIETNAM \u00b7 WINTER CHALLENGE DEMO DAY \u00b7 SELF-SERVE 3-MINUTE DECK"
+    },
+    "screenshot": "evidence/pitch-390x844.png"
+  },
+  {
+    "route": "/pitch#PROBLEM",
+    "viewport": "390x844",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [
+        "Pinpoint Remediation, Not Raw Warnings: Interactive Account-"
+      ],
+      "eyebrow": "01 \u00b7 PROBLEM & SOLUTION"
+    },
+    "screenshot": "evidence/pitch-problem-390x844.png"
+  },
+  {
+    "route": "/pitch#MARKET",
+    "viewport": "390x844",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [
+        "Rollout & Open-Core Path"
+      ],
+      "eyebrow": "02 \u00b7 MARKET SIZE & GO-TO-MARKET"
+    },
+    "screenshot": "evidence/pitch-market-390x844.png"
+  },
+  {
+    "route": "/pitch#FOUNDER",
+    "viewport": "390x844",
+    "status": 200,
+    "console_errors": [],
+    "page_errors": [],
+    "metrics": {
+      "docOverflow": 0,
+      "slideOverflow": 0,
+      "title": "SolGuard Studio v2.0.1 \u2014 Superteam Vietnam Demo Day Pitch Deck",
+      "pitchLinkText": "",
+      "coveredByNav": [
+        "Closed-Loop Execution Speed: Turned live mentor feedback and"
+      ],
+      "eyebrow": "03 \u00b7 FOUNDER FIT & VERIFIABLE EXECUTION"
+    },
+    "screenshot": "evidence/pitch-founder-390x844.png"
+  }
+]

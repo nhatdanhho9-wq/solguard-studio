@@ -1,0 +1,30 @@
+RC: 1
+ELAPSED_MS: 20.97
+ERROR: None
+--- STDOUT ---
+Parsing file: benchmark/cases/solguard_extended/sol002_address_constraint_binding__secure/src/lib.rs
+✓ Missing Owner Check: No issues found
+✓ Account Data Matching: No issues found
+✓ Account Initialization: No issues found
+✓ Initialization Frontrunning: No issues found
+✓ Arbitrary CPI: No issues found
+✓ Closing Accounts: No issues found
+❌ Duplicate Mutable Accounts: 1 issues found
+  1. [Medium] Struct 'CreditTreasury' has multiple Account fields without constraints to prevent duplicate accounts at src/lib.rs:21:11
+✓ Missing Bump Seed Canonicalization: No issues found
+✓ PDA Sharing: No issues found
+✓ Type Cosplay: No issues found
+✓ Invalid Sysvar Accounts: No issues found
+✓ Reentrancy Check: No issues found
+✓ Signer Authorization Check: No issues found
+✓ Integer Overflow Check: No issues found
+✓ Improper Instruction Introspection: No issues found
+✓ Account Reloading: No issues found
+✓ Precision Loss: No issues found
+✓ Insecure Randomness: No issues found
+✓ Seed Collision: No issues found
+
+Found 1 security issues in the program
+
+--- STDERR ---
+

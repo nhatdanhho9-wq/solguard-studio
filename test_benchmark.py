@@ -39,11 +39,23 @@ pub struct LogMessage<'info> {
     def test_benchmark_harness_end_to_end(self):
         cases_dir = ROOT / "benchmark" / "cases"
         rep = evaluate_dataset(cases_dir)
-        self.assertGreaterEqual(rep["total_cases"], 40)
-        s_idio = rep["slices"]["in_scope_idiomatic"]
-        self.assertGreaterEqual(s_idio["tp"], 10)
-        self.assertGreaterEqual(s_idio["precision"], 0.80)
-        self.assertGreaterEqual(s_idio["recall"], 0.70)
+        self.assertEqual(rep["total_cases"], 92)
+        self.assertEqual(len({(case["suite"], case["case_id"]) for case in rep["cases"]}), 92)
+        # Keep the published recall and allow reductions in false positives.
+        for name, positives, negatives, max_fp in (
+            ("in_scope_idiomatic", 42, 39, 0),
+            ("full_sealevel_all", 13, 22, 1),
+            ("in_scope_all", 42, 50, 1),
+        ):
+            with self.subTest(slice=name):
+                metrics = rep["slices"][name]
+                self.assertEqual(metrics["tp"], positives)
+                self.assertEqual(metrics["fn"], 0)
+                self.assertEqual(metrics["tn"] + metrics["fp"], negatives)
+                self.assertLessEqual(metrics["fp"], max_fp)
+                expected = compute_prf(positives, metrics["fp"], 0)
+                for key in ("precision", "recall", "f1"):
+                    self.assertEqual(metrics[key], expected[key])
 
         with tempfile.TemporaryDirectory() as td:
             out_json = pathlib.Path(td) / "out.json"
@@ -53,6 +65,9 @@ pub struct LogMessage<'info> {
             )
             parsed = json.loads(out_json.read_text(encoding="utf-8"))
             self.assertEqual(parsed["total_cases"], rep["total_cases"])
+            self.assertEqual(parsed["slices"], rep["slices"])
+            self.assertEqual(parsed["cases"], rep["cases"])
+            print(f"LABELED_BENCHMARK_GATE PASS: {parsed['total_cases']} cases | {parsed['slices']}")
 
 
 if __name__ == "__main__":

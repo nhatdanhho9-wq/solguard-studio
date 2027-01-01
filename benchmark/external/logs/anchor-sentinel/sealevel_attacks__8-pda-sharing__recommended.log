@@ -1,0 +1,33 @@
+RC: 0
+ELAPSED_MS: 120.76
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_bump_seed_canonicalization",
+      "severity": "high",
+      "program": "src_0",
+      "instruction": null,
+      "account": "pool",
+      "file": "./solguard_sentinel_xqe35msu/workspace/programs/src_0/src/lib.rs",
+      "line": 22,
+      "column": 4,
+      "message": "Account `pool` pins `bump = pool . bump` — this binds the PDA derivation to a non-canonical value. An attacker can pass a different bump and access a separate PDA account.",
+      "hint": "Use the bare `bump` identifier (which derives the canonical bump from seeds), or `bump = ctx.bumps.{field_name}` to use the framework-managed canonical bump."
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 1
+  }
+}
+
+--- STDERR ---
+

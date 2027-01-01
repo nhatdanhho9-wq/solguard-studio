@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 455.27
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/6-duplicate-mutable-accounts__recommended",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 339.25,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

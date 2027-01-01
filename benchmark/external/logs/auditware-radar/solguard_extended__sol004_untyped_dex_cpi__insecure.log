@@ -1,0 +1,47 @@
+RC: 0
+ELAPSED_MS: 462.18
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol004_untyped_dex_cpi__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 344.58,
+  "findings": [
+    {
+      "rule": "Arbitrary Cross-Program Invocation",
+      "template_file": "arbitrary_cpi.yaml",
+      "severity": "Medium",
+      "certainty": "Medium",
+      "description": "If not validated properly, when a program implements a Cross-Program Invocation, callers of the program may provide an arbitrary or untrusted program - manipulating the program to call instructions on an untrusted target program.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol004_untyped_dex_cpi__insecure/src/lib.rs:11:12-22"
+      ]
+    },
+    {
+      "rule": "Unconstrained UncheckedAccount",
+      "template_file": "unconstrained_uncheckedaccount.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "UncheckedAccount fields bypass Anchor's ownership and type validation, so without an address, owner, seeds, or constraint attribute a caller can substitute an arbitrary account into the instruction.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol004_untyped_dex_cpi__insecure/src/lib.rs:26:22-38"
+      ]
+    },
+    {
+      "rule": "Unvalidated CPI Program Account",
+      "template_file": "unvalidated_cpi_program_account.yaml",
+      "severity": "High",
+      "certainty": "Low",
+      "description": "Dispatching a cross-program invocation to a program account that the caller supplied and the program never tied to a known address. Anchor's Program<'info, T> makes that check declarative; a raw UncheckedAccount or AccountInfo in the same slot means whoever builds the transaction chooses which program runs. Native programs need the equivalent comparison against the expected program id before invoking through the account.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol004_untyped_dex_cpi__insecure/src/lib.rs:17:9-15"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

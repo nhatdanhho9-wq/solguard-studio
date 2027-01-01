@@ -1,0 +1,205 @@
+RC: 0
+ELAPSED_MS: 5820.61
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark_sandbox/real_corpus",
+  "templates_loaded": 45,
+  "sources_parsed": 109,
+  "elapsed_ms": 5682.42,
+  "findings": [
+    {
+      "rule": "Anchor Admin Without Timelock",
+      "template_file": "anchor_admin_without_timelock.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Immediate Anchor admin setters that change critical protocol thresholds or fees should gate execution behind a timelock.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/lib.rs:226:9-12",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:673:9-12"
+      ]
+    },
+    {
+      "rule": "Closing Accounts Insecurely",
+      "template_file": "closing_accounts.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Closing accounts in Solana requires transferring the lamports remaining in the account. When lamports are zeroed, the Solana runtime eventually closes the account. Improperly setting the account for closure could cause account reinitialization type attacks.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:56:24-34"
+      ]
+    },
+    {
+      "rule": "Init If Needed Reinitialization",
+      "template_file": "init_if_needed_reinitialization.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "Anchor accounts declared with init_if_needed can be reinitialized on a subsequent call, so the handler must guard against re-init (for example an is_initialized flag) to prevent an attacker from resetting existing account state.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/mint_token.rs:48:9-23"
+      ]
+    },
+    {
+      "rule": "Mint Configuration Unvalidated",
+      "template_file": "mint_configuration_unvalidated.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Accepting a token mint and pricing amounts in its raw units without checking the mint's decimals. Two mints sharing a symbol and differing in decimals value the same integer amount orders of magnitude apart, so a protocol that never checks credits whatever the caller's mint claims. The fix compares the mint's decimals against the value the protocol prices in.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/mint_token.rs:62:8-18",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/vault_common/withdraw_tokens.rs:81:8-14",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/instructions/burn.rs:63:8-14",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/instructions/mint.rs:63:8-14",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/lib.rs:21:12-16"
+      ]
+    },
+    {
+      "rule": "Missing Pyth Confidence Interval",
+      "template_file": "missing_pyth_confidence_interval.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "Using Pyth prices without validating the returned confidence interval can accept unreliable oracle values during volatile market conditions.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:78:18-41"
+      ]
+    },
+    {
+      "rule": "Missing Token Mint Constraint",
+      "template_file": "missing_token_mint_constraint.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Anchor account structs that accept TokenAccount fields without token::mint constraints can allow wrong-mint token accounts to be passed into sensitive flows.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/approve_mint_request.rs:82:30-46",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_instant.rs:100:47-63",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_instant.rs:109:44-60",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_instant.rs:118:38-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_instant.rs:127:32-48",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_request.rs:106:38-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_request.rs:88:47-63",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/mint_request.rs:97:44-60",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/approve_redeem_request.rs:104:31-47",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/approve_redeem_request.rs:78:36-52",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/approve_redeem_request.rs:95:40-56",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/approve_redeem_request_fiat.rs:69:31-47",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_instant.rs:107:32-48",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_instant.rs:80:38-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_instant.rs:89:37-53",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_instant.rs:98:38-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_request.rs:102:32-48",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_request.rs:84:31-47",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_request.rs:93:38-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_request_fiat.rs:79:31-47",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_request_fiat.rs:88:38-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/redeem_request_fiat.rs:97:32-48",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/vault_common/withdraw_tokens.rs:49:32-48",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/vault_common/withdraw_tokens.rs:58:29-45",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/instructions/burn.rs:50:23-39",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/instructions/freeze.rs:50:28-44",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/instructions/mint.rs:50:27-43",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/token-authority/src/instructions/thaw.rs:50:26-42"
+      ]
+    },
+    {
+      "rule": "Random Authority Generation",
+      "template_file": "cpi_authority_bypass.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Detects generation of random/unique Pubkey for authority which bypasses proper authority validation.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/.claude/skills/auditor-skill/templates/poc/shared-test-utils/src/lib.rs:50:13-23"
+      ]
+    },
+    {
+      "rule": "Rounding Favours The Caller",
+      "template_file": "rounding_favours_caller.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Integer division whose rounding direction moves value toward the caller. A fee owed to the protocol computed with floor division is short by the remainder on every call, and shares issued with ceiling division hand out marginally more than was paid for. Neither loses much once; both are free to repeat. The direction is what matters - fees round up, issuance rounds down - so this keys on which quantity is being computed, and is therefore Low certainty by construction.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:1079:18-29",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:654:18-29"
+      ]
+    },
+    {
+      "rule": "SPL Token Mint Consistency",
+      "template_file": "spl_token_mint_consistency.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "Token transfer flows that separately trust a Mint account and a TokenAccount without enforcing that the token account uses the same mint can allow asset substitution.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:313:40-52",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:355:40-52",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:457:40-52",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:490:40-52",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/utils.rs:824:57-69"
+      ]
+    },
+    {
+      "rule": "Type Cosplay",
+      "template_file": "type_cosplay.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Type cosplay vulnerability occurs when a program fails to validate that an account is of the expected type, allowing malicious accounts to masquerade as legitimate program accounts.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/.claude/skills/auditor-skill/templates/poc/src/fixed.rs:42:25-39",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/.claude/skills/auditor-skill/templates/poc/src/vulnerable.rs:45:25-39",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:41:48-63"
+      ]
+    },
+    {
+      "rule": "Unchecked Arithmetics",
+      "template_file": "unchecked_arithmetics.yaml",
+      "severity": "Low",
+      "certainty": "Medium",
+      "description": "Arithmetic operations without overflow checks can lead to unexpected behavior, incorrect calculations, or security vulnerabilities when values exceed their maximum limits.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/.claude/skills/auditor-skill/tools/auditor-tools/src/mem.rs:23:48-51",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:223:39-53",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:223:73-77",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:225:13-18",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:225:39-54",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/data-feed/src/utils.rs:225:73-77"
+      ]
+    },
+    {
+      "rule": "Unchecked Close Target",
+      "template_file": "unchecked_close_target.yaml",
+      "severity": "Medium",
+      "certainty": "Medium",
+      "description": "Anchor close constraints that direct lamports to an unvalidated target can let attackers choose an arbitrary beneficiary when the close target is not proven to be the legitimate owner.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/remove_whitelisted_address.rs:38:17-22",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/access-control/src/instructions/revoke_role.rs:35:17-26",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/minter_vault/reject_mint_request.rs:47:17-29",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/redeemer_vault/reject_redeem_request.rs:47:17-29",
+        "benchmark_sandbox/real_corpus/gh_d77405e5-99ce-4ba5-846c-885820b030e1_midas-apps_contracts-solana/programs/midas-vault/src/instructions/vault_common/remove_payment_token.rs:32:17-26"
+      ]
+    },
+    {
+      "rule": "Unconstrained UncheckedAccount",
+      "template_file": "unconstrained_uncheckedaccount.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "UncheckedAccount fields bypass Anchor's ownership and type validation, so without an address, owner, seeds, or constraint attribute a caller can substitute an arbitrary account into the instruction.",
+      "locations": [
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/accept_admin_transfer.rs:18:27-43",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/add_whitelisted_address.rs:17:27-43",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/add_whitelisted_address.rs:34:21-37",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/get_remaining_amount.rs:14:27-43",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/mint_token.rs:21:24-40",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/mint_token.rs:38:21-37",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/remove_whitelisted_address.rs:17:27-43",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/remove_whitelisted_address.rs:34:21-37",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/start_admin_transfer.rs:18:27-43",
+        "benchmark_sandbox/real_corpus/gh_6a6ef71c-383d-4357-85c1-a0d1dbb6659b_paxosglobal_solana-programs/programs/minter-controller/src/instructions/update_rate_limit.rs:18:27-43"
+      ]
+    }
+  ],
+  "errors": {
+    "(parser)": "fixed_blocked.rs: Error parsing Rust code: expected `;`"
+  }
+}
+
+--- STDERR ---
+

@@ -1,0 +1,55 @@
+RC: 0
+ELAPSED_MS: 40.12
+ERROR: None
+--- STDOUT ---
+
+--- STDERR ---
+[2026-12-29T18:21:11Z INFO  solsec] Starting Solana Smart Contract Security Toolkit (solsec) v0.2.1
+[2026-12-29T18:21:11Z INFO  solsec::cli] Starting static analysis scan on: benchmark/cases/solguard_extended/sol001_has_one_signer_bypass__insecure
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Loaded 0 plugin rules
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Found 1 Rust files to analyze
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Static analysis completed. Found 1 issues
+[2026-12-29T18:21:11Z INFO  solsec::report] Report generated: ./solguard_solsec_rwp_r5p7/out/security-report.json
+[2026-12-29T18:21:11Z INFO  solsec::cli] Scan completed. Found 0 critical and 0 high severity issues
+
+--- JSON ---
+{
+  "metadata": {
+    "generated_at": "2026-12-29T18:21:11.199047019Z",
+    "solsec_version": "0.2.1",
+    "scan_target": "N/A",
+    "total_files_scanned": 1,
+    "scan_duration_ms": 0
+  },
+  "summary": {
+    "total_issues": 1,
+    "critical_issues": 0,
+    "high_issues": 0,
+    "medium_issues": 1,
+    "low_issues": 0,
+    "issues_by_rule": {
+      "unchecked_account": 1
+    },
+    "files_with_issues": [
+      "benchmark/cases/solguard_extended/sol001_has_one_signer_bypass__insecure/src/lib.rs"
+    ]
+  },
+  "analysis_results": [
+    {
+      "rule_name": "unchecked_account",
+      "severity": "medium",
+      "message": "AccountInfo used without type validation - consider using Account<T>",
+      "file_path": "benchmark/cases/solguard_extended/sol001_has_one_signer_bypass__insecure/src/lib.rs",
+      "line_number": 21,
+      "column": null,
+      "code_snippet": "pub authority: AccountInfo<'info>,",
+      "suggestion": "Add proper account validation and use typed Account<T> instead of AccountInfo"
+    }
+  ],
+  "fuzz_results": null,
+  "recommendations": [
+    "Implement proper account validation for 1 locations.",
+    "Run tests after fixing issues to ensure functionality is preserved.",
+    "Consider setting up CI/CD integration to catch issues early."
+  ]
+}

@@ -1,0 +1,37 @@
+RC: 0
+ELAPSED_MS: 623.86
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/8-pda-sharing__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 452.08,
+  "findings": [
+    {
+      "rule": "Mint Configuration Unvalidated",
+      "template_file": "mint_configuration_unvalidated.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Accepting a token mint and pricing amounts in its raw units without checking the mint's decimals. Two mints sharing a symbol and differing in decimals value the same integer amount orders of magnitude apart, so a protocol that never checks credits whatever the caller's mint claims. The fix compares the mint's decimals against the value the protocol prices in.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/8-pda-sharing__insecure/src/lib.rs:10:12-27"
+      ]
+    },
+    {
+      "rule": "PDA Sharing",
+      "template_file": "pda_sharing.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Reuse of a PDA across multiple authority domains can lead to unauthorized data or funds access.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/8-pda-sharing__insecure/src/lib.rs:13:16-24"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

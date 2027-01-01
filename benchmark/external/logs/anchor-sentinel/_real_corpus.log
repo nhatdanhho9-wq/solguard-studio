@@ -1,0 +1,19 @@
+RC: 0
+ELAPSED_MS: 115.23
+STAGED_PROGRAMS: 5
+IDL_ORIGIN: source-derived-accounts-struct
+--- STDOUT ---
+{
+  "findings": [],
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 0
+  }
+}
+
+--- STDERR ---
+

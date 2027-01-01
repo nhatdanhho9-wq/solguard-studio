@@ -1,0 +1,45 @@
+RC: 0
+ELAPSED_MS: 129.94
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "update",
+      "account": "user_a",
+      "file": "./solguard_sentinel_v84sfnfk/workspace/programs/src_0/src/lib.rs",
+      "line": 21,
+      "column": 4,
+      "message": "Account `user_a` on instruction `update` is not marked as a signer but its name implies authority.",
+      "hint": "Type the field as `Signer` or add `#[account(signer)]`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "update",
+      "account": "user_b",
+      "file": "./solguard_sentinel_v84sfnfk/workspace/programs/src_0/src/lib.rs",
+      "line": 23,
+      "column": 4,
+      "message": "Account `user_b` on instruction `update` is not marked as a signer but its name implies authority.",
+      "hint": "Type the field as `Signer` or add `#[account(signer)]`."
+    }
+  ],
+  "summary": {
+    "critical": 2,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 2
+  }
+}
+
+--- STDERR ---
+

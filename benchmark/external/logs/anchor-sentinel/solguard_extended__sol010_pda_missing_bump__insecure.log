@@ -1,0 +1,33 @@
+RC: 0
+ELAPSED_MS: 70.76
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "pda_misconfig",
+      "severity": "high",
+      "program": "src_0",
+      "instruction": null,
+      "account": "vault",
+      "file": "./solguard_sentinel_bbsmox_m/workspace/programs/src_0/src/lib.rs",
+      "line": 12,
+      "column": 4,
+      "message": "Account `vault` declares `seeds = [...]` but does not pin the bump. Bump canonicalization is left to runtime guesswork, which can be exploited by passing non-canonical bumps.",
+      "hint": "Add `bump` to the constraint (e.g. `bump` or `bump = ctx.bumps.<field>`)."
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 1
+  }
+}
+
+--- STDERR ---
+

@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 427.74
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_v2/sol001_unchecked_authority__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 309.06,
+  "findings": [
+    {
+      "rule": "Missing Signer Check",
+      "template_file": "missing_signer_check.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "When an instruction does not verify that a caller signed the transaction, any account may be passed in its place. Anchor proves this with a Signer field, or the handler can check is_signer directly.",
+      "locations": [
+        "benchmark/cases/solguard_v2/sol001_unchecked_authority__insecure/src/lib.rs:10:3-9"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

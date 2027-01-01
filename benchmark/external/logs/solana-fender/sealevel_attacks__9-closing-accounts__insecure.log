@@ -1,0 +1,31 @@
+RC: 1
+ELAPSED_MS: 23.36
+ERROR: None
+--- STDOUT ---
+Parsing file: benchmark/cases/sealevel_attacks/9-closing-accounts__insecure/src/lib.rs
+✓ Missing Owner Check: No issues found
+✓ Account Data Matching: No issues found
+✓ Account Initialization: No issues found
+✓ Initialization Frontrunning: No issues found
+✓ Arbitrary CPI: No issues found
+❌ Closing Accounts: 1 issues found
+  1. [Medium] Function 'close' in module 'closing_accounts_insecure' zeroes account lamports without proper cleanup - vulnerable to reinitialization attacks. Missing: discriminator setting and data zeroing at src/lib.rs:15:8
+✓ Duplicate Mutable Accounts: No issues found
+✓ Missing Bump Seed Canonicalization: No issues found
+✓ PDA Sharing: No issues found
+✓ Type Cosplay: No issues found
+✓ Invalid Sysvar Accounts: No issues found
+✓ Reentrancy Check: No issues found
+❌ Signer Authorization Check: 1 issues found
+  1. [Low] The instruction 'close' does not validate the caller's authority. Consider adding an explicit check like 'if !ctx.accounts.authority.is_signer { return Err(...) }'. at src/lib.rs:9:4
+✓ Integer Overflow Check: No issues found
+✓ Improper Instruction Introspection: No issues found
+✓ Account Reloading: No issues found
+✓ Precision Loss: No issues found
+✓ Insecure Randomness: No issues found
+✓ Seed Collision: No issues found
+
+Found 2 security issues in the program
+
+--- STDERR ---
+

@@ -1,0 +1,56 @@
+RC: 0
+ELAPSED_MS: 55.03
+ERROR: None
+--- STDOUT ---
+
+--- STDERR ---
+[2026-12-29T18:21:11Z INFO  solsec] Starting Solana Smart Contract Security Toolkit (solsec) v0.2.1
+[2026-12-29T18:21:11Z INFO  solsec::cli] Starting static analysis scan on: benchmark/cases/solguard_extended/sol004_typed_spl_invoke_signed__secure
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Loaded 0 plugin rules
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Found 1 Rust files to analyze
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Static analysis completed. Found 1 issues
+[2026-12-29T18:21:11Z INFO  solsec::report] Report generated: ./solguard_solsec_jdj0xbyt/out/security-report.json
+[2026-12-29T18:21:11Z INFO  solsec::cli] Scan completed. Found 0 critical and 1 high severity issues
+
+--- JSON ---
+{
+  "metadata": {
+    "generated_at": "2026-12-29T18:21:11.270403257Z",
+    "solsec_version": "0.2.1",
+    "scan_target": "N/A",
+    "total_files_scanned": 1,
+    "scan_duration_ms": 0
+  },
+  "summary": {
+    "total_issues": 1,
+    "critical_issues": 0,
+    "high_issues": 1,
+    "medium_issues": 0,
+    "low_issues": 0,
+    "issues_by_rule": {
+      "reentrancy": 1
+    },
+    "files_with_issues": [
+      "benchmark/cases/solguard_extended/sol004_typed_spl_invoke_signed__secure/src/lib.rs"
+    ]
+  },
+  "analysis_results": [
+    {
+      "rule_name": "reentrancy",
+      "severity": "high",
+      "message": "Potential reentrancy: state changes at line 33 after external call",
+      "file_path": "benchmark/cases/solguard_extended/sol004_typed_spl_invoke_signed__secure/src/lib.rs",
+      "line_number": 25,
+      "column": null,
+      "code_snippet": "anchor_lang::solana_program::program::invoke_signed(&ix, &[], signer_seeds)?;",
+      "suggestion": "Move state changes before external calls or use reentrancy guards (CEI pattern)"
+    }
+  ],
+  "fuzz_results": null,
+  "recommendations": [
+    "\u26a0\ufe0f  1 high-severity issues require attention.",
+    "Review 1 potential reentrancy vulnerabilities and implement guards.",
+    "Run tests after fixing issues to ensure functionality is preserved.",
+    "Consider setting up CI/CD integration to catch issues early."
+  ]
+}

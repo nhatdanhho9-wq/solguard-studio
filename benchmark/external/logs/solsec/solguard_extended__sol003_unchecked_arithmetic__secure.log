@@ -1,0 +1,39 @@
+RC: 0
+ELAPSED_MS: 41.15
+ERROR: None
+--- STDOUT ---
+
+--- STDERR ---
+[2026-12-29T18:21:11Z INFO  solsec] Starting Solana Smart Contract Security Toolkit (solsec) v0.2.1
+[2026-12-29T18:21:11Z INFO  solsec::cli] Starting static analysis scan on: benchmark/cases/solguard_extended/sol003_unchecked_arithmetic__secure
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Loaded 0 plugin rules
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Found 1 Rust files to analyze
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Static analysis completed. Found 0 issues
+[2026-12-29T18:21:11Z INFO  solsec::report] Report generated: ./solguard_solsec_fn8a0zj5/out/security-report.json
+[2026-12-29T18:21:11Z INFO  solsec::cli] Scan completed. Found 0 critical and 0 high severity issues
+
+--- JSON ---
+{
+  "metadata": {
+    "generated_at": "2026-12-29T18:21:11.255253894Z",
+    "solsec_version": "0.2.1",
+    "scan_target": "N/A",
+    "total_files_scanned": 0,
+    "scan_duration_ms": 0
+  },
+  "summary": {
+    "total_issues": 0,
+    "critical_issues": 0,
+    "high_issues": 0,
+    "medium_issues": 0,
+    "low_issues": 0,
+    "issues_by_rule": {},
+    "files_with_issues": []
+  },
+  "analysis_results": [],
+  "fuzz_results": null,
+  "recommendations": [
+    "Great! No security issues found in the static analysis.",
+    "Consider running fuzz testing for more thorough coverage."
+  ]
+}

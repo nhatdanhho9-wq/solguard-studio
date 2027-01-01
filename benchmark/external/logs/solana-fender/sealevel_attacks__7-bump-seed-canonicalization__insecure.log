@@ -1,0 +1,33 @@
+RC: 1
+ELAPSED_MS: 14.17
+ERROR: None
+--- STDOUT ---
+Parsing file: benchmark/cases/sealevel_attacks/7-bump-seed-canonicalization__insecure/src/lib.rs
+✓ Missing Owner Check: No issues found
+✓ Account Data Matching: No issues found
+✓ Account Initialization: No issues found
+✓ Initialization Frontrunning: No issues found
+✓ Arbitrary CPI: No issues found
+✓ Closing Accounts: No issues found
+✓ Duplicate Mutable Accounts: No issues found
+❌ Missing Bump Seed Canonicalization: 2 issues found
+  1. [Medium] Using create_program_address with a bump parameter without canonical bump validation. Consider using find_program_address to derive the canonical bump. at src/lib.rs:11:12
+  2. [Medium] Using create_program_address with a bump parameter without canonical bump validation. Consider using find_program_address to derive the canonical bump. at src/lib.rs:11:12
+✓ PDA Sharing: No issues found
+✓ Type Cosplay: No issues found
+✓ Invalid Sysvar Accounts: No issues found
+✓ Reentrancy Check: No issues found
+❌ Signer Authorization Check: 1 issues found
+  1. [Low] The instruction 'set_value' does not validate the caller's authority. Consider adding an explicit check like 'if !ctx.accounts.authority.is_signer { return Err(...) }'. at src/lib.rs:9:4
+✓ Integer Overflow Check: No issues found
+✓ Improper Instruction Introspection: No issues found
+✓ Account Reloading: No issues found
+✓ Precision Loss: No issues found
+✓ Insecure Randomness: No issues found
+❌ Seed Collision: 1 issues found
+  1. [Medium] PDA seeds should start with a hardcoded string literal (prefix) to prevent collisions. Example: seeds = [b"my_seed", user_pubkey.as_ref()]. at src/lib.rs:11:12
+
+Found 4 security issues in the program
+
+--- STDERR ---
+

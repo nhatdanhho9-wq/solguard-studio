@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 456.83
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol006_modern_assign_realloc_close__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 340.57,
+  "findings": [
+    {
+      "rule": "Closing Accounts Insecurely",
+      "template_file": "closing_accounts.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Closing accounts in Solana requires transferring the lamports remaining in the account. When lamports are zeroed, the Solana runtime eventually closes the account. Improperly setting the account for closure could cause account reinitialization type attacks.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol006_modern_assign_realloc_close__secure/src/lib.rs:16:31-41"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

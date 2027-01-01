@@ -1,0 +1,91 @@
+RC: 0
+ELAPSED_MS: 891.48
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_f9piu_65/program/
+path: ./solguard_xray_f9piu_65/program
+source path: ./solguard_xray_f9piu_65/program/src
+IR file: ./solguard_xray_f9piu_65/program/solguard_xray_f9piu_65_program.ll
+List of paths: [./solguard_xray_f9piu_65/program/solguard_xray_f9piu_65_program.ll]
+
+Analyzing ./solguard_xray_f9piu_65/program/solguard_xray_f9piu_65_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+Found attack surface #1: sol.deposit.2
+Found a potential vulnerability at line 6, column 42 in program/src/lib.rs
+The add operation may result in overflows:
+ 1|use anchor_lang::prelude::*;
+ 2|#[program]
+ 3|pub mod arith_add_insecure {
+ 4|    use super::*;
+ 5|    pub fn deposit(ctx: Context<UpdateBal>, amount: u64) -> Result<()> {
+>6|        ctx.accounts.vault.total_deposits += amount;
+ 7|        Ok(())
+ 8|    }
+ 9|}
+ 10|#[derive(Accounts)]
+ 11|pub struct UpdateBal<'info> {
+ 12|    #[account(mut, has_one = authority)]
+>>>Stack Trace:
+>>>sol.deposit [program/src/lib.rs:5]
+
+For more info, see https://www.sec3.dev/blog/understanding-arithmetic-overflow-underflows-in-rust-and-solana-smart-contracts
+
+
+
+**************** attack surface #1: sol.deposit **************** 
+
+--------The summary of potential vulnerabilities in solguard_xray_f9piu_65_program.ll--------
+
+	 1 unsafe operation issues
+
+
+
+--- STDERR ---
+==============VULNERABLE: IntegerAddOverflow!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:36 PM GMT+0",
+    "irFile": "./solguard_xray_f9piu_65/program/solguard_xray_f9piu_65_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 130,
+    "unsafeOperations": [
+      {
+        "description": "The add operation may result in overflows",
+        "errorMsg": "The add operation may result in overflows:\n",
+        "hide": false,
+        "id": "1003",
+        "ignore": false,
+        "inst": {
+          "col": 42,
+          "dir": "./solguard_xray_f9piu_65",
+          "filename": "program/src/lib.rs",
+          "line": 6,
+          "snippet": " 1|use anchor_lang::prelude::*;\n 2|#[program]\n 3|pub mod arith_add_insecure {\n 4|    use super::*;\n 5|    pub fn deposit(ctx: Context<UpdateBal>, amount: u64) -> Result<()> {\n>6|        ctx.accounts.vault.total_deposits += amount;\n 7|        Ok(())\n 8|    }\n 9|}\n 10|#[derive(Accounts)]\n 11|pub struct UpdateBal<'info> {\n 12|    #[account(mut, has_one = authority)]\n",
+          "sourceLine": " 6|        ctx.accounts.vault.total_deposits += amount;\n",
+          "stacktrace": [
+            "sol.deposit [program/src/lib.rs:5]"
+          ]
+        },
+        "priority": 8,
+        "url": "https://www.sec3.dev/blog/understanding-arithmetic-overflow-underflows-in-rust-and-solana-smart-contracts"
+      }
+    ],
+    "untrustfulAccounts": [],
+    "version": 1
+  }
+]

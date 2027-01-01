@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 559.52
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/8-pda-sharing__recommended",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 438.18,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

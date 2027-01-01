@@ -1,0 +1,45 @@
+RC: 0
+ELAPSED_MS: 141.4
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_close_authority",
+      "severity": "high",
+      "program": "src_0",
+      "instruction": "Close",
+      "account": "account",
+      "file": "./solguard_sentinel_pc_hjftp/workspace/programs/src_0/src/lib.rs",
+      "line": 16,
+      "column": 4,
+      "message": "close target `destination` is not enforced as a signer or authority — anyone can close this account and claim rent. Type the field as `Signer<'info>`, add a `has_one = destination` constraint, or use a `constraint = …destination…` expression.",
+      "hint": "Bind `destination` to a `Signer<'info>` (e.g. `pub destination: Signer<'info>`) or add a constraint like `has_one = destination` / `constraint = vault.authority == destination.key()`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "close",
+      "account": "destination",
+      "file": "./solguard_sentinel_pc_hjftp/workspace/programs/src_0/src/lib.rs",
+      "line": 18,
+      "column": 4,
+      "message": "Account `destination` on instruction `close` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    }
+  ],
+  "summary": {
+    "critical": 1,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 2
+  }
+}
+
+--- STDERR ---
+

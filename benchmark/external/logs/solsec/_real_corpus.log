@@ -1,0 +1,13 @@
+RC: 0
+ELAPSED_MS: 47.15
+--- STDOUT ---
+
+--- STDERR ---
+[2026-12-29T18:21:11Z INFO  solsec] Starting Solana Smart Contract Security Toolkit (solsec) v0.2.1
+[2026-12-29T18:21:11Z INFO  solsec::cli] Starting static analysis scan on: benchmark_sandbox/real_corpus
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Loaded 0 plugin rules
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Found 111 Rust files to analyze
+[2026-12-29T18:21:11Z INFO  solsec::analyzer] Static analysis completed. Found 87 issues
+[2026-12-29T18:21:11Z INFO  solsec::report] Report generated: ./solguard_solsec_rc_05z6irh6/out/security-report.json
+[2026-12-29T18:21:11Z INFO  solsec::cli] Scan completed. Found 0 critical and 1 high severity issues
+

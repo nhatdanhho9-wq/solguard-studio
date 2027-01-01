@@ -1,0 +1,97 @@
+RC: 0
+ELAPSED_MS: 951.87
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_fkqta8zr/program/
+path: ./solguard_xray_fkqta8zr/program
+source path: ./solguard_xray_fkqta8zr/program/src
+IR file: ./solguard_xray_fkqta8zr/program/solguard_xray_fkqta8zr_program.ll
+List of paths: [./solguard_xray_fkqta8zr/program/solguard_xray_fkqta8zr_program.ll]
+
+Analyzing ./solguard_xray_fkqta8zr/program/solguard_xray_fkqta8zr_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: SoLGuardBench003A1111111111111111111111111
+Found attack surface #1: sol.accrue_reward.2
+Found a potential vulnerability at line 11, column 28 in program/src/lib.rs
+The mul operation may result in overflows:
+ 5|#[program]
+ 6|pub mod staking_mul_insecure {
+ 7|    use super::*;
+ 8|
+ 9|    pub fn accrue_reward(ctx: Context<AccrueReward>, rate: u64) -> Result<()> {
+ 10|        let stake = &mut ctx.accounts.stake_account;
+>11|        stake.reward_owed = stake.shares * rate;
+ 12|        Ok(())
+ 13|    }
+ 14|}
+ 15|
+ 16|#[derive(Accounts)]
+ 17|pub struct AccrueReward<'info> {
+>>>Stack Trace:
+>>>sol.accrue_reward [program/src/lib.rs:9]
+
+For more info, see https://www.sec3.dev/blog/understanding-arithmetic-overflow-underflows-in-rust-and-solana-smart-contracts
+
+
+
+**************** attack surface #1: sol.accrue_reward **************** 
+
+--------The summary of potential vulnerabilities in solguard_xray_fkqta8zr_program.ll--------
+
+	 1 unsafe operation issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_fkqta8zr/program/src/lib.rs":10:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: IntegerMulOverflow!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "SoLGuardBench003A1111111111111111111111111"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:35 PM GMT+0",
+    "irFile": "./solguard_xray_fkqta8zr/program/solguard_xray_fkqta8zr_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 149,
+    "unsafeOperations": [
+      {
+        "description": "The mul operation may result in overflows",
+        "errorMsg": "The mul operation may result in overflows:\n",
+        "hide": false,
+        "id": "1005",
+        "ignore": false,
+        "inst": {
+          "col": 28,
+          "dir": "./solguard_xray_fkqta8zr",
+          "filename": "program/src/lib.rs",
+          "line": 11,
+          "snippet": " 5|#[program]\n 6|pub mod staking_mul_insecure {\n 7|    use super::*;\n 8|\n 9|    pub fn accrue_reward(ctx: Context<AccrueReward>, rate: u64) -> Result<()> {\n 10|        let stake = &mut ctx.accounts.stake_account;\n>11|        stake.reward_owed = stake.shares * rate;\n 12|        Ok(())\n 13|    }\n 14|}\n 15|\n 16|#[derive(Accounts)]\n 17|pub struct AccrueReward<'info> {\n",
+          "sourceLine": " 11|        stake.reward_owed = stake.shares * rate;\n",
+          "stacktrace": [
+            "sol.accrue_reward [program/src/lib.rs:9]"
+          ]
+        },
+        "priority": 6,
+        "url": "https://www.sec3.dev/blog/understanding-arithmetic-overflow-underflows-in-rust-and-solana-smart-contracts"
+      }
+    ],
+    "untrustfulAccounts": [],
+    "version": 1
+  }
+]

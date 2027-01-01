@@ -6,6 +6,7 @@ Serves:
                        Visualizer, Live GitHub Repo URL Auditor, 8-Tool Benchmark Explorer,
                        Mainnet RPC Inspector, Opt-In Local RTX 3060 GPU AI Triage, DX & Tests)
 - `/inspector`       : Dedicated Read-Only Solana Mainnet / Token-2022 Authority Map
+- `/pitch`           : Demo Day pitch deck
 - `/api/*`           : Deterministic static audit, GitHub repo clone+audit, benchmark JSON,
                        real-world audits JSON, live Mainnet RPC, Markdown export, opt-in GPU triage
 - `/downloads/*.vsix`: Packaged VS Code extension download
@@ -52,6 +53,7 @@ MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB guard
 EXT_BENCH_JSON = ROOT / "benchmark" / "external" / "external_comparison.json"
 LABELED_BENCH_JSON = ROOT / "benchmark" / "results.json"
 REAL_WORLD_JSON = (ROOT / "demo_submission" / "real_world_audit_results.json") if (ROOT / "demo_submission" / "real_world_audit_results.json").is_file() else (WORKSPACE_ROOT / "demo_submission" / "real_world_audit_results.json")
+PITCH_PATH = ROOT / "demo_submission" / "DEMO_DAY_DECK.html"
 VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
 
 _GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
@@ -581,6 +583,14 @@ class SolGuardHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def _finish_response(self, body: bytes) -> None:
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # Navigating away can cancel in-flight audits or inspector requests.
+            self.close_connection = True
+
     def _send_json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -588,8 +598,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(body)
+        self._finish_response(body)
 
     def _send_html(self, html: str, code=200):
         body = html.encode("utf-8")
@@ -598,8 +607,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(body)
+        self._finish_response(body)
 
     def _send_markdown(self, md: str, download_filename: str, code=200):
         body = md.encode("utf-8")
@@ -609,8 +617,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(body)
+        self._finish_response(body)
 
     def _send_bytes(self, data: bytes, content_type: str, download_filename: Optional[str] = None, code=200):
         self.send_response(code)
@@ -619,8 +626,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", f'attachment; filename="{download_filename}"')
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(data)
+        self._finish_response(data)
 
     def _validate_project_files(self, files):
         if not isinstance(files, list) or len(files) == 0:
@@ -676,7 +682,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         p = urlparse(self.path).path
-        if p in ("/", "/index.html", "/inspector", "/inspector.html"):
+        if p in ("/", "/index.html", "/inspector", "/inspector.html") or (p == "/pitch" and PITCH_PATH.is_file()):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -699,6 +705,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             self._send_html((ROOT / "index.html").read_text(encoding="utf-8"))
         elif p in ("/inspector", "/inspector.html"):
             self._send_html((ROOT / "inspector.html").read_text(encoding="utf-8"))
+        elif p == "/pitch" and PITCH_PATH.is_file():
+            self._send_html(PITCH_PATH.read_text(encoding="utf-8"))
         elif p == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")

@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 659.4
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_v2/sol006_discriminator_with_defund__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 492.1,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

@@ -1,0 +1,51 @@
+RC: 0
+ELAPSED_MS: 754.65
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_t8ez2h41/program/
+path: ./solguard_xray_t8ez2h41/program
+source path: ./solguard_xray_t8ez2h41/program/src
+IR file: ./solguard_xray_t8ez2h41/program/solguard_xray_t8ez2h41_program.ll
+List of paths: [./solguard_xray_t8ez2h41/program/solguard_xray_t8ez2h41_program.ll]
+
+Analyzing ./solguard_xray_t8ez2h41/program/solguard_xray_t8ez2h41_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+Found attack surface #1: sol.close.1
+Found attack surface #2: sol.force_defund.1
+
+**************** attack surface #1: sol.close **************** 
+
+**************** attack surface #2: sol.force_defund **************** 
+
+--------The summary of potential vulnerabilities in solguard_xray_t8ez2h41_program.ll--------
+
+	No issues detected
+
+
+
+--- STDERR ---
+loc("./solguard_xray_t8ez2h41/program/src/lib.rs":13:48): error: redefinition of symbol named 'lib::close.anon.1'
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:37 PM GMT+0",
+    "irFile": "./solguard_xray_t8ez2h41/program/solguard_xray_t8ez2h41_program.ll",
+    "numOfAttackVectors": 3,
+    "numOfIRLines": 282,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [],
+    "version": 1
+  }
+]

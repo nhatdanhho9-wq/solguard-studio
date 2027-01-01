@@ -1,0 +1,28 @@
+RC: 0
+ELAPSED_MS: 447.92
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/6-duplicate-mutable-accounts__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 331.88,
+  "findings": [
+    {
+      "rule": "Duplicate Mutable Accounts",
+      "template_file": "duplicate_mutable_accounts.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "When there are two or more accounts with mutable data, a check must be in place to ensure mutation of each account is differentiated properly, to avoid unintended data modification of other accounts.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/6-duplicate-mutable-accounts__insecure/src/lib.rs:21:13-20",
+        "benchmark/cases/sealevel_attacks/6-duplicate-mutable-accounts__insecure/src/lib.rs:22:13-20"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

@@ -1,0 +1,37 @@
+RC: 0
+ELAPSED_MS: 516.69
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_v2/sol010_mint_shared_signer__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 384.91,
+  "findings": [
+    {
+      "rule": "Mint Configuration Unvalidated",
+      "template_file": "mint_configuration_unvalidated.yaml",
+      "severity": "Medium",
+      "certainty": "Low",
+      "description": "Accepting a token mint and pricing amounts in its raw units without checking the mint's decimals. Two mints sharing a symbol and differing in decimals value the same integer amount orders of magnitude apart, so a protocol that never checks credits whatever the caller's mint claims. The fix compares the mint's decimals against the value the protocol prices in.",
+      "locations": [
+        "benchmark/cases/solguard_v2/sol010_mint_shared_signer__insecure/src/lib.rs:6:12-27"
+      ]
+    },
+    {
+      "rule": "PDA Sharing",
+      "template_file": "pda_sharing.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Reuse of a PDA across multiple authority domains can lead to unauthorized data or funds access.",
+      "locations": [
+        "benchmark/cases/solguard_v2/sol010_mint_shared_signer__insecure/src/lib.rs:9:16-24"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

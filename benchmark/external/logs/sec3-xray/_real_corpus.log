@@ -1,0 +1,8 @@
+RC: 0
+ELAPSED_MS: 10.92
+--- STDOUT ---
+X-Ray v0.0.6
+No Xargo.toml or Cargo.toml file found in: benchmark_sandbox/real_corpus
+
+--- STDERR ---
+

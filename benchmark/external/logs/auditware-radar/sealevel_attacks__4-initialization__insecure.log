@@ -1,0 +1,47 @@
+RC: 0
+ELAPSED_MS: 469.66
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/4-initialization__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 350.08,
+  "findings": [
+    {
+      "rule": "Account Reinitialization",
+      "template_file": "account_reinitialization.yaml",
+      "severity": "High",
+      "certainty": "High",
+      "description": "When account initialization is not properly validated against reinitialization attempts, callers of the program may try to reinitialize an existing account to manipulate its data and state.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/4-initialization__insecure/src/lib.rs:11:12-22"
+      ]
+    },
+    {
+      "rule": "Missing Owner Check",
+      "template_file": "missing_owner_check.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Deserializing or unpacking a raw account's data without verifying the account is owned by the expected program lets a caller substitute an attacker-controlled account with a compatible layout. The account's owner should be checked against the program ID, or the account should be typed as Anchor's Account<T> which validates it.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/4-initialization__insecure/src/lib.rs:29:3-9"
+      ]
+    },
+    {
+      "rule": "Type Cosplay",
+      "template_file": "type_cosplay.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Type cosplay vulnerability occurs when a program fails to validate that an account is of the expected type, allowing malicious accounts to masquerade as legitimate program accounts.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/4-initialization__insecure/src/lib.rs:12:30-44"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

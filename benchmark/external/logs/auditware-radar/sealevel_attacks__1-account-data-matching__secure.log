@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 471.3
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/1-account-data-matching__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 344.15,
+  "findings": [
+    {
+      "rule": "Missing Owner Check",
+      "template_file": "missing_owner_check.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Deserializing or unpacking a raw account's data without verifying the account is owned by the expected program lets a caller substitute an attacker-controlled account with a compatible layout. The account's owner should be checked against the program ID, or the account should be typed as Anchor's Account<T> which validates it.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/1-account-data-matching__secure/src/lib.rs:21:3-9"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

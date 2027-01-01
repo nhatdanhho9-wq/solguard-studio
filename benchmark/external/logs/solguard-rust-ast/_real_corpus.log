@@ -1,0 +1,10 @@
+{
+  "elapsed_ms": 146.96,
+  "files_scanned": 111,
+  "total_findings": 6,
+  "by_rule": {
+    "SOL-003": 3,
+    "SOL-009": 1,
+    "SOL-008": 2
+  }
+}

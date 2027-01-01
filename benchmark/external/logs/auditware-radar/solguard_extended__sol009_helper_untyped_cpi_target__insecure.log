@@ -1,0 +1,37 @@
+RC: 0
+ELAPSED_MS: 468.5
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol009_helper_untyped_cpi_target__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 349.7,
+  "findings": [
+    {
+      "rule": "Missing Transfer Amount Validation",
+      "template_file": "missing_transfer_amount_validation.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "A program that signs a token transfer with its own PDA moves tokens it custodies. If the amount comes from the caller and is never checked against what that caller is entitled to, one caller can drain the vault. SPL Token only enforces that the balance is sufficient, not that the withdrawer is owed it.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol009_helper_untyped_cpi_target__insecure/src/lib.rs:26:12-20"
+      ]
+    },
+    {
+      "rule": "PDA Sharing",
+      "template_file": "pda_sharing.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "Reuse of a PDA across multiple authority domains can lead to unauthorized data or funds access.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol009_helper_untyped_cpi_target__insecure/src/lib.rs:26:12-20"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 612.44
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol002_inequality_constraint_trap__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 440.85,
+  "findings": [
+    {
+      "rule": "Missing has_one Constraint",
+      "template_file": "missing_has_one_constraint.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "An account holding an authority Pubkey should be tied to the signer that claims it, either with a has_one constraint or an explicit key comparison. Without one, any signer can act on another account's behalf.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol002_inequality_constraint_trap__insecure/src/lib.rs:15:3-9"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

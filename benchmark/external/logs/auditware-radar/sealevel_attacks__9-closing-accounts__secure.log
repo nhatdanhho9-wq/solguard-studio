@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 536.03
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/9-closing-accounts__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 410.91,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 455.02
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/2-owner-checks__recommended",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 332.95,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

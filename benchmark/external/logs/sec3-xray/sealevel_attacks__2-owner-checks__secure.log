@@ -1,0 +1,92 @@
+RC: 0
+ELAPSED_MS: 1183.55
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_xwn1hlt_/program/
+path: ./solguard_xray_xwn1hlt_/program
+source path: ./solguard_xray_xwn1hlt_/program/src
+IR file: ./solguard_xray_xwn1hlt_/program/solguard_xray_xwn1hlt__program.ll
+List of paths: [./solguard_xray_xwn1hlt_/program/solguard_xray_xwn1hlt__program.ll]
+
+Analyzing ./solguard_xray_xwn1hlt_/program/solguard_xray_xwn1hlt__program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ▝ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS
+Found attack surface #1: sol.log_message.1
+
+**************** attack surface #1: sol.log_message **************** 
+Found a potential vulnerability at line 27, column 4 in program/src/lib.rs
+The account is missing owner check:
+ 21|        Ok(())
+ 22|    }
+ 23|}
+ 24|
+ 25|#[derive(Accounts)]
+ 26|pub struct LogMessage<'info> {
+>27|    token: AccountInfo<'info>,
+ 28|    authority: Signer<'info>,
+ 29|}
+>>>Stack Trace:
+
+For more info, see https://github.com/project-serum/sealevel-attacks/tree/master/programs/2-owner-checks
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_xwn1hlt__program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_xwn1hlt_/program/src/lib.rs":13:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: MissingOwnerCheck!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:33 PM GMT+0",
+    "irFile": "./solguard_xray_xwn1hlt_/program/solguard_xray_xwn1hlt__program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 185,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "token",
+        "description": "The account is missing owner check",
+        "errorMsg": "The account info is missing owner check:",
+        "hide": false,
+        "id": "1002",
+        "ignore": false,
+        "inst": {
+          "col": 4,
+          "dir": "./solguard_xray_xwn1hlt_",
+          "filename": "program/src/lib.rs",
+          "line": 27,
+          "snippet": " 21|        Ok(())\n 22|    }\n 23|}\n 24|\n 25|#[derive(Accounts)]\n 26|pub struct LogMessage<'info> {\n>27|    token: AccountInfo<'info>,\n 28|    authority: Signer<'info>,\n 29|}\n",
+          "sourceLine": " 27|    token: AccountInfo<'info>,\n",
+          "stacktrace": []
+        },
+        "priority": 10,
+        "url": "https://github.com/project-serum/sealevel-attacks/tree/master/programs/2-owner-checks"
+      }
+    ],
+    "version": 1
+  }
+]

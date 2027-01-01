@@ -55,7 +55,12 @@
     color: var(--text); font-size: 12px; font-weight: 600; max-width: 100%;
     overflow-wrap: anywhere;
   }
-  .pill.sol-pill { border-color: #1D4B3A; background: #0B2019; color: var(--sol); }
+  .pill.sol-pill { border-color: #1D4B3A; background: #0B2019; color: var(--sol); text-decoration: none; }
+  .pill.sol-pill:hover { border-color: var(--sol); background: #102D22; text-decoration: none; }
+  .pill.pitch-pill {
+    border-color: #543B94; background: #1B1333; color: #E7DBFF; text-decoration: none;
+  }
+  .pill.pitch-pill:hover { border-color: var(--violet); background: #261A47; color: #fff; text-decoration: none; }
   .pill.rules-pill {
     border-color: #3D2B69; background: #16112B; color: #D4BEFF; cursor: pointer;
     font-family: var(--mono);
@@ -432,10 +437,11 @@
     </div>
   </div>
   <div class="header-badges">
+    <a class="pill pitch-pill" id="pitchDeckLink" href="/pitch"><span class="dot violet"></span>Pitch Deck ↗</a>
+    <a class="pill sol-pill" href="/inspector"><span class="dot"></span>Mainnet Authority Map ↗</a>
     <button type="button" class="pill rules-pill" id="rulesCatalogBadge" onclick="toggleRulesDrawer()">13 RULES · SOL-001..013</button>
     <span class="pill" id="rustEnginePill"><span class="dot violet"></span>Rust syn 2.0 AST</span>
     <span class="pill gpu-pill" id="gpuStatusPill"><span class="dot muted"></span>GPU Triage: checking...</span>
-    <a class="pill sol-pill" href="/inspector"><span class="dot"></span>Mainnet Authority Map ↗</a>
   </div>
 </header>
 

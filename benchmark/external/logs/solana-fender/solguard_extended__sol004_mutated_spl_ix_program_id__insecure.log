@@ -1,0 +1,31 @@
+RC: 1
+ELAPSED_MS: 36.01
+ERROR: None
+--- STDOUT ---
+Parsing file: benchmark/cases/solguard_extended/sol004_mutated_spl_ix_program_id__insecure/src/lib.rs
+✓ Missing Owner Check: No issues found
+✓ Account Data Matching: No issues found
+✓ Account Initialization: No issues found
+✓ Initialization Frontrunning: No issues found
+❌ Arbitrary CPI: 1 issues found
+  1. [Medium] Potential arbitrary CPI detected without program ID validation. Programs should validate the target program ID before making CPIs. at src/lib.rs:21:8
+✓ Closing Accounts: No issues found
+✓ Duplicate Mutable Accounts: No issues found
+✓ Missing Bump Seed Canonicalization: No issues found
+✓ PDA Sharing: No issues found
+✓ Type Cosplay: No issues found
+✓ Invalid Sysvar Accounts: No issues found
+✓ Reentrancy Check: No issues found
+❌ Signer Authorization Check: 1 issues found
+  1. [Low] The instruction 'mint_spoofed' does not validate the caller's authority. Consider adding an explicit check like 'if !ctx.accounts.authority.is_signer { return Err(...) }'. at src/lib.rs:10:4
+✓ Integer Overflow Check: No issues found
+✓ Improper Instruction Introspection: No issues found
+✓ Account Reloading: No issues found
+✓ Precision Loss: No issues found
+✓ Insecure Randomness: No issues found
+✓ Seed Collision: No issues found
+
+Found 2 security issues in the program
+
+--- STDERR ---
+

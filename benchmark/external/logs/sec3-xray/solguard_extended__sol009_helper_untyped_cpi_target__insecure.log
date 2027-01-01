@@ -1,0 +1,51 @@
+RC: 0
+ELAPSED_MS: 808.72
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_32k00uet/program/
+path: ./solguard_xray_32k00uet/program
+source path: ./solguard_xray_32k00uet/program/src
+IR file: ./solguard_xray_32k00uet/program/solguard_xray_32k00uet_program.ll
+List of paths: [./solguard_xray_32k00uet/program/solguard_xray_32k00uet_program.ll]
+
+Analyzing ./solguard_xray_32k00uet/program/solguard_xray_32k00uet_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: SoLGuardBench009A1111111111111111111111111
+
+**************** attack surface #0: cr_main **************** 
+
+--------The summary of potential vulnerabilities in solguard_xray_32k00uet_program.ll--------
+
+	No issues detected
+
+
+
+--- STDERR ---
+loc("./solguard_xray_32k00uet/program/src/lib.rs":15:4): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "SoLGuardBench009A1111111111111111111111111"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:36 PM GMT+0",
+    "irFile": "./solguard_xray_32k00uet/program/solguard_xray_32k00uet_program.ll",
+    "numOfAttackVectors": 1,
+    "numOfIRLines": 124,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [],
+    "version": 1
+  }
+]

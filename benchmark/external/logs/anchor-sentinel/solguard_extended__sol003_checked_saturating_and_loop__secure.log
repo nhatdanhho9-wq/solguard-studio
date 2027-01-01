@@ -1,0 +1,33 @@
+RC: 0
+ELAPSED_MS: 88.78
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "unsafe_arithmetic",
+      "severity": "medium",
+      "program": "src_0",
+      "instruction": null,
+      "account": null,
+      "file": "./solguard_sentinel_23583pta/workspace/programs/src_0/src/lib.rs",
+      "line": 13,
+      "column": 22,
+      "message": "Unchecked `+` between `idx` and `int_literal` — wrap in `checked_+`, `saturating_+`, or `overflowing_+` to avoid panics on overflow.",
+      "hint": "Replace `a + b` with `a.checked_+(b).unwrap()` or use a checked-math helper."
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 1,
+    "low": 0,
+    "info": 0,
+    "total": 1
+  }
+}
+
+--- STDERR ---
+

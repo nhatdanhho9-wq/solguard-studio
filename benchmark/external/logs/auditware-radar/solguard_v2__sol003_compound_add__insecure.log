@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 448.03
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_v2/sol003_compound_add__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 331.94,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

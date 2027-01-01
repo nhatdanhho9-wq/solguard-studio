@@ -1,0 +1,31 @@
+RC: 1
+ELAPSED_MS: 17.74
+ERROR: None
+--- STDOUT ---
+Parsing file: benchmark/cases/solguard_v2/sol005_create_program_address__insecure/src/lib.rs
+✓ Missing Owner Check: No issues found
+✓ Account Data Matching: No issues found
+✓ Account Initialization: No issues found
+✓ Initialization Frontrunning: No issues found
+✓ Arbitrary CPI: No issues found
+✓ Closing Accounts: No issues found
+✓ Duplicate Mutable Accounts: No issues found
+❌ Missing Bump Seed Canonicalization: 2 issues found
+  1. [Medium] Using create_program_address with a bump parameter without canonical bump validation. Consider using find_program_address to derive the canonical bump. at src/lib.rs:6:22
+  2. [Medium] Using create_program_address with a bump parameter without canonical bump validation. Consider using find_program_address to derive the canonical bump. at src/lib.rs:6:22
+✓ PDA Sharing: No issues found
+✓ Type Cosplay: No issues found
+✓ Invalid Sysvar Accounts: No issues found
+✓ Reentrancy Check: No issues found
+✓ Signer Authorization Check: No issues found
+✓ Integer Overflow Check: No issues found
+✓ Improper Instruction Introspection: No issues found
+✓ Account Reloading: No issues found
+✓ Precision Loss: No issues found
+✓ Insecure Randomness: No issues found
+✓ Seed Collision: No issues found
+
+Found 2 security issues in the program
+
+--- STDERR ---
+

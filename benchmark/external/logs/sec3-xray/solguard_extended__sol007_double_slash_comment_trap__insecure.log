@@ -1,0 +1,94 @@
+RC: 0
+ELAPSED_MS: 792.67
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_rx1q61hx/program/
+path: ./solguard_xray_rx1q61hx/program
+source path: ./solguard_xray_rx1q61hx/program/src
+IR file: ./solguard_xray_rx1q61hx/program/solguard_xray_rx1q61hx_program.ll
+List of paths: [./solguard_xray_rx1q61hx/program/solguard_xray_rx1q61hx_program.ll]
+
+Analyzing ./solguard_xray_rx1q61hx/program/solguard_xray_rx1q61hx_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: SoLGuardBench007A1111111111111111111111111
+Found attack surface #1: sol.read_oracle.1
+address: pyth_feed == config.feed
+
+**************** attack surface #1: sol.read_oracle **************** 
+Found a potential vulnerability at line 20, column 8 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 14|
+ 15|#[derive(Accounts)]
+ 16|pub struct ReadOracle<'info> {
+ 17|    // CHECK: double-slash is NOT a Rust doc comment recognized by Anchor
+ 18|    #[account(address = config.feed)]
+ 19|    pub pyth_feed: UncheckedAccount<'info>,
+>20|    pub config: Account<'info, OracleConfig>,
+ 21|}
+ 22|
+ 23|#[account]
+ 24|pub struct OracleConfig {
+ 25|    pub feed: Pubkey,
+ 26|}
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_rx1q61hx_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+sh: 1: anchor: not found
+==============VULNERABLE: UnvalidatedAccount!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "SoLGuardBench007A1111111111111111111111111"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:35 PM GMT+0",
+    "irFile": "./solguard_xray_rx1q61hx/program/solguard_xray_rx1q61hx_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 132,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "config",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 8,
+          "dir": "./solguard_xray_rx1q61hx",
+          "filename": "program/src/lib.rs",
+          "line": 20,
+          "snippet": " 14|\n 15|#[derive(Accounts)]\n 16|pub struct ReadOracle<'info> {\n 17|    // CHECK: double-slash is NOT a Rust doc comment recognized by Anchor\n 18|    #[account(address = config.feed)]\n 19|    pub pyth_feed: UncheckedAccount<'info>,\n>20|    pub config: Account<'info, OracleConfig>,\n 21|}\n 22|\n 23|#[account]\n 24|pub struct OracleConfig {\n 25|    pub feed: Pubkey,\n 26|}\n",
+          "sourceLine": " 20|    pub config: Account<'info, OracleConfig>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      }
+    ],
+    "version": 1
+  }
+]

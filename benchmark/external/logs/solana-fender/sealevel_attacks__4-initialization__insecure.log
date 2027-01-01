@@ -1,0 +1,32 @@
+RC: 1
+ELAPSED_MS: 24.44
+ERROR: None
+--- STDOUT ---
+Parsing file: benchmark/cases/sealevel_attacks/4-initialization__insecure/src/lib.rs
+✓ Missing Owner Check: No issues found
+✓ Account Data Matching: No issues found
+❌ Account Initialization: 1 issues found
+  1. [Medium] Function 'initialize' may be vulnerable to account reinitialization. Consider adding checks to prevent reinitialization of existing accounts. at src/lib.rs:11:11
+✓ Initialization Frontrunning: No issues found
+✓ Arbitrary CPI: No issues found
+✓ Closing Accounts: No issues found
+✓ Duplicate Mutable Accounts: No issues found
+✓ Missing Bump Seed Canonicalization: No issues found
+✓ PDA Sharing: No issues found
+❌ Type Cosplay: 2 issues found
+  1. [High] Unsafe try_from_slice on raw account data detected without proper type validation. This could lead to type confusion attacks. Use proper discriminator checks or the Account trait. at src/lib.rs:12:23
+  2. [Low] Struct User uses Borsh serialization without a discriminator field. This could enable type confusion attacks. Add a discriminator field or use the Account trait. at src/lib.rs:1:0
+✓ Invalid Sysvar Accounts: No issues found
+✓ Reentrancy Check: No issues found
+✓ Signer Authorization Check: No issues found
+✓ Integer Overflow Check: No issues found
+✓ Improper Instruction Introspection: No issues found
+✓ Account Reloading: No issues found
+✓ Precision Loss: No issues found
+✓ Insecure Randomness: No issues found
+✓ Seed Collision: No issues found
+
+Found 3 security issues in the program
+
+--- STDERR ---
+

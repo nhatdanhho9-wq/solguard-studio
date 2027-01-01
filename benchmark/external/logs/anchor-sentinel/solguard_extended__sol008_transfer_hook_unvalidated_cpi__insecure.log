@@ -1,0 +1,69 @@
+RC: 0
+ELAPSED_MS: 122.44
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_mut",
+      "severity": "medium",
+      "program": "src_0",
+      "instruction": "execute_hook_transfer",
+      "account": "to",
+      "file": "./solguard_sentinel_eqancck1/workspace/programs/src_0/src/lib.rs",
+      "line": 35,
+      "column": 4,
+      "message": "Account `to` on instruction `execute_hook_transfer` is not declared mutable but its name implies a write target.",
+      "hint": "Add `#[account(mut)]` to the field and set `writable: true` in the IDL."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "execute_hook_transfer",
+      "account": "from",
+      "file": "./solguard_sentinel_eqancck1/workspace/programs/src_0/src/lib.rs",
+      "line": 33,
+      "column": 4,
+      "message": "Account `from` on instruction `execute_hook_transfer` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "execute_hook_transfer",
+      "account": "mint",
+      "file": "./solguard_sentinel_eqancck1/workspace/programs/src_0/src/lib.rs",
+      "line": 37,
+      "column": 4,
+      "message": "Account `mint` on instruction `execute_hook_transfer` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "execute_hook_transfer",
+      "account": "to",
+      "file": "./solguard_sentinel_eqancck1/workspace/programs/src_0/src/lib.rs",
+      "line": 35,
+      "column": 4,
+      "message": "Account `to` on instruction `execute_hook_transfer` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    }
+  ],
+  "summary": {
+    "critical": 3,
+    "high": 0,
+    "medium": 1,
+    "low": 0,
+    "info": 0,
+    "total": 4
+  }
+}
+
+--- STDERR ---
+

@@ -1,0 +1,54 @@
+RC: 0
+ELAPSED_MS: 963.11
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_rxde7jez/program/
+path: ./solguard_xray_rxde7jez/program
+source path: ./solguard_xray_rxde7jez/program/src
+IR file: ./solguard_xray_rxde7jez/program/solguard_xray_rxde7jez_program.ll
+List of paths: [./solguard_xray_rxde7jez/program/solguard_xray_rxde7jez_program.ll]
+
+Analyzing ./solguard_xray_rxde7jez/program/solguard_xray_rxde7jez_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: SoLGuardBench006B1111111111111111111111111
+Found attack surface #1: sol.close_order.1
+
+**************** attack surface #1: sol.close_order **************** 
+
+--------The summary of potential vulnerabilities in solguard_xray_rxde7jez_program.ll--------
+
+	No issues detected
+
+
+
+--- STDERR ---
+loc("./solguard_xray_rxde7jez/program/src/lib.rs":10:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "SoLGuardBench006B1111111111111111111111111"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:35 PM GMT+0",
+    "irFile": "./solguard_xray_rxde7jez/program/solguard_xray_rxde7jez_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 192,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [],
+    "version": 1
+  }
+]

@@ -6,6 +6,8 @@ video_out/
 group_chat_history.jsonl
 verify/
 *.log
+# Historical analyzer output required by the external benchmark tests.
+!/benchmark/external/logs/*/*.log
 benchmark_sandbox/
 .xray/
 

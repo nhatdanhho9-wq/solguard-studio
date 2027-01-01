@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 496.55
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_v2/sol005_find_program_address__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 356.5,
+  "findings": [
+    {
+      "rule": "PDA Address Not Verified",
+      "template_file": "pda_address_not_verified.yaml",
+      "severity": "High",
+      "certainty": "Low",
+      "description": "Deriving a program address and never comparing it against the account actually supplied. Deriving proves what the address ought to be; only the comparison makes that mean anything, and without it any account of the right type is accepted in the PDA's place. The fix requires the derived key to equal the account's key before the account is used.",
+      "locations": [
+        "benchmark/cases/solguard_v2/sol005_find_program_address__secure/src/lib.rs:6:37-57"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

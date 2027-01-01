@@ -1,0 +1,37 @@
+RC: 0
+ELAPSED_MS: 529.03
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol004_typed_spl_invoke_signed__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 390.06,
+  "findings": [
+    {
+      "rule": "Invoke Signed Unvalidated Seeds",
+      "template_file": "invoke_signed_unvalidated_seeds.yaml",
+      "severity": "Medium",
+      "certainty": "Medium",
+      "description": "invoke_signed lends the program's PDA signature to a cross-program invocation. When the target program or account keys derive from caller-supplied accounts without a require_keys_eq check, an attacker can redirect the signed invocation to a malicious target.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol004_typed_spl_invoke_signed__secure/src/lib.rs:25:47-60"
+      ]
+    },
+    {
+      "rule": "Unvalidated CPI Program Account",
+      "template_file": "unvalidated_cpi_program_account.yaml",
+      "severity": "High",
+      "certainty": "Low",
+      "description": "Dispatching a cross-program invocation to a program account that the caller supplied and the program never tied to a known address. Anchor's Program<'info, T> makes that check declarative; a raw UncheckedAccount or AccountInfo in the same slot means whoever builds the transaction chooses which program runs. Native programs need the equivalent comparison against the expected program id before invoking through the account.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol004_typed_spl_invoke_signed__secure/src/lib.rs:25:47-60"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

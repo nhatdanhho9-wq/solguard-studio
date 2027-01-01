@@ -4,6 +4,30 @@
 
 Built for small Solana/Anchor dev teams and hackathon builders who lack `$30k–$100k` pre-launch audit budgets and need fast, accurate, low-noise security feedback directly inside `git commit`, VS Code, GitHub PRs, and a live Web Studio.
 
+## 30-second judge path (Demo Day & Race Update #4)
+
+SolGuard Studio is a deterministic dual-engine Solana Anchor auditor (Rust `syn 2.0` and a Python fallback, 13 rules `SOL-001`–`SOL-013`). On the public 92-case set it scores **100% F1** on 81 idiomatic cases and **96.3% F1** on 35 Sealevel programs (Auditware Radar scores 92.9% on that same slice), with a measured **37.9×** Rust speedup across 8 protocols and 103,888 LOC ([`demo_submission/REAL_WORLD_AUDIT_REPORT.md`](demo_submission/REAL_WORLD_AUDIT_REPORT.md)). Buyers are Solana Anchor teams and hackathon builders. Adoption is the live Studio, [GitHub Actions](.github/workflows/solguard-audit.yml), the [PR suggestion bot](.github/workflows/solguard-pr-review.yml), and the VS Code `.vsix`. Founder evidence is the shipped code, the public logs in [`benchmark/external/logs/`](benchmark/external/logs/), and Race Updates from [@danhsecvn](https://x.com/danhsecvn). Figures match [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
+
+| Check | One click |
+| --- | --- |
+| Live Studio | [https://solguard.dtmino.com](https://solguard.dtmino.com) |
+| Pitch deck | Open [`demo_submission/DEMO_DAY_DECK.html`](demo_submission/DEMO_DAY_DECK.html) in the repo. After the server command below, the same deck is `GET /pitch` at `http://127.0.0.1:8080/pitch`. The deploy target [https://solguard.dtmino.com/pitch](https://solguard.dtmino.com/pitch) returned HTTP 404 on 2027-01-01, before this route was published. |
+| VS Code `.vsix` | [solguard-vscode-2.0.0.vsix](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) ([repo copy](vscode-extension/solguard-vscode-2.0.0.vsix)) |
+| 92-case benchmark | commands in the next block |
+
+```bash
+git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
+cd solguard-studio
+python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown
+python3 benchmark/run_benchmark.py --dataset benchmark/cases --format json -o /tmp/solguard_bench.json
+# Cargo builds rust_engine when it is installed. Playwright and Chrome run the UI gate.
+# benchmark_sandbox/real_corpus is optional and is skipped when that private directory is absent.
+bash verify.sh
+# Foreground process. In a browser open http://127.0.0.1:8080/pitch
+# and http://127.0.0.1:8080/downloads/solguard-vscode-2.0.0.vsix
+python3 server.py --host 127.0.0.1 --port 8080
+```
+
 ---
 
 ## Install-Free Quickstart
@@ -101,7 +125,7 @@ All 8 analyzers below were installed/compiled and executed live on the exact sam
 | **Rust `cargo clippy` (`0.1.101`)** | 0/92 | Blocked | Blocked | Blocked | Requires full `Cargo.toml` + `anchor-lang` crate graph; 0 Anchor rules |
 
 - **Real-World Validation (`8` Public Tier-1 Protocols, `459` `.rs` files, `103,888` LOC):**
-  `solguard-ast` (Rust `syn 2.0`, 13 rules) audits all 8 repos (`Paxos`, `Midas`, `Squads v4`, `Jito`, `Marinade`, `Raydium CLMM`, `Orca Whirlpools`, `Drift faucet`) in **`1.17s`** (`261` findings) vs **`44.57s`** in Python 13-rule (`308` findings — **`37.9x` faster**). Release `[profile.release] overflow-checks = true` suppressed `102` Rust / `78` Python `SOL-003` hits (Marinade, Raydium, Midas). Orca keeps `SOL-003` because that workspace sets `overflow-checks = false`. Drift's full **`187`-file / `152,968`-LOC** monorepo still audits in **`1.36s`** (`118` findings, including `19` `SOL-003`). See [`../demo_submission/REAL_WORLD_AUDIT_REPORT.md`](../demo_submission/REAL_WORLD_AUDIT_REPORT.md).
+  `solguard-ast` (Rust `syn 2.0`, 13 rules) audits all 8 repos (`Paxos`, `Midas`, `Squads v4`, `Jito`, `Marinade`, `Raydium CLMM`, `Orca Whirlpools`, `Drift faucet`) in **`1.17s`** (`261` findings) vs **`44.57s`** in Python 13-rule (`308` findings — **`37.9x` faster**). Release `[profile.release] overflow-checks = true` suppressed `102` Rust / `78` Python `SOL-003` hits (Marinade, Raydium, Midas). Orca keeps `SOL-003` because that workspace sets `overflow-checks = false`. Drift's full **`187`-file / `152,968`-LOC** monorepo still audits in **`1.36s`** (`118` findings, including `19` `SOL-003`). See [`demo_submission/REAL_WORLD_AUDIT_REPORT.md`](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
 
 ---
 
@@ -111,7 +135,7 @@ All 8 analyzers below were installed/compiled and executed live on the exact sam
 bash verify.sh
 ```
 
-Runs `py_compile`, all Python unit/CLI/RPC/server-E2E/DX/GPU/Rust-AST/external-benchmark/Playwright Desktop+Mobile suites, the 111-file real-corpus gate (`<= 8` findings), and the 92-case labeled benchmark gate.
+On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script then runs `py_compile`, the Python unit/CLI/RPC/server-E2E/DX/GPU/Rust-AST suites, the external-benchmark tests, Playwright desktop and mobile UI tests (bundled Chromium, then system `google-chrome`), and the 92-case labeled benchmark gate. `benchmark_sandbox/real_corpus` is optional: when that private directory is present the gate still requires `<= 8` findings, and when it is absent the script prints `REAL_CORPUS_BENCHMARK_GATE SKIP` and continues.
 
 ## Honest Scope & License
 

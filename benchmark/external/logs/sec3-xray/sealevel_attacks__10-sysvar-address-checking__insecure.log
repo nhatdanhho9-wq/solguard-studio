@@ -1,0 +1,90 @@
+RC: 0
+ELAPSED_MS: 1156.73
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_ins9nvjd/program/
+path: ./solguard_xray_ins9nvjd/program
+source path: ./solguard_xray_ins9nvjd/program/src
+IR file: ./solguard_xray_ins9nvjd/program/solguard_xray_ins9nvjd_program.ll
+List of paths: [./solguard_xray_ins9nvjd/program/solguard_xray_ins9nvjd_program.ll]
+
+Analyzing ./solguard_xray_ins9nvjd/program/solguard_xray_ins9nvjd_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ▝ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS
+Found attack surface #1: sol.check_sysvar_address.1
+
+**************** attack surface #1: sol.check_sysvar_address **************** 
+Found a potential vulnerability at line 17, column 4 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 11|        Ok(())
+ 12|    }
+ 13|}
+ 14|
+ 15|#[derive(Accounts)]
+ 16|pub struct CheckSysvarAddress<'info> {
+>17|    rent: AccountInfo<'info>,
+ 18|}
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_ins9nvjd_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+sh: 1: anchor: not found
+==============VULNERABLE: UnvalidatedAccount!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:33 PM GMT+0",
+    "irFile": "./solguard_xray_ins9nvjd/program/solguard_xray_ins9nvjd_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 111,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "rent",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 4,
+          "dir": "./solguard_xray_ins9nvjd",
+          "filename": "program/src/lib.rs",
+          "line": 17,
+          "snippet": " 11|        Ok(())\n 12|    }\n 13|}\n 14|\n 15|#[derive(Accounts)]\n 16|pub struct CheckSysvarAddress<'info> {\n>17|    rent: AccountInfo<'info>,\n 18|}\n",
+          "sourceLine": " 17|    rent: AccountInfo<'info>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      }
+    ],
+    "version": 1
+  }
+]

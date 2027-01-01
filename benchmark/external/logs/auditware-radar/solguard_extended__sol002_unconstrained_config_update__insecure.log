@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 581.37
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol002_unconstrained_config_update__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 414.02,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

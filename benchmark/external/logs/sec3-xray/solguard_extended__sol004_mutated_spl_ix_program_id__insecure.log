@@ -1,0 +1,127 @@
+RC: 0
+ELAPSED_MS: 1049.85
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_8ecatrbv/program/
+path: ./solguard_xray_8ecatrbv/program
+source path: ./solguard_xray_8ecatrbv/program/src
+IR file: ./solguard_xray_8ecatrbv/program/solguard_xray_8ecatrbv_program.ll
+List of paths: [./solguard_xray_8ecatrbv/program/solguard_xray_8ecatrbv_program.ll]
+
+Analyzing ./solguard_xray_8ecatrbv/program/solguard_xray_8ecatrbv_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: SoLGuardBench004B1111111111111111111111111
+Found attack surface #1: sol.mint_spoofed.3
+
+**************** attack surface #1: sol.mint_spoofed **************** 
+Found a potential vulnerability at line 31, column 8 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 25|
+ 26|#[derive(Accounts)]
+ 27|pub struct MutatedMint<'info> {
+ 28|    pub payer: Signer<'info>,
+ 29|    pub token_program: Interface<'info, TokenInterface>,
+ 30|    /// CHECK: attacker-supplied override target
+>31|    pub custom_target: AccountInfo<'info>,
+ 32|}
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+Found a potential vulnerability at line 29, column 8 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 23|    }
+ 24|}
+ 25|
+ 26|#[derive(Accounts)]
+ 27|pub struct MutatedMint<'info> {
+ 28|    pub payer: Signer<'info>,
+>29|    pub token_program: Interface<'info, TokenInterface>,
+ 30|    /// CHECK: attacker-supplied override target
+ 31|    pub custom_target: AccountInfo<'info>,
+ 32|}
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_8ecatrbv_program.ll--------
+
+	 2 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_8ecatrbv/program/src/lib.rs":11:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: UnvalidatedAccount!============
+==============VULNERABLE: UnvalidatedAccount!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "SoLGuardBench004B1111111111111111111111111"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:35 PM GMT+0",
+    "irFile": "./solguard_xray_8ecatrbv/program/solguard_xray_8ecatrbv_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 145,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "custom_target",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 8,
+          "dir": "./solguard_xray_8ecatrbv",
+          "filename": "program/src/lib.rs",
+          "line": 31,
+          "snippet": " 25|\n 26|#[derive(Accounts)]\n 27|pub struct MutatedMint<'info> {\n 28|    pub payer: Signer<'info>,\n 29|    pub token_program: Interface<'info, TokenInterface>,\n 30|    /// CHECK: attacker-supplied override target\n>31|    pub custom_target: AccountInfo<'info>,\n 32|}\n",
+          "sourceLine": " 31|    pub custom_target: AccountInfo<'info>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      },
+      {
+        "account": "token_program",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 8,
+          "dir": "./solguard_xray_8ecatrbv",
+          "filename": "program/src/lib.rs",
+          "line": 29,
+          "snippet": " 23|    }\n 24|}\n 25|\n 26|#[derive(Accounts)]\n 27|pub struct MutatedMint<'info> {\n 28|    pub payer: Signer<'info>,\n>29|    pub token_program: Interface<'info, TokenInterface>,\n 30|    /// CHECK: attacker-supplied override target\n 31|    pub custom_target: AccountInfo<'info>,\n 32|}\n",
+          "sourceLine": " 29|    pub token_program: Interface<'info, TokenInterface>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      }
+    ],
+    "version": 1
+  }
+]

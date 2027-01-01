@@ -1,0 +1,45 @@
+RC: 0
+ELAPSED_MS: 155.18
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_bump_seed_canonicalization",
+      "severity": "high",
+      "program": "src_0",
+      "instruction": null,
+      "account": "minter",
+      "file": "./solguard_sentinel_csbo72z9/workspace/programs/src_0/src/lib.rs",
+      "line": 21,
+      "column": 4,
+      "message": "Account `minter` pins `bump = minter . bump` — this binds the PDA derivation to a non-canonical value. An attacker can pass a different bump and access a separate PDA account.",
+      "hint": "Use the bare `bump` identifier (which derives the canonical bump from seeds), or `bump = ctx.bumps.{field_name}` to use the framework-managed canonical bump."
+    },
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "update_minter_quota",
+      "account": "minter_authority",
+      "file": "./solguard_sentinel_csbo72z9/workspace/programs/src_0/src/lib.rs",
+      "line": 19,
+      "column": 4,
+      "message": "Account `minter_authority` on instruction `update_minter_quota` is not marked as a signer but its name implies authority.",
+      "hint": "Type the field as `Signer` or add `#[account(signer)]`."
+    }
+  ],
+  "summary": {
+    "critical": 1,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 2
+  }
+}
+
+--- STDERR ---
+

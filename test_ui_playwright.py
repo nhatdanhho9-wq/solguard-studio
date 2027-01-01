@@ -33,8 +33,40 @@ def _clean_browser_env() -> dict[str, str]:
     return env
 
 
+def _find_system_chromium_bins() -> list[str]:
+    """Discover installed Chromium / Google Chrome executables on Linux/macOS hosts."""
+    bins: list[str] = []
+    seen: set[str] = set()
+
+    def _add(path_str: str | None) -> None:
+        if not path_str:
+            return
+        resolved = os.path.realpath(path_str)
+        if os.path.isfile(path_str) and os.access(path_str, os.X_OK) and resolved not in seen:
+            seen.add(resolved)
+            bins.append(path_str)
+
+    for env_key in ("SOLGUARD_CHROME_BIN", "CHROME_BIN", "PLAYWRIGHT_CHROME_EXECUTABLE_PATH"):
+        _add(os.environ.get(env_key))
+
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        _add(shutil.which(name))
+
+    for known_path in (
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/opt/google/chrome/chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/snap/bin/chromium",
+    ):
+        _add(known_path)
+
+    return bins
+
+
 def _launch_chromium(pw):
-    """Launch real headless Chromium using Playwright binary or system Chromium fallback.
+    """Launch real headless Chromium using Playwright binary or system Google Chrome fallback.
 
     Avoids --single-process / --no-zygote which cause Chromium 158+ to crash with
     SIGTRAP under clean/systemd environments without an active D-Bus session.
@@ -54,22 +86,24 @@ def _launch_chromium(pw):
     candidates: list[tuple[str, dict]] = [
         ("playwright-bundled", {"headless": True, "args": safe_args, "env": launch_env}),
     ]
-    seen_bins: set[str] = set()
-    for name in ("chromium", "chromium-browser", "google-chrome"):
-        exe = shutil.which(name)
-        if exe and exe not in seen_bins:
-            seen_bins.add(exe)
-            candidates.append(
-                (
-                    f"system:{exe}",
-                    {
-                        "headless": True,
-                        "executable_path": exe,
-                        "args": safe_args,
-                        "env": launch_env,
-                    },
-                )
+    for exe in _find_system_chromium_bins():
+        candidates.append(
+            (
+                f"system:{exe}",
+                {
+                    "headless": True,
+                    "executable_path": exe,
+                    "args": safe_args,
+                    "env": launch_env,
+                },
             )
+        )
+    candidates.append(
+        (
+            "playwright-channel:chrome",
+            {"headless": True, "channel": "chrome", "args": safe_args, "env": launch_env},
+        )
+    )
 
     for label, kwargs in candidates:
         try:
@@ -193,6 +227,12 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             page.goto(self.base_url, wait_until="networkidle")
             page.wait_for_selector("#findingsList .finding")
 
+            # Pitch Deck nav link visible in Studio header
+            pitch_link = page.locator("#pitchDeckLink")
+            self.assertTrue(pitch_link.is_visible())
+            self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
+            self.assertIn("Pitch Deck", pitch_link.inner_text())
+
             # Initial Vulnerable Vault state
             score_text = page.locator("#scoreNum").inner_text().strip()
             self.assertLess(int(score_text), 50)
@@ -264,7 +304,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             )
             self._assert_no_horizontal_overflow(page, "1440x900 post-audit")
 
-            # Verify Tab 2 (Live RPC Inspector) mounts cleanly without breaking layout or DOM
+            # Verify Tab 4 (Live RPC Inspector) mounts cleanly without breaking layout or DOM
             page.click("#tabBtnRpc")
             page.wait_for_selector("#panel-rpc:not(.hidden)")
             page.wait_for_selector("#rpcAddr")
@@ -289,9 +329,10 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
         try:
             page.goto(self.base_url, wait_until="networkidle")
             page.wait_for_selector("#findingsList .finding")
+            self.assertTrue(page.locator("#pitchDeckLink").is_visible())
             self._assert_no_horizontal_overflow(page, "390x844 initial vulnerable")
 
-            # Open 10-rule catalog drawer on mobile and check overflow
+            # Open 13-rule catalog drawer on mobile and check overflow
             page.click("#rulesCatalogBadge")
             page.wait_for_selector("#rulesDrawer:not(.hidden)")
             self._assert_no_horizontal_overflow(page, "390x844 rules-drawer-open")
@@ -320,6 +361,131 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             self.assertEqual(page_errors, [], f"Uncaught page errors: {page_errors}")
         finally:
             context.close()
+
+    def test_pitch_deck_desktop_and_mobile_zero_errors_and_three_criteria(self):
+        for width, height in ((1440, 900), (390, 844)):
+            label = f"{width}x{height}"
+            context, page, console_errors, page_errors = self._new_tracked_page(width, height)
+            try:
+                page.goto(self.base_url, wait_until="networkidle")
+                with page.expect_navigation(wait_until="networkidle"):
+                    page.click("#pitchDeckLink")
+                self.assertTrue(page.url.endswith("/pitch"), f"Unexpected URL on {label}: {page.url}")
+
+                self.assertTrue(page.locator("#deckStudioLink").is_visible())
+                self.assertEqual(page.locator("#deckStudioLink").get_attribute("href"), "/")
+                self.assertTrue(page.locator("#deckInspectorLink").is_visible())
+                self.assertEqual(page.locator("#deckInspectorLink").get_attribute("href"), "/inspector")
+                self.assertEqual(page.locator("#counter").inner_text().strip(), "1 / 7")
+
+                # Every top action and slide jump pill must remain unclipped within viewport
+                for sel in (
+                    "#deckStudioLink",
+                    "#deckInspectorLink",
+                    "#deckVsixLink",
+                    "#deckGithubLink",
+                    "#btnToggleMode",
+                ):
+                    box = page.locator(sel).bounding_box()
+                    self.assertIsNotNone(box, f"Missing bounding box for {sel} on {label}")
+                    self.assertGreaterEqual(box["x"], -0.5, f"{sel} clipped left on {label}: {box}")
+                    self.assertLessEqual(
+                        box["x"] + box["width"],
+                        width + 1,
+                        f"{sel} clipped right on {label}: {box}",
+                    )
+                for pill_idx in range(page.locator(".slide-pill").count()):
+                    pbox = page.locator(".slide-pill").nth(pill_idx).bounding_box()
+                    self.assertIsNotNone(pbox)
+                    self.assertLessEqual(
+                        pbox["x"] + pbox["width"],
+                        width + 1,
+                        f"slide-pill {pill_idx + 1} clipped right on {label}: {pbox}",
+                    )
+
+                slide_texts: list[str] = []
+                total_slides = page.locator(".slide").count()
+                self.assertEqual(total_slides, 7)
+
+                for idx in range(total_slides):
+                    self.assertEqual(
+                        page.locator("#counter").inner_text().strip(),
+                        f"{idx + 1} / {total_slides}",
+                    )
+                    self._assert_no_horizontal_overflow(page, f"/pitch {label} slide-{idx + 1}")
+                    slide_texts.append(page.locator(".slide.active").inner_text())
+                    if idx + 1 < total_slides:
+                        page.click("#btnNext")
+
+                # Step back cleanly and test All Slides continuous scroll view
+                page.click("#btnPrev")
+                self.assertEqual(page.locator("#counter").inner_text().strip(), "6 / 7")
+                page.click("#btnToggleMode")
+                self.assertEqual(page.locator("#counter").inner_text().strip(), "7 slides")
+                self._assert_no_horizontal_overflow(page, f"/pitch {label} scroll-mode")
+                page.click("#btnToggleMode")
+                self.assertEqual(page.locator("#counter").inner_text().strip(), "6 / 7")
+
+                # Verify all 3 Country Lead / Demo Day criteria are present with verified metrics
+                full_deck_text = "\n".join(slide_texts).lower()
+                for token in (
+                    "problem & solution",
+                    "syn 2.0",
+                    "13",
+                    "100.0%",
+                    "96.3%",
+                    "auditware radar",
+                    "37.9x",
+                    "market size & go-to-market",
+                    "github actions",
+                    ".vsix",
+                    "founder fit",
+                    "bash verify.sh",
+                ):
+                    self.assertIn(token, full_deck_text, f"Missing '{token}' on /pitch ({label})")
+
+                self.assertEqual(console_errors, [], f"/pitch console errors ({label}): {console_errors}")
+                self.assertEqual(page_errors, [], f"/pitch page errors ({label}): {page_errors}")
+            finally:
+                context.close()
+
+    def test_inspector_desktop_and_mobile_pitch_nav_and_zero_overflow(self):
+        for width, height in ((1440, 900), (390, 844)):
+            label = f"{width}x{height}"
+            context, page, console_errors, page_errors = self._new_tracked_page(width, height)
+            try:
+                resp = page.goto(f"{self.base_url}/inspector", wait_until="domcontentloaded")
+                self.assertIsNotNone(resp)
+                self.assertEqual(resp.status, 200)
+
+                pitch_link = page.locator("#pitchDeckLink")
+                self.assertTrue(pitch_link.is_visible())
+                self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
+                self.assertIn("Pitch Deck", pitch_link.inner_text())
+
+                # Wait for either live RPC report or graceful offline/rate-limit status
+                page.wait_for_function(
+                    "() => { const rep = document.getElementById('report'); "
+                    "const msg = document.getElementById('message').innerText.trim(); "
+                    "return (rep && !rep.hidden) || (msg.length > 0 && !msg.includes('Reading finalized')); }",
+                    timeout=20000,
+                )
+                self._assert_no_horizontal_overflow(page, f"/inspector {label}")
+
+                # Verify Pitch Deck link stays within viewport and navigates cleanly to /pitch
+                box = pitch_link.bounding_box()
+                self.assertIsNotNone(box)
+                self.assertLessEqual(box["x"] + box["width"], width + 1)
+
+                with page.expect_navigation(wait_until="networkidle"):
+                    pitch_link.click()
+                self.assertTrue(page.url.endswith("/pitch"))
+                self._assert_no_horizontal_overflow(page, f"/inspector->/pitch {label}")
+
+                self.assertEqual(console_errors, [], f"/inspector console errors ({label}): {console_errors}")
+                self.assertEqual(page_errors, [], f"/inspector page errors ({label}): {page_errors}")
+            finally:
+                context.close()
 
 
 if __name__ == "__main__":

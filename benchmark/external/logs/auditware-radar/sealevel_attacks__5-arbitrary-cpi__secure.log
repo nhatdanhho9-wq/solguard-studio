@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 476.83
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/5-arbitrary-cpi__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 358.41,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

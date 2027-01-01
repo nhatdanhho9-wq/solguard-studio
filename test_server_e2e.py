@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import socket
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 from auditor import SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
 from server import (
@@ -64,6 +66,31 @@ class TestSolGuardServerE2E(unittest.TestCase):
         self.assertIn("panel-rpc", body)
         self.assertIn("/api/audit-project", body)
         self.assertIn("/api/rules", body)
+
+    def test_pitch_serves_only_the_demo_day_deck(self):
+        deck = Path(__file__).resolve().parent / "demo_submission" / "DEMO_DAY_DECK.html"
+        expected = deck.read_text(encoding="utf-8")
+        self.assertIn("SolGuard", expected)
+        for method, path in (("GET", "/pitch"), ("GET", "/pitch?ref=demo"), ("HEAD", "/pitch")):
+            with self.subTest(method=method, path=path):
+                status, headers, body = self._request(method, path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["Content-Type"], "text/html; charset=utf-8")
+                self.assertEqual(body, expected if method == "GET" else "")
+                if method == "GET":
+                    self.assertEqual(int(headers["Content-Length"]), len(body.encode("utf-8")))
+                    self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self._request("GET", "/pitch/DEMO_DAY_PITCH_SCRIPT.md")[0], 404)
+
+    def test_navigation_away_during_response_is_a_clean_disconnect(self):
+        # Deliver the complete request, then close before the first response byte.
+        # A socket pair avoids timing a browser cancellation against the server.
+        request, browser = socket.socketpair()
+        with request, browser:
+            browser.sendall(b"GET /pitch HTTP/1.0\r\n\r\n")
+            browser.close()
+            handler = SolGuardHandler(request, ("127.0.0.1", 0), self.httpd)
+            self.assertTrue(handler.close_connection)
 
     def test_health_endpoint(self):
         status, headers, body = self._request("GET", "/api/health")

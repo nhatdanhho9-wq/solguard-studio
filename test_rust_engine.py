@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 import auditor
+from benchmark.run_benchmark import load_cases
 from rust_engine_bridge import (
     audit_source_with_rust_engine,
     audit_with_rust_engine,
@@ -204,6 +205,20 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
         self.assertEqual(sarif["version"], "2.1.0")
         self.assertEqual(len(sarif["runs"][0]["tool"]["driver"]["rules"]), 13)
         self.assertEqual(sarif["runs"][0]["results"], [])
+
+    def test_labeled_cases_match_python_rules(self):
+        cases = load_cases(ROOT / "benchmark" / "cases")
+        self.assertEqual(len(cases), 92)
+        for case in cases:
+            with self.subTest(suite=case["suite"], case=case["case_id"]):
+                path = case["_case_dir"]
+                rust = audit_with_rust_engine(path)
+                python = auditor.audit_anchor_project(path)
+                self.assertTrue(rust["files_scanned"])
+                self.assertEqual(
+                    {f["rule_id"] for f in rust["findings"]},
+                    {f["rule_id"] for f in python["findings"]},
+                )
 
     def test_real_corpus_111_files_low_noise_and_genuine_hits(self):
         rc_dir = ROOT / "benchmark_sandbox" / "real_corpus"

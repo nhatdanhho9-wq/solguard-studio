@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 463.08
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/7-bump-seed-canonicalization__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 342.43,
+  "findings": [
+    {
+      "rule": "Missing Bump Seed Canonicalization",
+      "template_file": "missing_bump_seed_canonicalization.yaml",
+      "severity": "Medium",
+      "certainty": "Medium",
+      "description": "create_program_address accepts any bump that lands on a valid address, so a caller-supplied bump can derive a second, non-canonical PDA for the same seeds. find_program_address returns the canonical bump and is what a derivation should be checked against.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/7-bump-seed-canonicalization__insecure/src/lib.rs:11:13-19"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

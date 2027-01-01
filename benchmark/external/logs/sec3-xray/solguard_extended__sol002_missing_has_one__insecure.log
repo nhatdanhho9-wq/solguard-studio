@@ -1,0 +1,50 @@
+RC: 0
+ELAPSED_MS: 979.6
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_iih5xmi1/program/
+path: ./solguard_xray_iih5xmi1/program
+source path: ./solguard_xray_iih5xmi1/program/src
+IR file: ./solguard_xray_iih5xmi1/program/solguard_xray_iih5xmi1_program.ll
+List of paths: [./solguard_xray_iih5xmi1/program/solguard_xray_iih5xmi1_program.ll]
+
+Analyzing ./solguard_xray_iih5xmi1/program/solguard_xray_iih5xmi1_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+Found attack surface #1: sol.withdraw.2
+
+**************** attack surface #1: sol.withdraw **************** 
+
+--------The summary of potential vulnerabilities in solguard_xray_iih5xmi1_program.ll--------
+
+	No issues detected
+
+
+
+--- STDERR ---
+loc("./solguard_xray_iih5xmi1/program/src/lib.rs":6:8): error: 'llvm.call' op calling function with void result must not produce values
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:35 PM GMT+0",
+    "irFile": "./solguard_xray_iih5xmi1/program/solguard_xray_iih5xmi1_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 138,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [],
+    "version": 1
+  }
+]

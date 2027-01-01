@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 558.81
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/10-sysvar-address-checking__insecure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 393.69,
+  "findings": [
+    {
+      "rule": "Unvalidated Sysvar Account",
+      "template_file": "unvalidated_sysvar_accounts.yaml",
+      "severity": "Low",
+      "certainty": "Low",
+      "description": "A sysvar passed as a raw AccountInfo or UncheckedAccount is not checked against the sysvar's well-known address, so a caller can substitute an account of their own and control what the instruction reads. Anchor's Sysvar type or an address constraint pins it.",
+      "locations": [
+        "benchmark/cases/sealevel_attacks/10-sysvar-address-checking__insecure/src/lib.rs:17:11-22"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

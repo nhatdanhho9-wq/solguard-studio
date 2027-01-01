@@ -1,0 +1,33 @@
+RC: 0
+ELAPSED_MS: 116.11
+ERROR: None
+IDL_ORIGIN: source-derived-accounts-struct
+STAGED_PROGRAMS: 1
+--- STDOUT ---
+{
+  "findings": [
+    {
+      "rule": "missing_signer",
+      "severity": "critical",
+      "program": "src_0",
+      "instruction": "update_user",
+      "account": "user",
+      "file": "./solguard_sentinel_0g9l0dug/workspace/programs/src_0/src/lib.rs",
+      "line": 28,
+      "column": 4,
+      "message": "Account `user` on instruction `update_user` is declared as `AccountInfo` in the handler but is not marked as a signer in the IDL. `AccountInfo` is the unsafe escape hatch — there is no runtime signer check.",
+      "hint": "Type the field as `Signer` instead of `AccountInfo`."
+    }
+  ],
+  "summary": {
+    "critical": 1,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0,
+    "total": 1
+  }
+}
+
+--- STDERR ---
+

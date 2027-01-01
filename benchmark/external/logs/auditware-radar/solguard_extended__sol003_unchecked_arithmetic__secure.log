@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 471.32
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol003_unchecked_arithmetic__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 354.27,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

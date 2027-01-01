@@ -1,0 +1,27 @@
+RC: 0
+ELAPSED_MS: 468.91
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/solguard_extended/sol001_signer_option_and_lookup__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 347.58,
+  "findings": [
+    {
+      "rule": "Unconstrained UncheckedAccount",
+      "template_file": "unconstrained_uncheckedaccount.yaml",
+      "severity": "High",
+      "certainty": "Medium",
+      "description": "UncheckedAccount fields bypass Anchor's ownership and type validation, so without an address, owner, seeds, or constraint attribute a caller can substitute an arbitrary account into the instruction.",
+      "locations": [
+        "benchmark/cases/solguard_extended/sol001_signer_option_and_lookup__secure/src/lib.rs:20:27-43"
+      ]
+    }
+  ],
+  "errors": {}
+}
+
+--- STDERR ---
+

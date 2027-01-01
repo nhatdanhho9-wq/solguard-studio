@@ -1,0 +1,16 @@
+RC: 0
+ELAPSED_MS: 467.09
+ERROR: None
+--- STDOUT ---
+{
+  "tool": "auditware-radar",
+  "target": "benchmark/cases/sealevel_attacks/7-bump-seed-canonicalization__secure",
+  "templates_loaded": 45,
+  "sources_parsed": 1,
+  "elapsed_ms": 344.4,
+  "findings": [],
+  "errors": {}
+}
+
+--- STDERR ---
+

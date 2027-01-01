@@ -1,0 +1,98 @@
+RC: 0
+ELAPSED_MS: 1010.29
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_ap6ii8o9/program/
+path: ./solguard_xray_ap6ii8o9/program
+source path: ./solguard_xray_ap6ii8o9/program/src
+IR file: ./solguard_xray_ap6ii8o9/program/solguard_xray_ap6ii8o9_program.ll
+List of paths: [./solguard_xray_ap6ii8o9/program/solguard_xray_ap6ii8o9_program.ll]
+
+Analyzing ./solguard_xray_ap6ii8o9/program/solguard_xray_ap6ii8o9_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS
+Found attack surface #1: sol.set_value.4
+
+**************** attack surface #1: sol.set_value **************** 
+Found a potential vulnerability at line 11, column 12 in program/src/lib.rs
+The account's bump seed is not validated and may be vulnerable to seed canonicalization attacks:
+ 5|#[program]
+ 6|pub mod bump_seed_canonicalization_insecure {
+ 7|    use super::*;
+ 8|
+ 9|    pub fn set_value(ctx: Context<BumpSeed>, key: u64, new_value: u64, bump: u8) -> ProgramResult {
+ 10|        let address =
+>11|            Pubkey::create_program_address(&[key.to_le_bytes().as_ref(), &[bump]], ctx.program_id)?;
+ 12|        if address != ctx.accounts.data.key() {
+ 13|            return Err(ProgramError::InvalidArgument);
+ 14|        }
+ 15|
+ 16|        ctx.accounts.data.value = new_value;
+ 17|
+>>>Stack Trace:
+>>>sol.set_value [program/src/lib.rs:9]
+
+For more info, see https://github.com/project-serum/sealevel-attacks/tree/master/programs/7-bump-seed-canonicalization
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_ap6ii8o9_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_ap6ii8o9/program/src/lib.rs":10:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: BumpSeedNotValidated!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:34 PM GMT+0",
+    "irFile": "./solguard_xray_ap6ii8o9/program/solguard_xray_ap6ii8o9_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 178,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "address",
+        "description": "The account's bump seed is not validated and may be vulnerable to seed canonicalization attacks",
+        "errorMsg": "The account's bump seed is not validated and may be vulnerable to seed canonicalization attacks:",
+        "hide": false,
+        "id": "1014",
+        "ignore": false,
+        "inst": {
+          "col": 12,
+          "dir": "./solguard_xray_ap6ii8o9",
+          "filename": "program/src/lib.rs",
+          "line": 11,
+          "snippet": " 5|#[program]\n 6|pub mod bump_seed_canonicalization_insecure {\n 7|    use super::*;\n 8|\n 9|    pub fn set_value(ctx: Context<BumpSeed>, key: u64, new_value: u64, bump: u8) -> ProgramResult {\n 10|        let address =\n>11|            Pubkey::create_program_address(&[key.to_le_bytes().as_ref(), &[bump]], ctx.program_id)?;\n 12|        if address != ctx.accounts.data.key() {\n 13|            return Err(ProgramError::InvalidArgument);\n 14|        }\n 15|\n 16|        ctx.accounts.data.value = new_value;\n 17|\n",
+          "sourceLine": " 11|            Pubkey::create_program_address(&[key.to_le_bytes().as_ref(), &[bump]], ctx.program_id)?;\n",
+          "stacktrace": [
+            "sol.set_value [program/src/lib.rs:9]"
+          ]
+        },
+        "priority": 9,
+        "url": "https://github.com/project-serum/sealevel-attacks/tree/master/programs/7-bump-seed-canonicalization"
+      }
+    ],
+    "version": 1
+  }
+]

@@ -1,0 +1,89 @@
+RC: 0
+ELAPSED_MS: 821.06
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_a8xynrcf/program/
+path: ./solguard_xray_a8xynrcf/program
+source path: ./solguard_xray_a8xynrcf/program/src
+IR file: ./solguard_xray_a8xynrcf/program/solguard_xray_a8xynrcf_program.ll
+List of paths: [./solguard_xray_a8xynrcf/program/solguard_xray_a8xynrcf_program.ll]
+
+Analyzing ./solguard_xray_a8xynrcf/program/solguard_xray_a8xynrcf_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS
+Found attack surface #1: sol.log_message.1
+
+**************** attack surface #1: sol.log_message **************** 
+Found a potential vulnerability at line 24, column 4 in program/src/lib.rs
+The account is missing owner check:
+ 18|        Ok(())
+ 19|    }
+ 20|}
+ 21|
+ 22|#[derive(Accounts)]
+ 23|pub struct LogMessage<'info> {
+>24|    token: AccountInfo<'info>,
+ 25|    authority: Signer<'info>,
+ 26|}
+>>>Stack Trace:
+
+For more info, see https://github.com/project-serum/sealevel-attacks/tree/master/programs/2-owner-checks
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_a8xynrcf_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_a8xynrcf/program/src/lib.rs":13:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: MissingOwnerCheck!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:32 PM GMT+0",
+    "irFile": "./solguard_xray_a8xynrcf/program/solguard_xray_a8xynrcf_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 162,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "token",
+        "description": "The account is missing owner check",
+        "errorMsg": "The account info is missing owner check:",
+        "hide": false,
+        "id": "1002",
+        "ignore": false,
+        "inst": {
+          "col": 4,
+          "dir": "./solguard_xray_a8xynrcf",
+          "filename": "program/src/lib.rs",
+          "line": 24,
+          "snippet": " 18|        Ok(())\n 19|    }\n 20|}\n 21|\n 22|#[derive(Accounts)]\n 23|pub struct LogMessage<'info> {\n>24|    token: AccountInfo<'info>,\n 25|    authority: Signer<'info>,\n 26|}\n",
+          "sourceLine": " 24|    token: AccountInfo<'info>,\n",
+          "stacktrace": []
+        },
+        "priority": 10,
+        "url": "https://github.com/project-serum/sealevel-attacks/tree/master/programs/2-owner-checks"
+      }
+    ],
+    "version": 1
+  }
+]

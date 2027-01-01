@@ -1,0 +1,96 @@
+RC: 0
+ELAPSED_MS: 978.8
+ERROR: None
+--- STDOUT ---
+X-Ray v0.0.6
+Program found in:  ./solguard_xray_0xnof6rg/program/
+path: ./solguard_xray_0xnof6rg/program
+source path: ./solguard_xray_0xnof6rg/program/src
+IR file: ./solguard_xray_0xnof6rg/program/solguard_xray_0xnof6rg_program.ll
+List of paths: [./solguard_xray_0xnof6rg/program/solguard_xray_0xnof6rg_program.ll]
+
+Analyzing ./solguard_xray_0xnof6rg/program/solguard_xray_0xnof6rg_program.ll ...
+ - ▖ [00m:00s] Loading IR From File          
+ - ✔ [00m:00s] Loading IR From File - Done                           
+ - ▖ [00m:00s] Running Transformation Passes          
+ - ▘ [00m:00s] Running Transformation Passes          
+ - ✔ [00m:00s] Running Transformation Passes - Done                                    
+ - ▖ [00m:00s] Running Pointer Analysis          
+ - ▘ [00m:00s] Running Pointer Analysis          
+ - ▝ [00m:00s] Running Pointer Analysis          
+ - ✔ [00m:00s] Running Pointer Analysis - Done                               
+ - ▖ [00m:00s] Detecting Vulnerabilities          
+ - ✔ [00m:00s] Detecting Vulnerabilities - Done                                
+anchor_lang_version: 0.29.0 anchorVersionTooOld: 0
+contract address: Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS
+Found attack surface #1: sol.close.1
+
+**************** attack surface #1: sol.close **************** 
+Found a potential vulnerability at line 23, column 4 in program/src/lib.rs
+The account may not be properly validated and may be untrustful:
+ 17|        Ok(())
+ 18|    }
+ 19|}
+ 20|
+ 21|#[derive(Accounts)]
+ 22|pub struct Close<'info> {
+>23|    account: Account<'info, Data>,
+ 24|    destination: AccountInfo<'info>,
+ 25|}
+ 26|
+ 27|#[account]
+ 28|pub struct Data {
+ 29|    data: u64,
+>>>Stack Trace:
+
+For more info, see https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071
+
+
+
+--------The summary of potential vulnerabilities in solguard_xray_0xnof6rg_program.ll--------
+
+	 1 untrustful account issues
+
+
+
+--- STDERR ---
+loc("./solguard_xray_0xnof6rg/program/src/lib.rs":10:8): error: 'llvm.call' op calling function with void result must not produce values
+sh: 1: anchor: not found
+==============VULNERABLE: UnvalidatedAccount!============
+
+--- RAW_JSON ---
+[
+  {
+    "addresses": [
+      "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+    ],
+    "cosplayAccounts": [],
+    "generatedAt": "Tue 29 Dec 2026 18:19:34 PM GMT+0",
+    "irFile": "./solguard_xray_0xnof6rg/program/solguard_xray_0xnof6rg_program.ll",
+    "numOfAttackVectors": 2,
+    "numOfIRLines": 153,
+    "unsafeOperations": [],
+    "untrustfulAccounts": [
+      {
+        "account": "account",
+        "description": "The account may not be properly validated and may be untrustful",
+        "errorMsg": "The account is not properly validated and may be untrustful:",
+        "hide": false,
+        "id": "1019",
+        "ignore": false,
+        "inst": {
+          "col": 4,
+          "dir": "./solguard_xray_0xnof6rg",
+          "filename": "program/src/lib.rs",
+          "line": 23,
+          "snippet": " 17|        Ok(())\n 18|    }\n 19|}\n 20|\n 21|#[derive(Accounts)]\n 22|pub struct Close<'info> {\n>23|    account: Account<'info, Data>,\n 24|    destination: AccountInfo<'info>,\n 25|}\n 26|\n 27|#[account]\n 28|pub struct Data {\n 29|    data: u64,\n",
+          "sourceLine": " 23|    account: Account<'info, Data>,\n",
+          "stacktrace": []
+        },
+        "priority": 8,
+        "url": "https://medium.com/coinmonks/the-wormhole-hack-how-soteria-detects-the-vulnerability-automatically-eb0f433e8071"
+      }
+    ],
+    "version": 1
+  }
+]
