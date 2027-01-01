@@ -27,7 +27,7 @@ PRIVATE_NETS = (
 IPV4_RE = re.compile(
     r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"
 )
-SKIP_DIRS = {".git", "__pycache__", "node_modules", ".evo-venv", "target", "inbox", "outbox"}
+SKIP_DIRS = {".git", "__pycache__", "node_modules", ".evo-venv", ".venv", "target", "inbox", "outbox"}
 SKIP_SUFFIXES = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".vsix", ".woff", ".woff2",
     ".pdf", ".zip", ".lock",

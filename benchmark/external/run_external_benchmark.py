@@ -1176,7 +1176,7 @@ def build_tool_specs() -> List[Dict[str, Any]]:
             "fix_patch_preview": True,
             "web_studio_and_rpc": True,
             "setup_friction": "Single compiled native binary (`solguard-ast`, zero runtime deps; auto-used with Python fallback)",
-            "dx_notes": "100% P / 100% R / 100% F1 across all 11 Sealevel idiomatic classes + 92 cases, 159 ms on 111 real files, unified Rust fix previews, AccountGraph, SARIF 2.1.0.",
+            "dx_notes": "Unified Rust fix previews, AccountGraph and SARIF 2.1.0. See metrics.slices for accuracy and real_corpus for timing.",
         },
         {
             "id": "solguard",

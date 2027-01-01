@@ -55,7 +55,7 @@ class TestReadmeJudgePath(unittest.TestCase):
         )
         self.assertNotIn("404", head, "judge path must not advertise a dead public /pitch URL")
         self.assertNotIn("pending", head.lower(), "judge path must link the in-repo deck, not a pending deploy")
-        self.assertNotIn("https://solguard.dtmino.com/pitch", head)
+        self.assertIn("](https://solguard.dtmino.com/pitch)", head)
 
     def test_readme_has_no_private_lan_ip(self) -> None:
         text = README.read_text(encoding="utf-8")

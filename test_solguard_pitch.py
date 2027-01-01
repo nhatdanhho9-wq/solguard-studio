@@ -45,7 +45,12 @@ class TestPitch(unittest.TestCase):
                             self.assertEqual(response.status, 404 if path.endswith("missing") else 200)
                             if response.status == 200:
                                 self.assertEqual(response.getheader("Content-Type"), "text/html; charset=utf-8")
-                                self.assertEqual(content, DECK.read_bytes() if method == "GET" else b"")
+                                if port == self.ports[1] or method == "HEAD":
+                                    self.assertEqual(content, DECK.read_bytes() if method == "GET" else b"")
+                                else:
+                                    self.assertIn(b'id="deckStudioLink" href="https://solguard.dtmino.com/"', content)
+                                    self.assertEqual(content.count(b'href="https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix"'), 2)
+                                    self.assertNotIn(b'href="/"', content)
                         finally:
                             conn.close()
 
@@ -65,6 +70,11 @@ class TestPitch(unittest.TestCase):
         report = json.loads((proof / "viewport-report.json").read_text())
         self.assertEqual(report["deck_sha256"], hashlib.sha256(DECK.read_bytes()).hexdigest(),
                          "Deck changed. Refresh with SOLGUARD_PITCH_PROOF=evidence python3 -m unittest test_solguard_pitch")
+        for row in report["captures"]:
+            self.assertTrue(row["javascript"])
+            self.assertFalse(row["errors"])
+            self.assertEqual(row["overflow_px"], 0)
+            self.assertEqual(row["sha256"], hashlib.sha256((proof / row["file"]).read_bytes()).hexdigest())
         for size in ("1440x900", "390x844"):
             for name in (*SLIDES, "all"):
                 filename = f"pitch-{name}-{size}.png"
@@ -98,13 +108,24 @@ class TestPitch(unittest.TestCase):
         self.assertEqual(metrics, dict(overflow_px=0, internal_px=0, clipped=[]), name)
         filename = f"{name}-{self.size}.png"
         if self.output:
-            png = page.screenshot(path=Path(self.output) / filename, full_page=full, animations="disabled")
+            # In a full document capture, pin the sticky footer to the document end.
+            # No content or control is hidden. Live geometry is checked above.
+            style = ".nav { position: static !important; }" if full and name.startswith("pitch-") and (
+                self.size == "390x844" or name == "pitch-all") else None
+            png = page.screenshot(path=Path(self.output) / filename, full_page=full,
+                                  style=style, animations="disabled")
+            if name == "pitch-all":
+                (Path(self.output) / f"pitch-all-slides-{self.size}.png").write_bytes(png)
+            if name.startswith("pitch-") and name[6:] in SLIDES:
+                alias = Path(self.output) / f"pitch-slide-{SLIDES.index(name[6:]) + 1}-{self.size}.png"
+                if alias.exists():
+                    alias.write_bytes(png)
             if name == "pitch-overview":
                 (Path(self.output) / f"pitch-{self.size}.png").write_bytes(png)
         self.assertEqual(self.errors, [])
         self.records.append(dict(file=filename, sha256=hashlib.sha256(png).hexdigest() if self.output else None,
                                  route=page.url[len(self.base):],
-                                 server=self.server, javascript=name != "home",
+                                 server=self.server, javascript=True,
                                  errors=list(self.errors), **metrics))
 
     def test_layout(self):
@@ -118,18 +139,31 @@ class TestPitch(unittest.TestCase):
                     self.server = ("standalone", "studio")[index]
                     with self.subTest(size=self.size, server=self.server, route=path):
                         self.base = f"http://127.0.0.1:{self.ports[index]}"
-                        # Studio auto-starts analysis. Check the static navigation separately.
-                        page = browser.new_page(viewport=dict(width=width, height=height),
-                                                java_script_enabled=path != "/")
-                        page.set_default_timeout(5000)
+                        page = browser.new_page(viewport=dict(width=width, height=height))
+                        page.set_default_timeout(20000)
+                        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
                         self.errors = []
                         page.on("pageerror", lambda e: self.errors.append(str(e)))
                         page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
                         try:
                             response = page.goto(self.base + path, wait_until="networkidle")
                             self.assertEqual(response.status, 200)
+                            if path == "/":
+                                page.wait_for_selector("#findingsList .finding")
+                                page.wait_for_selector("#accountGraphCards .graph-field")
+                                self.assertTrue(page.input_value("#code").strip())
+                                self.assertTrue(page.inner_text("#scoreNum").strip().isdigit())
+                                self.assertNotIn("checking", page.inner_text("#gpuStatusPill"))
+                                self.assertNotIn("`", page.inner_text("#findingsList"))
+                                self.assertEqual(page.locator("#code, .graph-field > span:first-child")
+                                                 .evaluate_all("xs => xs.filter(x=>x.scrollWidth>x.clientWidth+1).length"), 0)
+                                if "Offline" in page.inner_text("#gpuStatusPill"):
+                                    self.assertTrue(page.locator('[id^="gpubtn_"]').first.is_disabled())
+                            else:
+                                self.assertEqual(page.get_attribute("#studioLink", "href"),
+                                                 "/" if index else "https://solguard.dtmino.com/")
                             self.capture(page, ("standalone-inspector" if not index else "inspector")
-                                         if path != "/" else "home")
+                                         if path != "/" else "home", full=True)
                             link = page.locator("#pitchDeckLink")
                             self.assertTrue(link.is_visible())
                             self.assertEqual(link.get_attribute("href"), "/pitch")
@@ -139,7 +173,14 @@ class TestPitch(unittest.TestCase):
                             if path == "/inspector" and index:
                                 for n, name in enumerate(SLIDES, 1):
                                     self.assertEqual(page.inner_text("#counter"), f"{n} / 7")
-                                    self.capture(page, "pitch-" + name)
+                                    self.capture(page, "pitch-" + name, full=True)
+                                    if width == 390:
+                                        self.assertTrue(page.eval_on_selector(".slide.active",
+                                            "s => s.scrollHeight <= s.clientHeight + 1"))
+                                    if n == 7:
+                                        page.click("#copyCommand")
+                                        self.assertEqual(page.evaluate("navigator.clipboard.readText()"),
+                                                         page.text_content(".cmd-strip"))
                                     if n < 7:
                                         page.click("#btnNext")
                                 page.click("#btnToggleMode")

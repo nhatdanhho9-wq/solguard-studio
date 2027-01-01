@@ -11,6 +11,13 @@ from rpc_inspector import PRESETS, inspect_solana_address
 PITCH_PATH = Path(__file__).resolve().parent / "demo_submission" / "DEMO_DAY_DECK.html"
 
 
+def standalone_html(path):
+    # This read-only server has no Studio or extension download endpoint.
+    return (path.read_bytes()
+            .replace(b'href="/"', b'href="https://solguard.dtmino.com/"')
+            .replace(b'href="/downloads/', b'href="https://solguard.dtmino.com/downloads/'))
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, data, code=200):
         html = isinstance(data, bytes)
@@ -31,9 +38,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/inspector", "/inspector.html"):
-            self._send(Path(__file__).with_name("inspector.html").read_bytes())
+            self._send(standalone_html(Path(__file__).with_name("inspector.html")))
         elif path == "/pitch" and PITCH_PATH.is_file():
-            self._send(PITCH_PATH.read_bytes())
+            self._send(standalone_html(PITCH_PATH))
         elif path == "/favicon.ico":
             self.send_response(204)
             self.end_headers()

@@ -155,6 +155,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
         context = self.browser.new_context(
             viewport={"width": width, "height": height},
             accept_downloads=True,
+            permissions=["clipboard-read", "clipboard-write"],
         )
         page = context.new_page()
         console_errors: list[str] = []
@@ -166,9 +167,11 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
         page.on("pageerror", lambda exc: page_errors.append(str(exc)))
         return context, page, console_errors, page_errors
 
-    def _assert_no_horizontal_overflow(self, page, label: str) -> None:
+    def _assert_no_horizontal_overflow(
+        self, page, label: str, *, allow_table_scroll: bool = False
+    ) -> None:
         metrics = page.evaluate(
-            """() => {
+            """(allowTableScroll) => {
                 const root = document.documentElement;
                 const bars = [...document.querySelectorAll(
                     '.header-badges, nav.workbench-nav, .top-actions, .nav'
@@ -190,10 +193,10 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     }
                 }
                 const internalOverflow = [];
-                for (const box of [
-                    ...bars,
-                    ...document.querySelectorAll('.slide, .table-wrap'),
-                ]) {
+                const boxes = allowTableScroll
+                    ? [...bars, ...document.querySelectorAll('.slide')]
+                    : [...bars, ...document.querySelectorAll('.slide, .table-wrap')];
+                for (const box of boxes) {
                     const r = box.getBoundingClientRect();
                     if (!r.width || !r.height) continue;
                     const diff = box.scrollWidth - box.clientWidth;
@@ -211,7 +214,8 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     clipped,
                     internalOverflow,
                 };
-            }"""
+            }""",
+            allow_table_scroll,
         )
         self.assertLessEqual(
             metrics["scrollWidth"],
@@ -291,18 +295,32 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             page.goto(self.base_url, wait_until="networkidle")
             page.wait_for_selector("#findingsList .finding")
 
-            # Pitch Deck nav link visible in Studio header
+            # Studio v2.0.1 title + Pitch Deck nav link visible in Studio header
+            self.assertIn("SolGuard Studio v2.0.1", page.locator("header h1").inner_text())
             pitch_link = page.locator("#pitchDeckLink")
             self.assertTrue(pitch_link.is_visible())
             self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
             self.assertIn("Pitch Deck", pitch_link.inner_text())
 
-            # Initial Vulnerable Vault state
+            # Initial Vulnerable Vault state (auto-loaded, zero raw backticks, zero code/type clipping)
             score_text = page.locator("#scoreNum").inner_text().strip()
             self.assertLess(int(score_text), 50)
             findings_text = page.locator("#findingsList").inner_text()
             for rid in ("SOL-001", "SOL-002", "SOL-003", "SOL-004", "SOL-006"):
                 self.assertIn(rid, findings_text)
+            self.assertNotIn("`", findings_text)
+            clipped_code = page.locator("#code, .graph-field > span:first-child").evaluate_all(
+                "xs => xs.filter(x => x.scrollWidth > x.clientWidth + 1).length"
+            )
+            self.assertEqual(clipped_code, 0, "Code or Account-Constraint type truncated on 1440x900")
+            if "Offline" in page.locator("#gpuStatusPill").inner_text():
+                self.assertTrue(page.locator('[id^="gpubtn_"]').first.is_disabled())
+
+            # Rule catalog drawer must also render without raw backticks
+            page.click("#rulesCatalogBadge")
+            page.wait_for_selector("#rulesDrawer:not(.hidden)")
+            self.assertNotIn("`", page.locator("#rulesCatalogGrid").inner_text())
+            page.click("#rulesCatalogBadge")
             self._assert_no_horizontal_overflow(page, "1440x900 vulnerable")
 
             # Click Token-2022 Vuln sample & trigger Markdown export download
@@ -328,6 +346,8 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 self.assertIn("SOL-008", md_body)
                 self.assertIn("SOL-009", md_body)
                 self.assertIn("SOL-010", md_body)
+                self.assertTrue(page.locator("#exportStatus").is_visible())
+                self.assertIn("Exported ", page.locator("#exportStatus").inner_text())
 
                 # Multi-File Project sample + Markdown export
                 page.click("#btnLoadMultiFile")
@@ -368,6 +388,39 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             )
             self._assert_no_horizontal_overflow(page, "1440x900 post-audit")
 
+            # Verify Tab 2 (Live GitHub Repo Auditor) mounts cleanly
+            page.click("#tabBtnGithub")
+            page.wait_for_selector("#panel-github:not(.hidden)")
+            page.wait_for_selector("#ghPresetBtns button")
+            self._assert_no_horizontal_overflow(page, "1440x900 tab-github")
+
+            # Verify Tab 3 (Head-to-Head Benchmarks): Radar above X-Ray, Sentinel *, Clippy 0/92, filters
+            page.click("#tabBtnBenchmark")
+            page.wait_for_selector("#panel-benchmark:not(.hidden)")
+            page.wait_for_selector("#benchToolsTableWrap table")
+            bench_txt = page.locator("#benchToolsTableWrap").inner_text()
+            self.assertLess(
+                bench_txt.index("Auditware Radar"),
+                bench_txt.index("Sec3 X-Ray"),
+                "Tab 3 benchmark table must rank Auditware Radar (74.7%) above Sec3 X-Ray (64.5%)",
+            )
+            self.assertIn("92/92*", bench_txt)
+            self.assertIn("0/92", bench_txt)
+            self.assertIn("Blocked", bench_txt)
+            dx_tbl_txt = page.locator("#benchDxTableWrap").inner_text()
+            self.assertNotIn("`", dx_tbl_txt)
+            self.assertIn("0* findings", dx_tbl_txt)
+            # Interactive Case Matrix filters
+            page.select_option("#caseSuiteFilter", "sealevel_attacks")
+            self.assertIn("35 / 92", page.locator("#caseCountLabel").inner_text())
+            page.fill("#caseSearch", "signer")
+            self.assertNotEqual(page.locator("#caseCountLabel").inner_text().strip(), "35 / 92")
+            page.fill("#caseSearch", "")
+            page.select_option("#caseSuiteFilter", "all")
+            self.assertIn("92 / 92", page.locator("#caseCountLabel").inner_text())
+            self.assertIn("orca-so/whirlpools", page.locator("#realWorldTableWrap").inner_text())
+            self._assert_no_horizontal_overflow(page, "1440x900 tab-benchmark")
+
             # Verify Tab 4 (Live RPC Inspector) mounts cleanly without breaking layout or DOM
             page.click("#tabBtnRpc")
             page.wait_for_selector("#panel-rpc:not(.hidden)")
@@ -379,7 +432,33 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 "return t.length > 0 && !t.includes('Querying Solana Mainnet-Beta'); }",
                 timeout=15000,
             )
+            self.assertNotIn("`", page.locator("#rpcChecks").inner_text())
             self._assert_no_horizontal_overflow(page, "1440x900 tab-rpc")
+
+            # Verify Tab 5 (DX, VS Code .vsix & Live Tests): Copy buttons, unbroken flags, live unittest OK
+            page.click("#tabBtnTests")
+            page.wait_for_selector("#panel-tests:not(.hidden)")
+            copy_btns = page.locator("#panel-tests .copy-command")
+            self.assertEqual(copy_btns.count(), 2)
+            copy_btns.nth(1).click()
+            copied_cli = page.evaluate("navigator.clipboard.readText()")
+            self.assertIn("--engine rust-syn", copied_cli)
+            self.assertIn("--fail-on high", copied_cli)
+            self.assertEqual(
+                page.eval_on_selector("#panel-tests .cmd-box", "el => getComputedStyle(el).whiteSpace"),
+                "pre",
+            )
+            self.assertEqual(
+                page.locator("#btnDownloadVsix").get_attribute("href"),
+                "/downloads/solguard-vscode-2.0.0.vsix",
+            )
+            page.wait_for_function(
+                "() => { const t = document.getElementById('testOutput').innerText; "
+                "return t.includes('Ran ') && t.includes('OK'); }",
+                timeout=20000,
+            )
+            self._assert_no_horizontal_overflow(page, "1440x900 tab-dx")
+
             page.click("#tabBtnAudit")
             page.wait_for_selector("#panel-audit:not(.hidden)")
 
@@ -420,6 +499,31 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 "() => document.getElementById('findingsList').innerText.includes('SOL-001')"
             )
             self._assert_no_horizontal_overflow(page, "390x844 vulnerable-reloaded")
+
+            # Verify Tabs 2, 3, 4, 5 on mobile 390x844 keep 0px page overflow and unclipped chrome
+            page.click("#tabBtnGithub")
+            page.wait_for_selector("#panel-github:not(.hidden)")
+            self._assert_no_horizontal_overflow(page, "390x844 tab-github")
+
+            page.click("#tabBtnBenchmark")
+            page.wait_for_selector("#panel-benchmark:not(.hidden)")
+            page.wait_for_selector("#benchToolsTableWrap table")
+            self._assert_no_horizontal_overflow(
+                page, "390x844 tab-benchmark", allow_table_scroll=True
+            )
+
+            page.click("#tabBtnRpc")
+            page.wait_for_selector("#panel-rpc:not(.hidden)")
+            page.wait_for_function(
+                "() => { const t = document.getElementById('rpcSummary').innerText.trim(); "
+                "return t.length > 0 && !t.includes('Querying Solana Mainnet-Beta'); }",
+                timeout=15000,
+            )
+            self._assert_no_horizontal_overflow(page, "390x844 tab-rpc")
+
+            page.click("#tabBtnTests")
+            page.wait_for_selector("#panel-tests:not(.hidden)")
+            self._assert_no_horizontal_overflow(page, "390x844 tab-dx")
 
             self.assertEqual(console_errors, [], f"Console errors: {console_errors}")
             self.assertEqual(page_errors, [], f"Uncaught page errors: {page_errors}")
@@ -517,9 +621,21 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     "github actions",
                     ".vsix",
                     "founder fit",
+                    "cargo clippy",
+                    "0/92",
+                    "idl 0.30",
                     "bash verify.sh",
                 ):
                     self.assertIn(token, full_deck_text, f"Missing '{token}' on /pitch ({label})")
+
+                # Slide 7 Copy command button must copy exact verify.sh command
+                page.click(".slide-pill:nth-child(7)")
+                self.assertEqual(page.locator("#counter").inner_text().strip(), "7 / 7")
+                page.click("#copyCommand")
+                self.assertEqual(
+                    page.evaluate("navigator.clipboard.readText()"),
+                    page.locator(".cmd-strip").inner_text(),
+                )
 
                 self.assertEqual(console_errors, [], f"/pitch console errors ({label}): {console_errors}")
                 self.assertEqual(page_errors, [], f"/pitch page errors ({label}): {page_errors}")
@@ -544,6 +660,14 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     self.assertEqual(pitch_link.get_attribute("href"), "/pitch")
                     self.assertIn("Pitch Deck", pitch_link.inner_text())
 
+                    # Dark theme + Live Studio back-navigation parity across both servers
+                    studio_link = page.locator("#studioLink")
+                    self.assertTrue(studio_link.is_visible())
+                    expected_studio = "/" if server_name == "studio" else "https://solguard.dtmino.com/"
+                    self.assertEqual(studio_link.get_attribute("href"), expected_studio)
+                    bg_color = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
+                    self.assertEqual(bg_color, "rgb(9, 15, 24)", f"Expected dark theme on /inspector ({label})")
+
                     # Wait for either live RPC report or graceful offline/rate-limit status
                     page.wait_for_function(
                         "() => { const rep = document.getElementById('report'); "
@@ -562,6 +686,13 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                         pitch_link.click()
                     self.assertTrue(page.url.endswith("/pitch"))
                     self.assertEqual(page.locator("#counter").inner_text().strip(), "1 / 7")
+                    expected_vsix = (
+                        "/downloads/solguard-vscode-2.0.0.vsix"
+                        if server_name == "studio"
+                        else "https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix"
+                    )
+                    self.assertEqual(page.locator("#deckStudioLink").get_attribute("href"), expected_studio)
+                    self.assertEqual(page.locator("#deckVsixLink").get_attribute("href"), expected_vsix)
                     self._assert_no_horizontal_overflow(page, f"/inspector->/pitch {label}")
 
                     self.assertEqual(console_errors, [], f"/inspector console errors ({label}): {console_errors}")

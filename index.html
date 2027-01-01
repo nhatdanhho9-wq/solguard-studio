@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2314F195'/><text x='16' y='22' text-anchor='middle' font-size='16' font-weight='900' fill='%2305080D'>SG</text></svg>" />
-<title>SolGuard Studio v2.0 — Solana Anchor Static Auditor, Attack-Path Studio &amp; Mainnet Inspector</title>
+<title>SolGuard Studio v2.0.1 — Solana Anchor Static Auditor, Attack-Path Studio &amp; Mainnet Inspector</title>
 <style>
   :root {
     --bg: #080C12;
@@ -155,7 +155,7 @@
     width: 100%; height: 610px; background: #060A10; color: #E2ECF8; border: none;
     padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 1.55;
     resize: vertical; outline: none; display: block;
-    white-space: pre; overflow-x: auto; tab-size: 4;
+    white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
   }
 
   /* Score & Badges */
@@ -196,20 +196,20 @@
     min-width: 0;
   }
   .graph-node-head {
-    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: nowrap;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;
     margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1px solid #1A2538; min-width: 0;
   }
-  .graph-struct-name { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--sol); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .graph-struct-name { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--sol); overflow-wrap: anywhere; min-width: 0; }
   .graph-ix-tag { font-family: var(--mono); font-size: 10.5px; color: #D8C4FF; background: #1A1330; border: 1px solid #3B2963; padding: 1px 6px; border-radius: 5px; white-space: nowrap; flex-shrink: 0; }
   .graph-field {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     padding: 4px 0; font-size: 11.5px; font-family: var(--mono); border-bottom: 1px dashed #162030;
-    flex-wrap: nowrap; min-width: 0;
+    flex-wrap: wrap; min-width: 0;
   }
-  .graph-field > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .graph-field > span:first-child { min-width:0; overflow-wrap:anywhere; }
   .graph-field:last-child { border-bottom: none; }
   .graph-field.flagged { background: rgba(255, 77, 109, 0.08); margin: 0 -6px; padding: 4px 6px; border-radius: 5px; }
-  .gf-chips { display: flex; gap: 4px; flex-wrap: nowrap; flex-shrink: 0; }
+  .gf-chips { display:flex; gap:4px; flex-wrap:wrap; min-width:0; overflow-wrap:anywhere; }
   .chip {
     font-size: 10px; font-family: var(--mono); padding: 1px 5px; border-radius: 4px;
     border: 1px solid var(--border); background: #111926; color: var(--muted);
@@ -372,14 +372,20 @@
   .callout strong { color: #fff; }
 
   pre.term {
-    margin: 0; padding: 16px 18px; background: #06090F; color: #8CF5C6; font-family: var(--mono);
-    font-size: 12.5px; line-height: 1.55; overflow-x: auto; max-width: 100%;
-    white-space: pre-wrap; word-break: break-word;
+    margin: 0; padding: 14px 16px; background: #06090F; color: #8CF5C6; font-family: var(--mono);
+    font-size: 12.5px; line-height: 20px; overflow: auto; max-width: 100%; max-height: 308px;
+    white-space: pre; word-break: normal; overflow-wrap: normal;
+  }
+  .btn:disabled { cursor:not-allowed; background:#151c27; color:#a2b0c3; border-color:#334155; }
+  .finding code, .rule-desc code, .callout code { color:#9bf1d2; }
+  .export-status {
+    font-family: var(--mono); font-size: 11px; color: var(--sol);
+    background: #0B2019; border: 1px solid #1D4B3A; border-radius: 6px; padding: 3px 8px;
   }
   .cmd-box {
     background: #060A10; border: 1px solid var(--border); border-radius: 8px;
     padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; color: #C9DBF2;
-    overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+    max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal; overflow-wrap: normal;
   }
   .hidden { display: none !important; }
   .muted { color: var(--muted); }
@@ -433,6 +439,8 @@
     .rules-grid { grid-template-columns: 1fr; padding: 10px 12px; }
     .input-row { padding: 10px 12px; }
     input#rpcAddr, input#ghUrl, input#ghSubdir, input#ghBranch { width: 100%; flex: 1 1 100%; }
+    input#caseSearch { width: 100% !important; }
+    select.sel { width: 100%; max-width: 100%; font-size: 11.5px; padding: 7px 8px; }
     .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 10px 12px; }
     textarea#code { height: 220px; padding: 10px 12px; font-size: 11.5px; line-height: 1.48; }
     button.btn, a.btn { padding: 5px 8px; font-size: 11.5px; }
@@ -444,7 +452,7 @@
   <div class="brand">
     <div class="logo">SG</div>
     <div>
-      <h1>SolGuard Studio v2.0</h1>
+      <h1>SolGuard Studio v2.0.1</h1>
       <span class="sub">Deterministic Anchor Static Auditor, Attack-Path Visualizer &amp; Mainnet Inspector · Superteam Vietnam</span>
     </div>
   </div>
@@ -499,14 +507,15 @@
         <span id="engineMetaHint" class="muted" style="font-family:var(--mono);font-size:11.5px">100% deterministic · zero LLM mutation</span>
       </div>
       <div id="fileTabsBar" class="file-tabs hidden"></div>
-      <textarea id="code" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="off"></textarea>
+      <textarea id="code" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
     </div>
 
     <div class="card">
       <div class="card-head">
         <h2>Deterministic Audit Report &amp; Attack-Path Studio</h2>
         <div class="card-head-actions">
-          <span id="auditMeta" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Ready</span>
+          <span id="auditMeta" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Loading the Vulnerable Vault example…</span>
+          <span id="exportStatus" class="export-status hidden" aria-live="polite"></span>
           <button type="button" class="btn accent sm" id="btnExportMarkdown" onclick="exportMarkdownReport()">Export Markdown Report</button>
         </div>
       </div>
@@ -532,7 +541,9 @@
         <div class="graph-cards" id="accountGraphCards"></div>
       </div>
 
-      <div class="findings" id="findingsList"></div>
+      <div class="findings" id="findingsList">
+        <div class="callout" id="initialLoadingHint">Loading Vulnerable Vault and running 13 deterministic security rules… Or choose any preset above.</div>
+      </div>
     </div>
   </section>
 
@@ -574,10 +585,10 @@
         <div class="btn-row">
           <label for="benchSliceSel" class="muted" style="font-size:12px;font-weight:600">Dataset Slice:</label>
           <select class="sel" id="benchSliceSel" onchange="renderBenchmarkToolTable()">
-            <option value="in_scope_idiomatic">In-Scope Idiomatic (81 cases · SOL-001..013)</option>
-            <option value="all_idiomatic">All Idiomatic Anchor Cases (81 cases · All 11 Sealevel + Extended)</option>
-            <option value="sealevel_attacks_all">Full coral-xyz/sealevel-attacks (35 programs)</option>
-            <option value="all_cases_incl_manual_secure">All 92 Cases incl. Raw-AccountInfo Manual secure/</option>
+            <option value="in_scope_idiomatic">In-Scope Idiomatic (81 · SOL-001..013)</option>
+            <option value="all_idiomatic">All Idiomatic Anchor (81 · Sealevel + Ext)</option>
+            <option value="sealevel_attacks_all">Full coral-xyz/sealevel-attacks (35)</option>
+            <option value="all_cases_incl_manual_secure">All 92 Cases (incl. Manual secure/)</option>
           </select>
         </div>
       </div>
@@ -585,7 +596,7 @@
       <div class="card-body stack">
         <div class="table-wrap" id="benchToolsTableWrap">Loading measured head-to-head benchmark data...</div>
         <div class="callout" id="benchHonestCallout">
-          <strong>Honest Measurement Policy (Zero Fabricated Numbers):</strong> Every analyzer (<code>solguard-ast</code> Rust syn 2.0 13-rule binary, <code>solguard</code> Python stdlib, <code>sec3-xray</code> v0.0.6, <code>Auditware/radar</code> + compiled PyO3 <code>rust_syn.so</code>, <code>solana-fender</code> v0.5.4, <code>solsec</code> v0.2.1, <code>anchor-sentinel</code> v0.5.0 via source-projected IDL 0.30, and <code>cargo-clippy</code>) was installed and executed inside this VM on the exact same 92 Anchor cases + 111-file real corpus with 93/93 raw logs per tool under <code>benchmark/external/logs/</code>. Where external tools excel — <strong>Auditware Radar</strong> still ships 45 broader DeFi templates and scores <strong>92.9% F1</strong> on the 35-program <code>sealevel-attacks</code> slice (TP=13 FP=2 FN=0 TN=20), behind SolGuard's measured <strong>96.3% F1</strong> (TP=13 FP=1 FN=0 TN=21), and <strong>Sec3 X-Ray</strong> hits 100% idiomatic precision via LLVM-IR — it is reported transparently.
+          <strong>* Anchor Sentinel</strong> used a source-derived Anchor IDL 0.30 projection. <strong>cargo clippy</strong> ran on 0/92 cases because standalone files lack a buildable Cargo project. Studio v2.0.1 displays the published v2.0.0 engine measurements. The 81 idiomatic and 35 Sealevel cases overlap. The separate 111-file noise study uses a private corpus.
         </div>
       </div>
     </div>
@@ -663,7 +674,7 @@
       <div class="card">
         <div class="card-head">
           <h3>VS Code Extension (.vsix)</h3>
-          <span class="badge b-pass">v2.0.0 Packaged</span>
+          <span class="badge b-pass">Extension v2.0.0</span>
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
@@ -683,10 +694,12 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Drop into any Anchor repo in 10 seconds for unified Rust <code>--fix-preview</code> diffs, OASIS SARIF 2.1.0 Code Scanning, and diff-scoped PR inline <code>```suggestion</code> reviews.
+            Drop into any Anchor repo in 10 seconds for unified Rust <code>--fix-preview</code> diffs, OASIS SARIF 2.1.0 Code Scanning, and diff-scoped PR inline <code>suggestion</code> reviews.
           </p>
-          <div class="cmd-box">python3 solguard_cli.py scan programs/ --engine rust-syn --fix-preview
-python3 solguard_cli.py scan programs/ --format sarif --fail-on high -o solguard.sarif
+          <div class="cmd-box">python3 solguard_cli.py scan benchmark/cases/ \
+  --engine rust-syn --fix-preview
+python3 solguard_cli.py scan benchmark/cases/ \
+  --format sarif --fail-on high --output solguard.sarif
 bash scripts/install-pre-commit.sh
 python3 pr_comment_bot.py --engine auto --dry-run</div>
         </div>
@@ -718,7 +731,7 @@ python3 pr_comment_bot.py --engine auto --dry-run</div>
         <pre class="term" id="testOutput">Click Re-Run Tests...</pre>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Why Small Anchor Teams Choose SolGuard v2.0</h2></div>
+        <div class="card-head"><h2>Why Small Anchor Teams Choose SolGuard v2.0.1</h2></div>
         <div class="findings unbounded">
           <div class="finding MEDIUM" style="border-left-color:var(--sol)">
             <div class="finding-title">1. Accuracy First: 92 Labeled Cases &amp; Compiled Rust syn 2.0 AST</div>
@@ -726,7 +739,7 @@ python3 pr_comment_bot.py --engine auto --dry-run</div>
           </div>
           <div class="finding MEDIUM" style="border-left-color:var(--violet)">
             <div class="finding-title">2. Honest 8-Tool Benchmarking &amp; 8 Real Protocols Audited</div>
-            <p>Executed real binaries (SolGuard Rust syn, SolGuard Python, Sec3 X-Ray, Auditware Radar, Solana Fender, Solsec, Anchor Sentinel, cargo-clippy) on the exact same 92 cases, plus 459 files / 103,888 LOC across Paxos, Midas, Squads v4, Jito, Marinade, Raydium, Orca, and Drift.</p>
+            <p>Compared two SolGuard engines and five external tools on 92 cases (Clippy blocked). Separately reviewed 459 files / 103,888 LOC across Paxos, Midas, Squads v4, Jito, Marinade, Raydium, Orca, and Drift.</p>
           </div>
           <div class="finding MEDIUM" style="border-left-color:var(--high)">
             <div class="finding-title">3. Actionable Fixes, Not Just Warnings</div>
@@ -809,6 +822,14 @@ function applyHealthBadges(h) {
 }
 
 function updateGpuPill(gpu) {
+  const ready = Boolean(gpu && gpu.ready);
+  const tip = ready
+    ? 'Run opt-in local RTX 3060 explanation ($0 API cost)'
+    : 'Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active';
+  document.querySelectorAll('[id^="gpubtn_"]').forEach(btn => {
+    btn.disabled = !ready;
+    btn.title = tip;
+  });
   const pill = document.getElementById('gpuStatusPill');
   const badge = document.getElementById('gpuCardBadge');
   if (gpu && gpu.ready) {
@@ -850,7 +871,12 @@ async function refreshGpuHealth(force) {
           `api_cost : $0.00 (100% private local inference)`,
         ].join('\n');
       } else {
-        box.textContent = `status: offline (${d.error || 'daemon unreachable'})\nDeterministic static engine continues with zero impact.`;
+        const reason = String(d.error || 'local daemon unreachable').replace(/^URLError:\s*<urlopen error\s*/i, '').replace(/>$/, '');
+        box.textContent = [
+          `status : offline`,
+          `reason : ${reason}`,
+          `static : 100% active (zero impact)`,
+        ].join('\n');
       }
     }
   } catch (e) {
@@ -876,12 +902,12 @@ function renderRulesCatalog() {
     return `
       <div class="rule-item">
         <div class="rule-item-head">
-          <span class="rule-id">${escapeHtml(rid)} · ${escapeHtml(r.name || r.title || '')}</span>
+          <span class="rule-id">${escapeHtml(rid)} · ${inlineCode(r.name || r.title || '')}</span>
           <span style="display:flex;gap:4px">
             <span class="badge ${sevClass}" style="padding:1px 6px;font-size:10px">${escapeHtml(sev)}</span>
           </span>
         </div>
-        <div class="rule-desc">${escapeHtml(desc)}</div>
+        <div class="rule-desc">${inlineCode(desc)}</div>
       </div>
     `;
   }).join('');
@@ -1088,6 +1114,10 @@ function renderUnifiedDiffHtml(diffText) {
   }).join('');
 }
 
+function inlineCode(value) {
+  return escapeHtml(value).replace(/`+([^`]+)`+/g, '<code>$1</code>');
+}
+
 function renderFindingsInto(containerId, report, scopePrefix) {
   const fl = document.getElementById(containerId);
   const findings = (report && report.findings) || [];
@@ -1123,19 +1153,19 @@ function renderFindingsInto(containerId, report, scopePrefix) {
           <div class="attack-flow">
             <div class="attack-cell">
               <div class="lbl">Vulnerable Target</div>
-              <div class="val">${escapeHtml(targetCtx)}</div>
+              <div class="val">${inlineCode(targetCtx)}</div>
             </div>
             <div class="attack-cell">
               <div class="lbl">Missing Constraint</div>
-              <div class="val warn">${escapeHtml(ap.missing_constraint || 'Constraint required')}</div>
+              <div class="val warn">${inlineCode(ap.missing_constraint || 'Constraint required')}</div>
             </div>
             <div class="attack-cell">
               <div class="lbl">Deterministic Mitigation</div>
-              <div class="val good">${escapeHtml(ap.mitigation || f.fix || '')}</div>
+              <div class="val good">${inlineCode(ap.mitigation || f.fix || '')}</div>
             </div>
           </div>
-          ${steps.length ? `<div class="attack-steps"><ol>${steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol></div>` : ''}
-          ${impact ? `<div class="attack-impact"><strong>State Impact:</strong> ${escapeHtml(impact)}</div>` : ''}
+          ${steps.length ? `<div class="attack-steps"><ol>${steps.map(s => `<li>${inlineCode(s)}</li>`).join('')}</ol></div>` : ''}
+          ${impact ? `<div class="attack-impact"><strong>State Impact:</strong> ${inlineCode(impact)}</div>` : ''}
         </div>
       `;
     }
@@ -1168,15 +1198,15 @@ function renderFindingsInto(containerId, report, scopePrefix) {
     return `
       <div class="finding ${escapeHtml(f.severity)}" data-rule="${escapeHtml(f.rule_id)}">
         <div class="finding-top">
-          <span class="finding-title">[${escapeHtml(f.rule_id)}] ${escapeHtml(f.title)}</span>
+          <span class="finding-title">[${escapeHtml(f.rule_id)}] ${inlineCode(f.title)}</span>
           <span class="finding-meta">${escapeHtml(f.severity)} · ${escapeHtml(fileLabel)}:${escapeHtml(f.line)}</span>
         </div>
-        <p>${escapeHtml(f.root_cause)}</p>
-        <div class="fix-box">Fix: ${escapeHtml(f.fix)}</div>
+        <p>${inlineCode(f.root_cause)}</p>
+        <div class="fix-box">Fix: ${inlineCode(f.fix)}</div>
         <div class="finding-actions">
           ${ap ? `<button type="button" class="btn sm" onclick="toggleNode('ap_${uid}')">Attack Path</button>` : ''}
           ${(diffText || afterLines) ? `<button type="button" class="btn sm" onclick="toggleNode('diff_${uid}')">Rust Fix Diff</button>` : ''}
-          <button type="button" class="btn accent sm" id="gpubtn_${uid}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with Local RTX 3060 ($0 · Opt-In)</button>
+          <button type="button" class="btn accent sm" id="gpubtn_${uid}" ${GPU_HEALTH.ready ? "" : "disabled"} title="${GPU_HEALTH.ready ? "Run opt-in local RTX 3060 explanation ($0 API cost)" : "Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active"}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with Local RTX 3060 ($0 · Opt-In)</button>
         </div>
         ${apHtml}
         ${diffHtml}
@@ -1264,22 +1294,24 @@ async function runGpuTriage(scopePrefix, idx, uid) {
     const fixNote = t.fix_explanation || t.recommended_rust_fix || t.recommended_fix || t.remediation || '';
     box.innerHTML = `
       <div class="gpu-box-head">
-        <span>RTX 3060 Triage Verdict: <strong>${escapeHtml(verdict)}</strong>${escapeHtml(conf)}</span>
+        <span>RTX 3060 Triage Verdict: <strong>${inlineCode(verdict)}</strong>${escapeHtml(conf)}</span>
         <span>${escapeHtml(d.model || 'Qwen2.5-Coder-3B')} · ${escapeHtml(latency)} · $0.00</span>
       </div>
-      ${exploit ? `<p><strong>Risk Triage:</strong> ${escapeHtml(exploit)}</p>` : ''}
-      ${steps.length ? `<ol style="margin:6px 0;padding-left:18px;font-size:12px;color:#CBD7E6">${steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>` : ''}
-      ${fixNote ? `<p><strong>Fix Guidance:</strong> ${escapeHtml(fixNote)}</p>` : ''}
+      ${exploit ? `<p><strong>Risk Triage:</strong> ${inlineCode(exploit)}</p>` : ''}
+      ${steps.length ? `<ol style="margin:6px 0;padding-left:18px;font-size:12px;color:#CBD7E6">${steps.map(s => `<li>${inlineCode(s)}</li>`).join('')}</ol>` : ''}
+      ${fixNote ? `<p><strong>Fix Guidance:</strong> ${inlineCode(fixNote)}</p>` : ''}
     `;
   } catch (e) {
     box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Error</span><span>Static Result Intact</span></div><p>${escapeHtml(e.message)}</p>`;
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) btn.disabled = !GPU_HEALTH.ready;
   }
 }
 
 async function runAudit() {
   syncCurrentFileSource();
+  const exportEl = document.getElementById('exportStatus');
+  if (exportEl) exportEl.classList.add('hidden');
   let r;
   if (PROJECT_FILES.length > 1) {
     r = await fetch('/api/audit-project', {
@@ -1378,6 +1410,11 @@ async function triggerMarkdownDownload(payload, btn) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (btn) btn.dataset.lastExport = dlName;
+  const statusEl = document.getElementById('exportStatus');
+  if (statusEl && btn && btn.id === 'btnExportMarkdown') {
+    statusEl.textContent = `Exported ${dlName} (${mdText.length.toLocaleString()} B)`;
+    statusEl.classList.remove('hidden');
+  }
 }
 
 /* ==================== TAB 2: LIVE GITHUB REPO AUDITOR ==================== */
@@ -1461,8 +1498,8 @@ function renderBenchmarkKpis() {
   const extRunnable = extTools.filter(t => (t.metrics && t.metrics.ok_cases || 0) > 0).length;
   document.getElementById('benchKpiGrid').innerHTML = `
     <div class="kv"><div class="k">Labeled Benchmark Dataset</div><div class="v">${totalCases} Anchor Programs</div></div>
-    <div class="kv"><div class="k">SolGuard Rust syn / Py F1</div><div class="v" style="color:var(--sol)">${sgSlice ? fmtPct(sgSlice.f1) : '100.0%'} (TP=${sgSlice ? sgSlice.tp : 42}, FP=${sgSlice ? sgSlice.fp : 0})</div></div>
-    <div class="kv"><div class="k">External Tools Tested Live</div><div class="v">${extTools.length} Tested (${extRunnable} Runnable)</div></div>
+    <div class="kv"><div class="k">SolGuard idiomatic F1</div><div class="v" style="color:var(--sol)">${sgSlice ? fmtPct(sgSlice.f1) : '100.0%'} (TP=${sgSlice ? sgSlice.tp : 42}, FP=${sgSlice ? sgSlice.fp : 0})</div></div>
+    <div class="kv"><div class="k">External tools in study</div><div class="v">${extTools.length} Tested (${extRunnable} Runnable)</div></div>
     <div class="kv"><div class="k">Real Public Solana LOC Audited</div><div class="v">${rw && rw.ok ? Number(rw.total_loc).toLocaleString() + ' LOC (' + rw.repos_audited + ' repos)' : '103,888 LOC'}</div></div>
   `;
 }
@@ -1471,15 +1508,16 @@ function renderBenchmarkToolTable() {
   const ext = BENCHMARK_DATA && BENCHMARK_DATA.external;
   if (!ext || !ext.tools) return;
   const sliceKey = document.getElementById('benchSliceSel').value;
-  const rows = ext.tools.map(t => {
+  const score = t => t.metrics?.ok_cases ? t.metrics.slices[sliceKey].f1 : -1;
+  const rows = [...ext.tools].sort((a,b) => score(b) - score(a)).map(t => {
     const m = t.metrics || {};
     const s = (m.slices && m.slices[sliceKey]) || {};
     const blocked = (m.ok_cases || 0) === 0;
     const isSg = t.id.startsWith('solguard');
     return `
       <tr>
-        <td><strong>${escapeHtml(t.name)}</strong><div class="muted" style="font-size:11px;font-family:var(--mono)">${escapeHtml(t.version || '')}</div></td>
-        <td class="num">${m.ok_cases || 0}/${ext.total_cases}</td>
+        <td><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong><div class="muted" style="font-size:11px;font-family:var(--mono)">${escapeHtml(t.version || '')}</div></td>
+        <td class="num">${m.ok_cases || 0}/${ext.total_cases}${t.id === 'anchor-sentinel' ? '*' : ''}</td>
         <td class="num">${blocked ? '—' : s.tp}</td>
         <td class="num">${blocked ? '—' : s.fp}</td>
         <td class="num">${blocked ? '—' : s.fn}</td>
@@ -1516,15 +1554,17 @@ function renderBenchmarkDxTable() {
   const ext = BENCHMARK_DATA && BENCHMARK_DATA.external;
   if (!ext || !ext.tools) return;
   const yn = v => v ? '<span class="st st-TP">Yes</span>' : '<span class="st st-ERR">No</span>';
-  const rows = ext.tools.map(t => {
+  const score = t => t.metrics?.ok_cases ? t.metrics.slices.in_scope_idiomatic.f1 : -1;
+  const rows = [...ext.tools].sort((a, b) => score(b) - score(a)).map(t => {
     const rc = t.real_corpus || {};
-    const rcNote = rc.note ? `<div class="muted" style="font-size:11px;margin-top:3px;line-height:1.35">${escapeHtml(rc.note)}</div>` : '';
+    const rcNote = rc.note ? `<div class="muted" style="font-size:11px;margin-top:3px;line-height:1.35">${inlineCode(rc.note)}</div>` : '';
+    const suffix = t.id === 'anchor-sentinel' ? '*' : '';
     const rcTxt = rc.ok
-      ? `<strong>${rc.total_findings}</strong> findings (${fmtMs(rc.elapsed_ms)})${rcNote}`
-      : `<span class="st st-FN">Blocked</span> <span class="muted">${escapeHtml((rc.error || 'failed').slice(0, 60))}</span>`;
+      ? `<strong>${rc.total_findings}${suffix}</strong> findings (${fmtMs(rc.elapsed_ms)})${rcNote}`
+      : `<span class="st st-FN">Blocked</span> <span class="muted">${escapeHtml((rc.error || 'failed').replaceAll('`', '').slice(0, 80))}</span>`;
     return `
       <tr>
-        <td><strong>${escapeHtml(t.name)}</strong></td>
+        <td><strong>${escapeHtml(t.id === 'solguard' ? 'SolGuard Python CLI' : t.id === 'solguard-rust-ast' ? 'SolGuard Rust engine' : t.name)}</strong></td>
         <td>${rcTxt}</td>
         <td>${yn(!t.requires_cargo_toml)}</td>
         <td>${yn(!t.requires_anchor_build_idl)}</td>
@@ -1532,7 +1572,7 @@ function renderBenchmarkDxTable() {
         <td>${yn(t.sarif_210)}</td>
         <td>${yn(t.fix_patch_preview)}</td>
         <td>${yn(t.web_studio_and_rpc)}</td>
-        <td style="font-size:12px;color:#C5D4E6">${escapeHtml(t.setup_friction || '')}</td>
+        <td style="font-size:12px;color:#C5D4E6">${inlineCode(t.setup_friction || '')}</td>
       </tr>
     `;
   }).join('');
@@ -1703,7 +1743,7 @@ async function runRpcInspect() {
         <span class="finding-title">[${escapeHtml(c.status)}] ${escapeHtml(c.title)}</span>
         <span class="finding-meta">Solana Mainnet-Beta</span>
       </div>
-      <p>${escapeHtml(c.detail)}</p>
+      <p>${inlineCode(c.detail)}</p>
     </div>
   `).join('');
 }
@@ -1716,6 +1756,24 @@ async function runTests() {
   document.getElementById('testOutput').textContent = d.output;
 }
 
+for (const block of document.querySelectorAll('.cmd-box:not(#gpuTelemetryBox)')) {
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'btn sm copy-command';
+  copy.style.alignSelf = 'flex-start';
+  copy.textContent = 'Copy command' + (block.textContent.includes('\n') ? 's' : '');
+  copy.setAttribute('aria-live', 'polite');
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(block.textContent);
+      copy.textContent = 'Copied';
+    } catch {
+      window.getSelection().selectAllChildren(block);
+      copy.textContent = 'Selected · copy manually';
+    }
+  };
+  block.after(copy);
+}
 init();
 </script>
 </body>

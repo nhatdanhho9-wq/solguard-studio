@@ -4,18 +4,22 @@
 
 SolGuard helps Solana Anchor teams review code before release. Its Rust `syn 2.0` and Python engines cover 13 rules. The [92-case benchmark](benchmark/RESULTS.md) reports **100% F1** on 81 idiomatic cases and **96.3% F1** on 35 Sealevel cases (Auditware Radar scored 92.9%). The [eight-protocol timing study](demo_submission/REAL_WORLD_AUDIT_REPORT.md) measured a **37.9×** Rust speedup.
 
-**[View all seven slides on GitHub](demo_submission/PITCH.md)** · [Live Studio](https://solguard.dtmino.com) · [VS Code .vsix](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) · [Benchmark results](benchmark/RESULTS.md)
+**[Live Studio](https://solguard.dtmino.com)** · **[Read the seven slides](demo_submission/PITCH.md)** · [Interactive deck after deployment](https://solguard.dtmino.com/pitch) · [VS Code .vsix](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) · [Benchmark results](benchmark/RESULTS.md)
 
-The [interactive deck](demo_submission/DEMO_DAY_DECK.html) is the same file `server.py` and `inspector_server.py` serve at `GET /pitch`. After the commands below, open `http://127.0.0.1:8080/pitch`.
+Try the default Vault, open **Attack Path**, then choose **Hardened Vault** to see the score change. The linked GitHub slides work while the public server is on the previous build. Studio v2.0.1 ships with the separately versioned VS Code extension v2.0.0.
+
+Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_submission/DEMO_DAY_DECK.html) at `GET /pitch`. The standalone Inspector links to the public Studio and extension download. After the commands below, open `http://127.0.0.1:8080/pitch`.
 
 ### Reproduce the 92 cases locally
+
+The benchmark needs Python 3.11+. The full verification gate also needs Git, Node.js, Rust with Cargo, Python Playwright and Google Chrome or Chromium. To set up Playwright locally, run `python3 -m venv .venv && .venv/bin/python -m pip install playwright` inside the clone. Without system Chrome, run `.venv/bin/python -m playwright install chromium`.
 
 ```bash
 git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
 cd solguard-studio
 python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown
 python3 benchmark/run_benchmark.py --dataset benchmark/cases --format json -o /tmp/solguard_bench.json
-# Cargo builds rust_engine when it is installed. Playwright and Chrome run the UI gate.
+# verify.sh builds solguard-ast with Cargo and finds Playwright in .venv or PATH.
 # benchmark_sandbox/real_corpus is optional and is skipped when that private directory is absent.
 bash verify.sh
 # Foreground process. In a browser open http://127.0.0.1:8080/pitch
@@ -33,20 +37,27 @@ Requires **Python 3.11+** for zero-dependency mode (no `pip install`), or the op
 git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
 cd solguard-studio
 
+# Use the bundled examples, or set the path to your own programs/ directory.
+source_dir=benchmark/cases/solguard_extended
+
 # List built-in Solana/Anchor security rules
 python3 solguard_cli.py rules
 
 # Scan a single Anchor file or full programs/ directory with unified Rust patch previews
-python3 solguard_cli.py scan programs/ --fix-preview
+python3 solguard_cli.py scan "$source_dir" --fix-preview
 
+cargo build --release --manifest-path rust_engine/Cargo.toml --locked
 # Run with the compiled Rust syn 2.0 AST engine (13 rules: SOL-001..SOL-013)
-python3 solguard_cli.py scan programs/ --engine rust-syn --fix-preview
+python3 solguard_cli.py scan "$source_dir" --engine rust-syn --fix-preview
 
 # Fail CI if any HIGH or CRITICAL finding is detected + emit OASIS SARIF 2.1.0
-python3 solguard_cli.py scan programs/ --format sarif --fail-on high --output solguard-results.sarif
+python3 solguard_cli.py scan "$source_dir" --format sarif --fail-on high --output solguard-results.sarif
 
-# Opt-in local GPU AI triage (strictly decoupled; deterministic findings untouched)
-python3 solguard_cli.py scan programs/ --fix-preview --ai-triage
+# Optional only. Requires a separate local SolGuard GPU service running
+# Qwen/Qwen2.5-Coder-3B-Instruct on CUDA. Set SOLGUARD_GPU_TRIAGE_URL
+# if it uses another port. Skip this step unless /health returns ready=true.
+curl -fsS "${SOLGUARD_GPU_TRIAGE_URL:-http://127.0.0.1:8100}/health"
+python3 solguard_cli.py scan "$source_dir" --fix-preview --ai-triage
 ```
 
 ---
@@ -54,7 +65,7 @@ python3 solguard_cli.py scan programs/ --fix-preview --ai-triage
 ## 10x Developer Experience (Daily Workflow Adoption)
 
 - **Packaged VS Code Extension (`vscode-extension/solguard-vscode-2.0.0.vsix`):**
-  Real-time Rust diagnostics on open/save, Attack-Path hover cards, 1-click `WorkspaceEdit` Rust quick-fixes, status bar security score, and opt-in local GPU triage:
+  The [VS Code screenshot](evidence/vscode-installed-1440x900.png) shows the installed extension after saving. The editor may show Ready until the first save.
   ```bash
   code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
   ```

@@ -54,6 +54,7 @@ EXT_BENCH_JSON = ROOT / "benchmark" / "external" / "external_comparison.json"
 LABELED_BENCH_JSON = ROOT / "benchmark" / "results.json"
 REAL_WORLD_JSON = (ROOT / "demo_submission" / "real_world_audit_results.json") if (ROOT / "demo_submission" / "real_world_audit_results.json").is_file() else (WORKSPACE_ROOT / "demo_submission" / "real_world_audit_results.json")
 PITCH_PATH = ROOT / "demo_submission" / "DEMO_DAY_DECK.html"
+STUDIO_VERSION = "2.0.1"
 VSIX_PATH = ROOT / "vscode-extension" / "solguard-vscode-2.0.0.vsix"
 
 _GPU_HEALTH_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
@@ -717,7 +718,8 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             self._send_json({
                 "ok": True,
                 "service": "solguard-stvn",
-                "version": TOOL_VERSION,
+                "version": STUDIO_VERSION,
+                "cli_version": TOOL_VERSION,
                 "rules_count": len(RULES_CATALOG),
                 "rust_engine_available": rust_bin is not None,
                 "rust_rules_count": 13 if rust_bin else 0,
@@ -954,7 +956,7 @@ def main() -> None:
         port = args.port
 
     srv = SolGuardHTTPServer((host, port), SolGuardHandler)
-    print(f"SolGuard Studio v{TOOL_VERSION} live at http://{host}:{port}", flush=True)
+    print(f"SolGuard Studio v{STUDIO_VERSION} live at http://{host}:{srv.server_port}", flush=True)
     srv.serve_forever()
 
 

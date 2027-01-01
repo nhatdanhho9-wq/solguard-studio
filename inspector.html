@@ -6,10 +6,10 @@
 <title>Authority inspector · SolGuard Studio</title>
 <link rel="icon" href="data:,">
 <style>
-:root{--navy:#14283c;--blue:#284dde;--ice:#f4f7fc;--line:#d4dfea;--soft:#53657d;--teal:#087367;--mono:"DejaVu Sans Mono",Consolas,monospace}
+:root{--navy:#e0ebfa;--blue:#8cc5ff;--ice:#090f18;--line:#2a3d55;--soft:#a3b7ce;--teal:#62edbe;--mono:"DejaVu Sans Mono",Consolas,monospace}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ice);color:var(--navy);font:15px/1.5 "Be Vietnam Pro",Arial,sans-serif}
-header{background:var(--navy);color:white}
+header{background:#101c2c;color:white}
 .wrap{width:min(1152px,92%);margin:auto}
 header .wrap,.brand,.row,form,.examples,.heading{display:flex;align-items:center;gap:12px}
 header .wrap,.row,.heading{justify-content:space-between}
@@ -17,7 +17,7 @@ header .wrap{height:68px}
 .brand{font-size:19px;letter-spacing:-.6px;color:white}
 .header-nav{display:flex;align-items:center;gap:12px;flex-shrink:0}
 .header-link{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;border:1px solid #3c5d7d;background:#1d3650;color:#fff;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;transition:background .15s,border-color .15s}
-.header-link:hover{background:#284dde;border-color:#678aff;text-decoration:none}
+.header-link:hover{background:#244f84;border-color:#678aff;text-decoration:none}
 .network{color:#bfe9e2;font-size:14px}
 .network::before{display:inline-block;content:"";border:2px solid #6ad3bd;border-radius:50%;width:7px;height:7px;margin-right:8px}
 main{padding:32px 0}
@@ -27,49 +27,49 @@ h2{font-size:21px;letter-spacing:-.5px}
 h3{font-size:16px}
 .subtitle{margin:8px 0 21px;color:var(--soft)}
 form{gap:8px}
-input,button,select{font:inherit;border:1px solid #b8c8db;border-radius:8px;background:white;color:inherit;min-width:0}
+input,button,select{font:inherit;border:1px solid #39516e;border-radius:8px;background:#101b2a;color:inherit;min-width:0}
 select{max-width:100%;padding:7px 8px;cursor:pointer;font-size:13px;color:var(--navy)}
 .map-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;scroll-margin-top:16px}
 #counts{font-size:13px;color:var(--soft);margin-top:2px}
 input{padding:0 16px;flex:1;font:15px var(--mono);height:51px}
 button{cursor:pointer;transition:background .15s}
-button:hover{background:#e4ebfc}
+button:hover{background:#213550}
 :focus-visible{outline:3px solid #8b6ee9;outline-offset:3px}
-form button{height:51px;display:flex;align-items:center;gap:10px;padding:0 26px;background:var(--blue);color:white;border:none;font-weight:bold}
+form button{height:51px;display:flex;align-items:center;gap:10px;padding:0 26px;background:#16614d;color:white;border:none;font-weight:bold}
 form button:hover{background:#1e3db9}
 .examples{margin:11px 0 25px;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
 .examples button{padding:6px 12px;border-color:transparent;background:transparent;font-weight:bold}
-.examples button:hover,.examples button[aria-pressed=true]{color:var(--blue);background:#e2eaff}
+.examples button:hover,.examples button[aria-pressed=true]{color:var(--blue);background:#1a3044}
 #message{color:var(--soft);margin-bottom:16px}
-#message[data-error=true]{color:#a12b3a}
+#message[data-error=true]{color:#ff93a6}
 #message:empty,[hidden]{display:none!important}
-article{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 7px 22px #143c6f06}
-.heading{padding:20px 25px;background:#edf2ff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+article{background:#101b2a;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 7px 22px #143c6f06}
+.heading{padding:20px 25px;background:#152337;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .heading p{font:13px/1.65 var(--mono);color:var(--soft);margin-top:4px}
 .actions,.identity{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 a,.actions button{font-weight:bold;color:var(--blue);font-size:13px;text-decoration:none}
 a:hover{text-decoration:underline}
 .actions button{padding:8px 12px}
-#copy{background:var(--blue);color:white;border-color:var(--blue);min-width:110px}
+#copy{background:#16614d;color:white;border-color:var(--blue);min-width:110px}
 #copy:hover{background:#1e3db9}
 #copyLink{min-width:120px}
 #manual{padding:14px 24px;border-bottom:1px solid var(--line);font-size:14px}
 #manual textarea{display:block;width:100%;margin-top:8px;font:13px/1.5 var(--mono);resize:vertical}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 410px}
 section,aside{padding:24px 26px;min-width:0}
-aside{border-left:1px solid var(--line);background:#fcfdff}
+aside{border-left:1px solid var(--line);background:#0e1826}
 code{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
 .root{display:flex;align-items:center;gap:12px;margin-top:16px}
-.root svg{flex-shrink:0;background:var(--blue);color:white;border-radius:10px;padding:8px}
+.root svg{flex-shrink:0;background:#16614d;color:white;border-radius:10px;padding:8px}
 .branch{margin-left:19px;padding:16px 0 0 27px;position:relative}
-.branch::before,.branch::after{content:"";position:absolute;top:0;left:0;height:100%;border-left:2px solid #c2d0ec}
-.branch::after{height:37px;border-bottom:2px solid #c2d0ec;width:22px;border-bottom-left-radius:12px}
+.branch::before,.branch::after{content:"";position:absolute;top:0;left:0;height:100%;border-left:2px solid #3a5370}
+.branch::after{height:37px;border-bottom:2px solid #3a5370;width:22px;border-bottom-left-radius:12px}
 .branch:last-child::before{display:none}
 .node{border:1px solid var(--line);border-radius:9px;padding:12px 16px}
 .node a{display:block;font:13px/1.6 var(--mono);overflow-wrap:anywhere}
 .roles{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-.roles span,.sources dt{padding:3px 8px;border-radius:5px;background:#e4f6f1;color:#066b5c;font-size:12px;overflow-wrap:anywhere}
-.empty .roles span,.empty .sources dt{background:#eef1f6;color:#495c75}
+.roles span,.sources dt{padding:3px 8px;border-radius:5px;background:#103830;color:#6df0ca;font-size:12px;overflow-wrap:anywhere}
+.empty .roles span,.empty .sources dt{background:#203148;color:#b2c5df}
 .empty strong{font-size:14px}
 details{margin-top:10px;font-size:13px;color:var(--soft)}
 summary{cursor:pointer;min-height:24px}
@@ -89,8 +89,8 @@ dd code{font-size:12.5px}
 #extensions button{display:flex;align-items:center;justify-content:space-between;text-align:left;width:calc(100% + 12px);gap:6px;min-height:30px;margin:0 -6px;padding:2px 6px;border:0;border-radius:5px;background:transparent;color:var(--blue)}
 #extensions button code{color:inherit}
 #extensions button span{font-size:12px;white-space:nowrap;color:var(--soft)}
-#extensions button:hover{background:#e4ebfc}
-#extensions button[aria-pressed=true]{background:var(--blue);color:white}
+#extensions button:hover{background:#213550}
+#extensions button[aria-pressed=true]{background:#16614d;color:white}
 #extensions button[aria-pressed=true] span{color:inherit}
 #extensions button[aria-pressed=true] span::before{content:'✓ ';font-weight:bold}
 .note{font-size:13px;color:var(--soft);margin-top:16px;max-width:76ch}
@@ -139,12 +139,23 @@ body{font-size:14px}header .wrap{height:56px}.brand{font-size:15px;gap:6px;white
 .roles span{font-size:11.5px;padding:4px 6px}.root svg{width:30px;height:30px;padding:5px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+html{color-scheme:dark}
+#facts a code,.node a,.root code{display:block;white-space:nowrap;max-width:100%;overflow-x:auto}
+#facts a{display:block;min-width:0}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}aside{border:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){
+  header .wrap{height:auto;flex-wrap:wrap;gap:8px;padding:10px 0}
+  .header-nav{width:100%;justify-content:space-between;flex-wrap:wrap}
+  .header-link{min-height:34px}
+  #facts a code,.node a,.root code{font-size:clamp(10px,2.8vw,12px)}
+}
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <a class="brand" href="/"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path d="M18 2 32 7v10q-1 10-14 17Q5 27 4 17V7Z" fill="#678aff"/><path d="M11 11h15l-3 4H8zm1 7h15l-3 4H9z" fill="white"/></svg>SolGuard Studio</a>
   <nav class="header-nav" aria-label="Inspector navigation">
+    <a class="header-link" id="studioLink" href="/">← Live Studio</a>
     <a class="header-link" id="pitchDeckLink" href="/pitch">Pitch Deck ↗</a>
     <span class="network">Solana Mainnet</span>
   </nav>

@@ -1,0 +1,119 @@
+{
+  "utc": "2027-01-01T09:18:42.848512+00:00",
+  "actions": [
+    {
+      "file": "benchmark-1440x900.png",
+      "sha256": "0dda3516e88644730ae2bf1bb49ba03af23ca5cc70b3fb1a0845d220acc0eed8",
+      "info": "Labeled Benchmark Dataset\n92 Anchor Programs\nSolGuard idiomatic F1\n100.0% (TP=42, FP=0)\nExternal tools in study\n6 Tested (5 Runnable)\nReal Public Solana LOC Audited\n103,888 LOC (8 repos)",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "rpc-1440x900.png",
+      "sha256": "e11c0976a0da2258c6fad90d4f2725fbb6031133d7964039fc2ff37ac4ef28d3",
+      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,540,453 (152ms)\nLive Supply\n87,994,143,550,539.99672",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "dx-1440x900.png",
+      "sha256": "b54a19ddcf95e977f5a8e898a206451a77385be905f06575194b8ad38cf3ebdb",
+      "info": "solguard-vscode-2.0.0.vsix",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "inspector-filter-1440x900.png",
+      "sha256": "2d44c800a444b3b3cb6355f3e19d64849d9fc581314772c626ae7dd3c2fe3447",
+      "info": "PYUSD transferHook, slot 488540464, Markdown + JSON + link",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "invalid-address-1440x900.png",
+      "sha256": "a200289d692256a3ce092a2cc9a71903359ea6c4e26df26302196a12832968d3",
+      "info": "Enter a Solana address that decodes to 32 bytes in Base58.",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "benchmark-390x844.png",
+      "sha256": "496c4dd2089b6d5945aed0acd75310fe3d1a5e8df098983e37ebd07c309c54b2",
+      "info": "Labeled Benchmark Dataset\n92 Anchor Programs\nSolGuard idiomatic F1\n100.0% (TP=42, FP=0)\nExternal tools in study\n6 Tested (5 Runnable)\nReal Public Solana LOC Audited\n103,888 LOC (8 repos)",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "rpc-390x844.png",
+      "sha256": "fc9c88f4ba3e262d83429ca7009c938d22231f15e480415bd6a159caa86928ea",
+      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,540,514 (507ms)\nLive Supply\n87,994,143,550,539.99672",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "dx-390x844.png",
+      "sha256": "de54a5b0b4fc566945a18bcb7929b30fdf8e1bf5d378c5fde5c077196a69b41d",
+      "info": "solguard-vscode-2.0.0.vsix",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "inspector-filter-390x844.png",
+      "sha256": "30c14f4451dcba9fcb18b49dd45b92c39351e7a5ac1f38bf9ef58831ab5f8d83",
+      "info": "PYUSD transferHook, slot 488540526, Markdown + JSON + link",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "invalid-address-390x844.png",
+      "sha256": "b45bd66dd1339569802f1a5ec7b3091c335c11cc4d934cba37d4d68256c17724",
+      "info": "Enter a Solana address that decodes to 32 bytes in Base58.",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "benchmark-1920x1080.png",
+      "sha256": "af4b80c814942df0eb37a78dccbec45f6ffe7564033ba4e8564d29ee12ea22c1",
+      "info": "Labeled Benchmark Dataset\n92 Anchor Programs\nSolGuard idiomatic F1\n100.0% (TP=42, FP=0)\nExternal tools in study\n6 Tested (5 Runnable)\nReal Public Solana LOC Audited\n103,888 LOC (8 repos)",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "rpc-1920x1080.png",
+      "sha256": "467bae33e8f00f98b0137001e3f191c88212d332d8c1b91297cc30c3fcba27d7",
+      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,540,579 (183ms)\nLive Supply\n87,994,143,550,539.99672",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "dx-1920x1080.png",
+      "sha256": "f0eb52c047b6d7b953f1f3c29fca95e7917a6ff4534a9efbe65d9384f1004e5e",
+      "info": "solguard-vscode-2.0.0.vsix",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "inspector-filter-1920x1080.png",
+      "sha256": "dadbaab57163e96543f8e348cb79fc498296790d39cc2a4ea65545b3a732afd0",
+      "info": "PYUSD transferHook, slot 488540590, Markdown + JSON + link",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "invalid-address-1920x1080.png",
+      "sha256": "358b02ad1387a4dbacdbeb22de6d0c1f9483338b869d42035610043ca4744500",
+      "info": "Enter a Solana address that decodes to 32 bytes in Base58.",
+      "errors": [],
+      "overflow_px": 0
+    }
+  ],
+  "viewports": [
+    "1440x900",
+    "390x844",
+    "1920x1080"
+  ],
+  "scope": "Local Studio and Inspector, filtered PYUSD mainnet read, copy and export, invalid input, benchmark presentation and extension download.",
+  "source_sha256": {
+    "inspector.html": "b9bc2c40141f7830f69fdbb359902646f3bbcb0572ccad0bcd0f97f10a7f7f16"
+  }
+}

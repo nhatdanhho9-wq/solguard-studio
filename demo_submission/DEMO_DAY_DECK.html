@@ -406,9 +406,11 @@
     font-family: var(--mono);
     font-size: 12.5px;
     color: #93f5cb;
+    max-width: 100%;
     overflow-x: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
+    white-space: pre;
+    word-break: normal;
+    overflow-wrap: normal;
   }
   .cta-row {
     display: flex;
@@ -512,7 +514,9 @@
       border: none;
       text-align: left;
       white-space: normal;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
+      word-break: normal;
+      hyphens: manual;
     }
     .table-wrap td:first-child {
       padding-block: 10px;
@@ -522,13 +526,26 @@
     .table-wrap td:last-child { padding-bottom: 12px; }
     .table-wrap td:not(:first-child)::before {
       content: attr(data-label);
-      display: inline-block;
-      min-width: 44%;
-      margin-right: 8px;
+      display: block;
       font: 600 12px var(--sans);
       color: var(--muted);
     }
+    .table-wrap td:not(:first-child) {
+      display:grid;
+      grid-template-columns: 36% minmax(0,1fr);
+      gap: 8px;
+      overflow-wrap: break-word;
+    }
+    .table-wrap td:last-child { grid-template-columns: 36% minmax(0, 1fr); gap: 8px; }
+    .table-wrap td span { min-width: 0; overflow-wrap: break-word; word-break: normal; hyphens: manual; }
     .table-wrap .badge { white-space: normal; }
+    html { overflow-x: clip; }
+    body { display:flex; flex-direction:column; overflow:visible; }
+    .topbar { position:static; }
+    .deck { height:auto; flex:1; }
+    .slide { position:static; overflow:visible; }
+    .nav { position:sticky; bottom:0; }
+    #copyCommand { margin:6px 0; }
     .brand-sub { display: none; }
     .slide, body.scroll-mode .slide { padding: 18px 16px; }
     .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
@@ -595,6 +612,11 @@
     .nav-controls { gap: 5px; }
     #counter { min-width: 36px; font-size: 11.5px; }
     .nav button.step-btn { padding: 5px 8px; font-size: 11.5px; }
+    .slide { padding: 8px 10px 72px; }
+    .slide-inner { gap: 8px; }
+    h2 { font-size: 20px; line-height: 1.2; margin: 0; }
+    .card { padding: 8px 10px; }
+    .card p, .card li { margin-top: 4px; margin-bottom: 4px; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
@@ -615,7 +637,7 @@
   <nav class="top-actions" aria-label="Demo Day quick actions">
     <a class="top-btn primary" id="deckStudioLink" href="/"><span class="lbl-full">Live Studio</span><span class="lbl-short">Studio</span></a>
     <a class="top-btn" id="deckInspectorLink" href="/inspector"><span class="lbl-full">Mainnet Inspector</span><span class="lbl-short">Inspector</span></a>
-    <a class="top-btn violet" id="deckVsixLink" href="/downloads/solguard-vscode-2.0.0.vsix" download><span class="lbl-full">VS Code .vsix</span><span class="lbl-short">.vsix</span></a>
+    <a class="top-btn violet" id="deckVsixLink" href="/downloads/solguard-vscode-2.0.0.vsix" download><span class="lbl-full">VS Code .vsix v2.0.0</span><span class="lbl-short">.vsix</span></a>
     <a class="top-btn" id="deckGithubLink" href="https://github.com/nhatdanhho9-wq/solguard-studio" target="_blank" rel="noopener noreferrer"><span class="lbl-full">GitHub ↗</span><span class="lbl-short">GitHub</span></a>
     <button type="button" class="top-btn" id="btnToggleMode" onclick="toggleScrollMode()">All Slides</button>
   </nav>
@@ -690,7 +712,7 @@
   <!-- Slide 3: Proof — Head-to-Head Benchmark (92 Labeled Cases) -->
   <section class="slide" data-title="92-Case Benchmark">
     <div class="slide-inner">
-      <div class="eyebrow">01B · Verified Accuracy · 92 Labeled Cases vs 6 External Tools</div>
+      <div class="eyebrow">01B · Verified Accuracy · 92 cases · 5 external tools scored · 1 blocked</div>
       <h2>100.0% Idiomatic F1 &amp; 96.3% Sealevel F1 — Ahead of Auditware Radar</h2>
       <div class="table-wrap">
         <table>
@@ -706,7 +728,7 @@
           </thead>
           <tbody>
             <tr class="highlight">
-              <td><strong>SolGuard v2.0.1 (Rust <code>syn 2.0</code>, 13r)</strong></td>
+              <td><strong>Rust engine v2.0.0 (<code>syn 2.0</code>, 13r)</strong></td>
               <td class="num"><strong>92/92</strong></td>
               <td class="num"><strong>100.0%</strong></td>
               <td class="num"><strong>96.3%</strong></td>
@@ -714,7 +736,7 @@
               <td>Single static binary; TP=13 FP=1 FN=0 TN=21 on Sealevel; all 92 cases 98.8% F1 (472 ms)</td>
             </tr>
             <tr class="highlight">
-              <td><strong>SolGuard v2.0.1 (Python Stdlib, 13r)</strong></td>
+              <td><strong>Python CLI v2.0.0 (13 rules)</strong></td>
               <td class="num"><strong>92/92</strong></td>
               <td class="num"><strong>100.0%</strong></td>
               <td class="num"><strong>96.3%</strong></td>
@@ -752,6 +774,11 @@
               <td class="num">—</td>
               <td class="num">87 / 0*</td>
               <td>Solsec: high FP noise; Sentinel*: requires <code>target/idl/*.json</code> (measured via IDL 0.30 projection)</td>
+            </tr>
+            <tr>
+              <td>cargo clippy</td><td class="num">0/92</td>
+              <td>Blocked</td><td>Blocked</td><td>Blocked</td>
+              <td>Requires a buildable Cargo project. Standalone cases cannot compile.</td>
             </tr>
           </tbody>
         </table>
@@ -880,6 +907,7 @@
           <a class="top-btn violet" href="/downloads/solguard-vscode-2.0.0.vsix" download>3. Download VS Code .vsix</a>
           <a class="top-btn" href="https://github.com/nhatdanhho9-wq/solguard-studio" target="_blank" rel="noopener noreferrer">4. View Public Repo &amp; 92-Case Logs ↗</a>
         </div>
+        <button type="button" class="top-btn" id="copyCommand" aria-live="polite">Copy command</button>
         <div class="cmd-strip">git clone https://github.com/nhatdanhho9-wq/solguard-studio.git && cd solguard-studio && bash verify.sh</div>
       </div>
     </div>
@@ -897,11 +925,32 @@
 </footer>
 
 <script>
+  document.getElementById('copyCommand').onclick = async function () {
+    const block = document.querySelector('.cmd-strip');
+    try {
+      await navigator.clipboard.writeText(block.textContent);
+      this.textContent = 'Copied';
+    } catch {
+      window.getSelection().selectAllChildren(block);
+      this.textContent = 'Selected · copy manually';
+    }
+  };
   // Use the same column names when mobile rows stack vertically.
   for (const table of document.querySelectorAll('.table-wrap table')) {
     const headers = Array.from(table.tHead.rows[0].cells, cell => cell.textContent);
     for (const row of table.tBodies[0].rows) {
-      for (const cell of row.cells) cell.dataset.label = headers[cell.cellIndex];
+      for (const cell of row.cells) {
+        cell.dataset.label = headers[cell.cellIndex];
+        if (cell.cellIndex > 0) {
+          const value = document.createElement('span');
+          value.append(...cell.childNodes);
+          const textNodes = [];
+          const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) textNodes.push(walker.currentNode);
+          for (const node of textNodes) node.nodeValue = node.nodeValue.replaceAll('SOL-', 'SOL\u2011');
+          cell.append(value);
+        }
+      }
     }
   }
 
@@ -958,6 +1007,7 @@
       document.body.classList.remove('scroll-mode');
       modeBtn.textContent = 'All Slides';
     }
+    window.scrollTo(0, 0);
     idx = Math.max(0, Math.min(slides.length - 1, n));
     slides.forEach((s, i) => {
       s.classList.toggle('active', i === idx);
