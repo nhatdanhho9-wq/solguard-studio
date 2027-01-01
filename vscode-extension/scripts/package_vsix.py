@@ -9,6 +9,13 @@ import zipfile
 from xml.sax.saxutils import escape
 
 EXT_ROOT = pathlib.Path(__file__).resolve().parent.parent
+REPO_ROOT = EXT_ROOT.parent
+BUNDLED_PY = (
+    "auditor.py",
+    "patch_suggester.py",
+    "rust_engine_bridge.py",
+    "rust_ast.py",
+)
 
 
 CONTENT_TYPES_XML = """<?xml version="1.0" encoding="utf-8"?>
@@ -19,6 +26,7 @@ CONTENT_TYPES_XML = """<?xml version="1.0" encoding="utf-8"?>
   <Default Extension=".map" ContentType="application/json"/>
   <Default Extension=".md" ContentType="text/markdown"/>
   <Default Extension=".txt" ContentType="text/plain"/>
+  <Default Extension=".py" ContentType="text/x-python"/>
 </Types>
 """
 
@@ -89,6 +97,8 @@ def main() -> int:
             if f.is_file():
                 rel = f.relative_to(EXT_ROOT).as_posix()
                 zf.write(f, f"extension/{rel}")
+        for name in BUNDLED_PY:
+            zf.write(REPO_ROOT / name, f"extension/{name}")
 
     size_kb = vsix_path.stat().st_size / 1024.0
     print(f"Packaged VSIX: {vsix_path} ({size_kb:.1f} KiB)")

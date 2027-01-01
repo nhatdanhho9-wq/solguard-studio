@@ -1,9 +1,9 @@
 {
-  "utc": "2027-01-01T11:15:41.958548+00:00",
+  "utc": "2027-01-01T11:27:31.010576+00:00",
   "browser": "159.0.8154.112",
   "source_sha256": {
     "inspector.html": "2281e1d27f2816df28f2e7508b7fccb97b6f0e4e627bf6eb3facd8df34cb4a9a",
-    "index.html": "c6d8e4f8fabc719562b329aa78a739badf79543193d2c8fb971cfdd68f1e7a51",
+    "index.html": "85e97308952f3903a958feb7b53568ca00b29e6c71ff28f90341a500e8c12f44",
     "demo_submission/inspector-jupiter-retry.json": "bc9b9f302aae24e5553fdcbdf3cef75ac58cea32da04ecd40cd93f60374beddb"
   },
   "actions": [
@@ -22,6 +22,24 @@
       "sha256": "ba4fe172a4c5246cf979242d1515d82669587cec30132fc8d401f9edfc893bec",
       "source": "demo_submission/inspector-jupiter-retry.json",
       "info": "Replay slot 487500273, ProgramData 487500276",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "../screenshots/studio-rules-1440x900.png",
+      "aliases": [],
+      "sha256": "22b80591ad04b55db1542e4db503b7da9182280e3209843dc64b7e240f9d688e",
+      "source": "live",
+      "info": "SOL-001..013",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "../screenshots/studio-rules-390x844.png",
+      "aliases": [],
+      "sha256": "e3c8173f00effa480a08a9276b2f135f860fcb832cd1983500b4cc760ee5cc6e",
+      "source": "live",
+      "info": "SOL-001..013",
       "errors": [],
       "overflow_px": 0
     },
@@ -68,11 +86,12 @@
       "aliases": [
         "../screenshots/studio-dx-1440x900.png"
       ],
-      "sha256": "8ffc7921edd73f8776dd7593dd74b78f7c4836b5307f6c47b14750e7e5adc3bc",
+      "sha256": "5107408ca1ce060e0ff2d5551a63d4576fefd085b3ca6090ddf0b6f59c199d57",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 1ef2492355737692981438a504956d3492dc1b9dd7778b93d71ccab62e674793",
+      "info": "solguard-vscode-2.0.0.vsix sha256 d713eddb860bc2fefd040371bd9427aeab7ab8efbbcf15cd69b4d32efa16ad97",
       "errors": [],
-      "overflow_px": 0
+      "overflow_px": 0,
+      "utc": "2027-01-01T11:36:04.983059+00:00"
     },
     {
       "file": "benchmark-390x844.png",
@@ -108,11 +127,12 @@
       "aliases": [
         "../screenshots/studio-dx-390x844.png"
       ],
-      "sha256": "642fd9ea4217aafbfaeb6cb9311de78e82b8d7344c680ac74c161b967bc93568",
+      "sha256": "e0a51679b25a558021482c2bca541c5c58b9d6b7c7932be8a058bf2b916f89f2",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 1ef2492355737692981438a504956d3492dc1b9dd7778b93d71ccab62e674793",
+      "info": "solguard-vscode-2.0.0.vsix sha256 d713eddb860bc2fefd040371bd9427aeab7ab8efbbcf15cd69b4d32efa16ad97",
       "errors": [],
-      "overflow_px": 0
+      "overflow_px": 0,
+      "utc": "2027-01-01T11:36:04.985545+00:00"
     },
     {
       "file": "benchmark-1920x1080.png",
@@ -126,16 +146,17 @@
     {
       "file": "dx-1920x1080.png",
       "aliases": [],
-      "sha256": "4eb95dcf7360965f0246592902c31e0d58cc890f280b562e36c809344cb2c1d8",
+      "sha256": "dd48747965150bdec5da9ba0bca66f27b73c95547a67aeaba8998ccbe69c9b2b",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 1ef2492355737692981438a504956d3492dc1b9dd7778b93d71ccab62e674793",
+      "info": "solguard-vscode-2.0.0.vsix sha256 d713eddb860bc2fefd040371bd9427aeab7ab8efbbcf15cd69b4d32efa16ad97",
       "errors": [],
-      "overflow_px": 0
+      "overflow_px": 0,
+      "utc": "2027-01-01T11:36:04.986998+00:00"
     },
     {
       "file": "../screenshots/studio-github-error-1440x900.png",
       "aliases": [],
-      "sha256": "d52fd8e52b1c873fdd40dcb7263d737fe4c087f2b78e2fbeac976b14b87d174b",
+      "sha256": "b6550b73019df075d9b92ae29c9da497a38455c49e0039899b57cc674c7c1f09",
       "source": "live",
       "info": "GitHub Repository URL Required\n\nEnter a public GitHub repository URL (for example https://github.com/paxosglobal/solana-programs) or select a preset above.",
       "errors": [],
@@ -144,7 +165,7 @@
     {
       "file": "../screenshots/studio-github-error-390x844.png",
       "aliases": [],
-      "sha256": "8e726418891d9f259c8b78ad3c3e0339d43442eb548a44d7796d38a882b74eed",
+      "sha256": "87d764135301ecf9964ff9279f0aeb0b5041a14ea27d84a062073a0853c7aca6",
       "source": "live",
       "info": "GitHub Repository URL Required\n\nEnter a public GitHub repository URL (for example https://github.com/paxosglobal/solana-programs) or select a preset above.",
       "errors": [],
@@ -153,25 +174,25 @@
     {
       "file": "../screenshots/studio-desktop-1440x900.png",
       "aliases": [],
-      "sha256": "a169c4b22b82df3e392f4a8f794818557e1493be35647ad4a3af9427ec1cd259",
+      "sha256": "87dba178c497571062f8a9ecbfb76d215c73cef4cc06edb3401f2e5a9ad329cb",
       "source": "live",
-      "info": "1 file(s) \u00b7 59 LOC \u00b7 12 finding(s) \u00b7 python-stdlib \u00b7 23.73 ms",
+      "info": "1 file(s) \u00b7 59 LOC \u00b7 12 finding(s) \u00b7 python-stdlib \u00b7 25.31 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-auditor-1440x900.png",
       "aliases": [],
-      "sha256": "5d64e99bef02cff795ed6912d5e5b2483bb37993c95b84dc80645017dc8a3b56",
+      "sha256": "2f55a4801d85669d1d28c4f56157ba13a0b016c9a8a294b9c55009af7fe22215",
       "source": "live",
-      "info": "1 file(s) \u00b7 59 LOC \u00b7 12 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 8.87 ms",
+      "info": "1 file(s) \u00b7 59 LOC \u00b7 12 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 11.83 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-attack-path-gpu-1440x900.png",
       "aliases": [],
-      "sha256": "0b4931b3efbbc57689a2d1666b62d2d9e1e6b6ea451d4bc0781665611674e74d",
+      "sha256": "c723023d649cec6013568049e3002de3bb96b9c543f3facfafcde61eb3f60633",
       "source": "live",
       "info": "GPU Triage Offline (Static 100% Active)",
       "errors": [],
@@ -180,34 +201,34 @@
     {
       "file": "../screenshots/studio-preset-hardened-1440x900.png",
       "aliases": [],
-      "sha256": "202f8370d04a35ea3472c8f8f066263a6b2c5fd1e59b5c791d8ab3f97479ff16",
+      "sha256": "2c8307ebacd67a76c251337888970396d741bf6780611ebde543f89fd5a26826",
       "source": "live",
-      "info": "1 file(s) \u00b7 87 LOC \u00b7 0 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 5.02 ms",
+      "info": "1 file(s) \u00b7 87 LOC \u00b7 0 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 5.82 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-preset-multifile-1440x900.png",
       "aliases": [],
-      "sha256": "2b70dd06b06c52b4fbd2a34756f0b406e677dcea8d4cc44e92cfe16b9eac184b",
+      "sha256": "20f61a1a42e92da05da95aaca11b5d7ae5800f3b1688f6b96ace78d144c6459e",
       "source": "live",
-      "info": "2 file(s) \u00b7 57 LOC \u00b7 11 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 8.45 ms",
+      "info": "2 file(s) \u00b7 57 LOC \u00b7 11 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 18.92 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-preset-token2022-1440x900.png",
       "aliases": [],
-      "sha256": "4d32e660df6470bdf6de57114795954ac47acd61173712b74e435180eef97d18",
+      "sha256": "3d6e6b22f09391f487a7b8875913411649553914f657af348c5d1cd0163b71e8",
       "source": "live",
-      "info": "1 file(s) \u00b7 54 LOC \u00b7 9 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 8.48 ms",
+      "info": "1 file(s) \u00b7 54 LOC \u00b7 9 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 10.5 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-export-markdown-1440x900.png",
       "aliases": [],
-      "sha256": "46ab716da43d07756b0fbf24c6173213d890cbece8c03c2d7876465bd5be39d3",
+      "sha256": "8b36f1415333ca344025c62fdc3baf26fb0725ee346e32a5446d49d19c15a493",
       "source": "live",
       "info": "Exported token2022_hook_vault-audit-report.md (9,985 B)",
       "errors": [],
@@ -216,9 +237,9 @@
     {
       "file": "../screenshots/studio-github-1440x900.png",
       "aliases": [],
-      "sha256": "866271371d3312a733b3462853f4b4644cd1d99bfb7a73c16888d52234167375",
+      "sha256": "26f6556c8d18017e8d78c9a7bb5bf69cb95bbac57383783d7b16b91ce1318685",
       "source": "live",
-      "info": "Repository & Pinned Commit\npaxosglobal/solana-programs @ 90325c53ddb2\nSecurity Score\n100/100 (Grade A+)\nScope Audited\n13 .rs files \u00b7 624 LOC (programs)\nFindings & Runtime\n0 findings \u00b7 clone 4.07 s / scan 20.1 ms",
+      "info": "Repository & Pinned Commit\npaxosglobal/solana-programs @ 90325c53ddb2\nSecurity Score\n100/100 (Grade A+)\nScope Audited\n13 .rs files \u00b7 624 LOC (programs)\nFindings & Runtime\n0 findings \u00b7 clone 2.19 s / scan 25.9 ms",
       "errors": [],
       "overflow_px": 0
     },
@@ -227,27 +248,27 @@
       "aliases": [
         "../screenshots/studio-rpc-1440x900.png"
       ],
-      "sha256": "73fb09be4801ac2eb8aa2ec0bce3f4e4d0d6347c6f239dae4eea0b2c83a2eadf",
+      "sha256": "8cac8a74ab0cfd42da23650cd80779462fb45052773cdb15e241697dcd8311ee",
       "source": "live",
-      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,572,951 (169ms)\nLive Supply\n87,994,143,286,739.29809",
+      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,576,261 (176ms)\nLive Supply\n87,994,143,286,739.29808",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "rpc-pyusd-1440x900.png",
       "aliases": [],
-      "sha256": "96de8554f4c3696d2ca6b93a808879b6b5206855ff82a7219c6259333df39e42",
+      "sha256": "9de277417189bf07d30219b5321f3283db867ea9026d6aa7914a975ba1592ad4",
       "source": "live",
-      "info": "Address\n2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo\nAccount Type\nToken-2022 Mint\nLive Mainnet Slot\n#488,572,953 (207ms)\nLive Supply\n685,532,362.772601",
+      "info": "Address\n2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo\nAccount Type\nToken-2022 Mint\nLive Mainnet Slot\n#488,576,265 (562ms)\nLive Supply\n685,532,362.772601",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "rpc-jupiter-1440x900.png",
       "aliases": [],
-      "sha256": "4f7f42acb85dbce0dceeb9ac8952379dfffb82e6355ff50f61908688e6e14d6a",
+      "sha256": "7b761e61f814ddac210ad16cde19052a13e89251daea23e3b51c97fdd4e549bb",
       "source": "live",
-      "info": "Address\nJUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4\nAccount Type\nExecutable Solana Program\nLive Mainnet Slot\n#488,572,955 (312ms)\nUpgrade Authority\nCvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ",
+      "info": "Address\nJUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4\nAccount Type\nExecutable Solana Program\nLive Mainnet Slot\n#488,576,267 (323ms)\nUpgrade Authority\nCvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ",
       "errors": [],
       "overflow_px": 0
     },
@@ -256,27 +277,27 @@
       "aliases": [
         "../screenshots/inspector-desktop-1440x900.png"
       ],
-      "sha256": "e1857badef6738cdcec363d883d47ccb611ff3b11266e0a46c30330c63a66c5d",
+      "sha256": "4dc08e193002121fe984eee4d6afb184a33627c23bfa2d8009f2c6070d738af2",
       "source": "live",
-      "info": "PYUSD slot 488572958",
+      "info": "PYUSD slot 488576270",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/inspector-fields-1440x900.png",
       "aliases": [],
-      "sha256": "cbdb1d529216ba0d01e6e696e8ac42857461c8a4cadcbbfacceacef6c42785a8",
+      "sha256": "b73f66a493f40d6b58862b9a365b741ec4c19e086c5ca9dae1aa58f0f163a28c",
       "source": "live",
-      "info": "PYUSD slot 488572958",
+      "info": "PYUSD slot 488576270",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/inspector-address-1440-full.png",
       "aliases": [],
-      "sha256": "cd3d30d92b39f5f56791671a470772ddc49bc8daa2326f176b59c2917327fb69",
+      "sha256": "0306eca3e5ba6dcd7ff46210278d3a1c862fb16c2e07fa320a56f133f1fbb08c",
       "source": "live",
-      "info": "PYUSD slot 488572958",
+      "info": "PYUSD slot 488576270",
       "errors": [],
       "overflow_px": 0
     },
@@ -285,18 +306,18 @@
       "aliases": [
         "../screenshots/inspector-transfer-hook-1440x900.png"
       ],
-      "sha256": "e73dfa10f960fae9d35060ec422c37add286c1754413f641917681478d8f6445",
+      "sha256": "c97a4bf9bb3146f1148a56b8212731f5b29dbad55ecaa39d3c44628a559421fd",
       "source": "live",
-      "info": "PYUSD slot 488572958 transferHook, Markdown, JSON, link",
+      "info": "PYUSD slot 488576270 transferHook, Markdown, JSON, link",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/inspector-program-1440x900.png",
       "aliases": [],
-      "sha256": "bef212865a8f79488eea9b2742dd6e9d2fc7b7febbddbaeb28c8904ef8af531b",
+      "sha256": "e607713aa119c2cecfe0e6ff1ea537a2286bbd726ca00616cee8922da93cc6d0",
       "source": "live",
-      "info": "Jupiter v6 slot 488572967, ProgramData 488572967",
+      "info": "Jupiter v6 slot 488576279, ProgramData 488576280",
       "errors": [],
       "overflow_px": 0
     },
@@ -314,14 +335,14 @@
       "aliases": [],
       "sha256": "c00791977cb4181d248103a174cad1e32372ee11a6b223a47f9be4d5bb8f508c",
       "source": "live",
-      "info": "1 file(s) \u00b7 59 LOC \u00b7 12 finding(s) \u00b7 python-stdlib \u00b7 36.18 ms",
+      "info": "1 file(s) \u00b7 59 LOC \u00b7 12 finding(s) \u00b7 python-stdlib \u00b7 43.62 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-attack-path-gpu-390x844.png",
       "aliases": [],
-      "sha256": "43bfb07cc6872b3579ebefa2d08a00192bac1dd22a9e3f53a2e65e3c7878bfa2",
+      "sha256": "59f141e90e8ca4426e3e8b6ff462ccfd3dd81fd3021bf0bedbba3f91b5a3db51",
       "source": "live",
       "info": "GPU Triage Offline (Static 100% Active)",
       "errors": [],
@@ -330,34 +351,34 @@
     {
       "file": "../screenshots/studio-preset-hardened-390x844.png",
       "aliases": [],
-      "sha256": "77d93c320ebc4bfefc6f872cc7ff9c4a994fb94c8fa0233786588c6519967bf4",
+      "sha256": "c4a10d2ed3de4eefc7150b842b2d3799f34eb9cbc53aa60c16a3907a6897d21b",
       "source": "live",
-      "info": "1 file(s) \u00b7 87 LOC \u00b7 0 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 6.25 ms",
+      "info": "1 file(s) \u00b7 87 LOC \u00b7 0 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 8.84 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-preset-multifile-390x844.png",
       "aliases": [],
-      "sha256": "752c6398b4491f792078214509d4ccd2df4c4b5ef8b0b3492a67249a5d1e9939",
+      "sha256": "3997754ef96f8d91d74051aa3eec07650f1cb957950c953ce03b41ec25f645e7",
       "source": "live",
-      "info": "2 file(s) \u00b7 57 LOC \u00b7 11 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 9.94 ms",
+      "info": "2 file(s) \u00b7 57 LOC \u00b7 11 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 11.02 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-preset-token2022-390x844.png",
       "aliases": [],
-      "sha256": "168072e644d9a8943300a52ae5488c04dcabfb36b8b47a0f41a81323f86b2341",
+      "sha256": "9428ddd2804e3e004099252e7d252393faffddcdbbf8233c33b906c0af627653",
       "source": "live",
-      "info": "1 file(s) \u00b7 54 LOC \u00b7 9 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 10.04 ms",
+      "info": "1 file(s) \u00b7 54 LOC \u00b7 9 finding(s) \u00b7 solguard-ast-rust-syn-2.0 \u00b7 11.03 ms",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/studio-export-markdown-390x844.png",
       "aliases": [],
-      "sha256": "49e039526d0320885fa3d6585eb477c90fd8eb09cb6b3accd9811107250256a0",
+      "sha256": "3165cdf8729b5b622f616d2474e8d2514417d6634404d472b8a296e13c1c51f5",
       "source": "live",
       "info": "Exported token2022_hook_vault-audit-report.md (9,985 B)",
       "errors": [],
@@ -366,9 +387,9 @@
     {
       "file": "../screenshots/studio-github-390x844.png",
       "aliases": [],
-      "sha256": "46a06459e3918f4b5911c844e90298e9ce9624c0923afddac4ca858b1b1c78aa",
+      "sha256": "862d2f7cfa058bae58f2a690fbcb4d903bae5c51aca99d097331ea2b108f2c9d",
       "source": "live",
-      "info": "Repository & Pinned Commit\npaxosglobal/solana-programs @ 90325c53ddb2\nSecurity Score\n100/100 (Grade A+)\nScope Audited\n13 .rs files \u00b7 624 LOC (programs)\nFindings & Runtime\n0 findings \u00b7 clone 5.09 s / scan 17.4 ms",
+      "info": "Repository & Pinned Commit\npaxosglobal/solana-programs @ 90325c53ddb2\nSecurity Score\n100/100 (Grade A+)\nScope Audited\n13 .rs files \u00b7 624 LOC (programs)\nFindings & Runtime\n0 findings \u00b7 clone 4.39 s / scan 23.1 ms",
       "errors": [],
       "overflow_px": 0
     },
@@ -377,27 +398,27 @@
       "aliases": [
         "../screenshots/studio-rpc-390x844.png"
       ],
-      "sha256": "5e9bb5f699f9fc7511ab1fceb16926caf2ca5667728cd20656dca499868795cc",
+      "sha256": "96f71ea2567386c5bedad83edc3c712e51f65ac4ad1a8cb70873bfab84fb9f38",
       "source": "live",
-      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,573,006 (194ms)\nLive Supply\n87,994,143,286,739.29809",
+      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,576,320 (192ms)\nLive Supply\n87,994,143,286,739.29808",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "rpc-pyusd-390x844.png",
       "aliases": [],
-      "sha256": "724f7f46718c8b5250852f91c16cc96e5bd2e220fa207ae27f2081f72d875b63",
+      "sha256": "3f4198c4e659d9d3558aec092ef88069f8e829b7451b4d8d75d2a78fcffd4f7b",
       "source": "live",
-      "info": "Address\n2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo\nAccount Type\nToken-2022 Mint\nLive Mainnet Slot\n#488,573,009 (197ms)\nLive Supply\n685,532,362.772601",
+      "info": "Address\n2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo\nAccount Type\nToken-2022 Mint\nLive Mainnet Slot\n#488,576,321 (165ms)\nLive Supply\n685,532,362.772601",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "rpc-jupiter-390x844.png",
       "aliases": [],
-      "sha256": "bcca710518c9689bb9b79c270ec5401808940f9ba57531d33ea80014445b54b6",
+      "sha256": "7c03bd498803aeb46b663f10456579f12e207351d1afc11b8c172f8b50ed202a",
       "source": "live",
-      "info": "Address\nJUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4\nAccount Type\nExecutable Solana Program\nLive Mainnet Slot\n#488,573,011 (690ms)\nUpgrade Authority\nCvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ",
+      "info": "Address\nJUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4\nAccount Type\nExecutable Solana Program\nLive Mainnet Slot\n#488,576,326 (682ms)\nUpgrade Authority\nCvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ",
       "errors": [],
       "overflow_px": 0
     },
@@ -406,9 +427,9 @@
       "aliases": [
         "../screenshots/inspector-mobile-390x844.png"
       ],
-      "sha256": "8b52708cd32d4bc845a1454670e8c083cce81060080ad10be26af65a6a3a362f",
+      "sha256": "e01f52168700cd24330e9c44a634c660b6525a48964d670876dedb2f91edaaec",
       "source": "live",
-      "info": "PYUSD slot 488573015",
+      "info": "PYUSD slot 488576329",
       "errors": [],
       "overflow_px": 0
     },
@@ -417,25 +438,25 @@
       "aliases": [],
       "sha256": "5142e33b5361e0d90c3f603457dbe1d4c0e8c7435fb67e57a46cef1e3973a4dd",
       "source": "live",
-      "info": "PYUSD slot 488573015",
+      "info": "PYUSD slot 488576329",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/inspector-fields-390x844.png",
       "aliases": [],
-      "sha256": "b2438bd067d11fd9cfb79aa40ab924676872797b0a05bf928ed158040d9261c5",
+      "sha256": "a443a1899dc9d20da35b44eb3150cbc67b25ddb957978946926d5b281772beff",
       "source": "live",
-      "info": "PYUSD slot 488573015",
+      "info": "PYUSD slot 488576329",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/inspector-address-390-full.png",
       "aliases": [],
-      "sha256": "987a7a4973841f8ae8167e9d0bb75825cbfdcf1b7f6d39f06d39738ebeb5054b",
+      "sha256": "9faa96f128f1f44e21ce5d6f1c8a024b261351fd1be430090e772d2ed78bdf0d",
       "source": "live",
-      "info": "PYUSD slot 488573015",
+      "info": "PYUSD slot 488576329",
       "errors": [],
       "overflow_px": 0
     },
@@ -444,18 +465,18 @@
       "aliases": [
         "../screenshots/inspector-transfer-hook-390x844.png"
       ],
-      "sha256": "4334156403dd785bf5f02c1962babd1cda53c07c88803d987033374955ce01b9",
+      "sha256": "d73840961732c17a5b49dc40b4bc078c7ae2f662546abea087c0fe00b9de14d6",
       "source": "live",
-      "info": "PYUSD slot 488573015 transferHook, Markdown, JSON, link",
+      "info": "PYUSD slot 488576329 transferHook, Markdown, JSON, link",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "../screenshots/inspector-program-390x844.png",
       "aliases": [],
-      "sha256": "c2413e56633e675ac01b752b10175a08f2d0e6c69f3a19b82496f5507487ca63",
+      "sha256": "18c1a2982b3c6689240653fe990256d260761c400f4e3a79fa551eec8a05a45a",
       "source": "live",
-      "info": "Jupiter v6 slot 488573023, ProgramData 488573026",
+      "info": "Jupiter v6 slot 488576336, ProgramData 488576338",
       "errors": [],
       "overflow_px": 0
     },
@@ -471,18 +492,18 @@
     {
       "file": "rpc-1920x1080.png",
       "aliases": [],
-      "sha256": "ed58a66c106202cfc003112129c784a224a95337a635e7ec9a3b1a46e3a1f320",
+      "sha256": "44fb91be2469501c47ead0c5d9ac4a06f66aefe13e4342574f5e6034822c7620",
       "source": "live",
-      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,573,030 (398ms)\nLive Supply\n87,994,143,286,739.29809",
+      "info": "Address\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\nAccount Type\nSPL Token Mint\nLive Mainnet Slot\n#488,576,343 (182ms)\nLive Supply\n87,994,143,286,739.29808",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "inspector-filter-1920x1080.png",
       "aliases": [],
-      "sha256": "6b2b0b5b8ffc97e32f1a59f34f533a83330969aa34a43677a58c3b9bfb48c7ca",
+      "sha256": "8c7f89896dddbb8f7b57efeaa4c16b6bc1f1ad993092ef0593bbd1f2a1d40398",
       "source": "live",
-      "info": "PYUSD slot 488573034 transferHook, Markdown, JSON, link",
+      "info": "PYUSD slot 488576345 transferHook, Markdown, JSON, link",
       "errors": [],
       "overflow_px": 0
     },

@@ -10,12 +10,11 @@ with strict 0 console/page errors and 0px horizontal overflow.
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import io
 import json
-import os
 import pathlib
 import sys
-import time
 import urllib.request
 import zipfile
 
@@ -23,6 +22,10 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT.parent / "screenshots"
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+
+from test_ui_playwright import _launch_chromium
 
 
 def _assert_zero_overflow(page, label: str) -> int:
@@ -44,6 +47,68 @@ def verify_vsix_endpoint(base: str) -> int:
         assert "[Content_Types].xml" in names, f"Invalid VSIX: {names[:5]}"
         assert "extension/package.json" in names, f"Missing extension/package.json in VSIX"
     return len(data)
+
+
+def _check_gpu_verdict(page, gpu: dict) -> dict:
+    """Check the actual response before accepting any rendered verdict."""
+    button = page.locator("#gpubtn_aud_0")
+    if gpu.get("ready") is not True:
+        assert button.is_disabled() and "Offline" in page.inner_text("#gpuStatusPill")
+        raise RuntimeError("GPU triage offline. No live verdict captured.")
+    assert "RTX 3060" in (gpu.get("gpu_name") or "")
+    assert button.is_enabled()
+    with page.expect_response("**/api/gpu-triage", timeout=65000) as response:
+        button.click()
+    result = response.value
+    assert result.ok and result.request.method == "POST"
+    data = result.json()
+    assert data.get("ok") is True and data.get("deterministic_engine_untouched") is True
+    assert data["cost_usd"] == 0 and data["latency_ms"] > 0
+    rule = result.request.post_data_json["finding"]["rule_id"]
+    assert rule == page.locator("#findingsList .finding").first.get_attribute("data-rule")
+    verdict = data["triage_verdict"]
+    assert verdict in {"TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"}
+    assert data["exploit_path_steps"] and data["recommended_rust_fix"]
+    card = page.locator("#gpu_aud_0")
+    card.locator(".gpu-box-head strong").wait_for()
+    assert card.locator(".gpu-box-head strong").inner_text() == verdict
+    assert "Fix Guidance:" in card.inner_text()
+    assert card.evaluate("el => el.scrollWidth <= el.clientWidth")
+    return {"rule": rule, "verdict": verdict, "latency_ms": data["latency_ms"], "device": gpu["gpu_name"],
+            "model": data.get("model") or gpu.get("model"), "response_sha256": sha256(result.body()).hexdigest()}
+
+
+def verify_gpu_proof(browser, base: str, out_dir: pathlib.Path) -> list:
+    """Use only the bundled Vault sample. Never publish a partial two-screen run."""
+    if not __debug__:
+        raise RuntimeError("Run the proof without Python optimization so assertions are enabled.")
+    captures = []
+    for width, height in ((1440, 900), (390, 844)):
+        page = browser.new_page(viewport={"width": width, "height": height})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        try:
+            with page.expect_response("**/api/health") as health:
+                response = page.goto(base.rstrip("/") + "/")
+            assert response.status == 200 and health.value.ok
+            page.wait_for_selector("#findingsList .finding")
+            before = page.evaluate("JSON.stringify(LAST_AUDIT_REPORT)")
+            row = _check_gpu_verdict(page, health.value.json()["gpu_triage"])
+            assert page.evaluate("JSON.stringify(LAST_AUDIT_REPORT)") == before
+            row["overflow_px"] = _assert_zero_overflow(page, "GPU verdict")
+            # The desktop findings panel scrolls independently. Capture the whole response.
+            page.locator("#findingsList").evaluate("el => el.classList.add('unbounded')")
+            png = page.locator("#gpu_aud_0").screenshot(animations="disabled")
+            assert not errors, errors
+            row.update(file=f"gpu-verdict-{width}x{height}.png", sha256=sha256(png).hexdigest(), errors=errors)
+            captures.append((row, png))
+        finally:
+            page.close()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for row, png in captures:
+        (out_dir / row["file"]).write_bytes(png)
+    return [row for row, _ in captures]
 
 
 def run_verification(base: str, out_dir: pathlib.Path, live_gpu: bool = True) -> dict:
@@ -68,14 +133,8 @@ def run_verification(base: str, out_dir: pathlib.Path, live_gpu: bool = True) ->
         "checks": {},
     }
 
-    safe_args = [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-    ]
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, args=safe_args)
+        browser = _launch_chromium(pw)
         try:
             # ================= DESKTOP 1440x900 =================
             ctx = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
@@ -103,14 +162,7 @@ def run_verification(base: str, out_dir: pathlib.Path, live_gpu: bool = True) ->
             # Trigger live opt-in RTX 3060 GPU AI Triage on first finding if GPU is ready
             gpu_verified = False
             if live_gpu and (health.get("gpu_triage") or {}).get("ready"):
-                page.click("#gpubtn_aud_0")
-                page.wait_for_function(
-                    "() => { const el = document.getElementById('gpu_aud_0'); "
-                    "return el && !el.classList.contains('hidden') && !el.innerText.includes('Running inference'); }",
-                    timeout=35000,
-                )
-                gpu_text = page.locator("#gpu_aud_0").inner_text()
-                assert "RTX 3060 Triage Verdict" in gpu_text, f"Unexpected GPU triage output: {gpu_text}"
+                _check_gpu_verdict(page, health["gpu_triage"])
                 gpu_verified = True
             summary["checks"]["desktop_rust_ast_and_gpu_triage"] = {
                 "overflow_px": _assert_zero_overflow(page, "desktop-auditor-rust-gpu"),
@@ -289,9 +341,22 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("base", nargs="?", default="http://127.0.0.1:8080")
     parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUT)
-    parser.add_argument("--no-gpu", action="store_true")
+    gpu = parser.add_mutually_exclusive_group()
+    gpu.add_argument("--no-gpu", action="store_true")
+    gpu.add_argument("--gpu-proof", action="store_true",
+                     help="Only test the bundled Vault on both viewports. Require real GPU inference.")
     args = parser.parse_args()
-    res = run_verification(args.base, args.output, live_gpu=not args.no_gpu)
+    if args.gpu_proof:
+        with sync_playwright() as pw:
+            browser = _launch_chromium(pw)
+            try:
+                res = verify_gpu_proof(browser, args.base, args.output)
+            except RuntimeError as error:
+                parser.exit(1, f"{error}\n")
+            finally:
+                browser.close()
+    else:
+        res = run_verification(args.base, args.output, live_gpu=not args.no_gpu)
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0
 

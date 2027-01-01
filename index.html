@@ -621,7 +621,7 @@
         <input class="txt" id="ghUrl" value="https://github.com/paxosglobal/solana-programs" placeholder="https://github.com/owner/repo or owner/repo" aria-label="Public GitHub repository URL" />
         <input class="txt" id="ghSubdir" value="programs" placeholder="subdir (e.g. programs)" aria-label="Optional subdirectory" />
         <input class="txt" id="ghBranch" value="" placeholder="branch (default)" aria-label="Optional git branch" />
-        <select class="sel" id="ghEngine" aria-label="GitHub audit engine">
+        <select class="sel" id="ghEngine" onchange="updateEngineHeaderPill()" aria-label="GitHub audit engine">
           <option value="rust-syn">Rust syn 2.0 AST (13 rules)</option>
           <option value="python">Python stdlib (13 rules)</option>
         </select>
@@ -742,7 +742,7 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Deterministic Rust diagnostics in the Problems panel on file open &amp; save (may show <code>Ready</code> until first save or manual audit), plus Attack-Path hover cards, 1-click <code>WorkspaceEdit</code> quick-fixes, status bar security score, and opt-in local GPU triage.
+            Install Python 3.11+ and set <code>solguard.cliDir</code> in VS Code settings to the absolute path of the SolGuard checkout containing <code>solguard_cli.py</code>. Diagnostics appear in Problems on file open &amp; save after activation. If the status stays at <code>Ready</code>, save the file.
           </p>
           <div class="cmd-box">code --install-extension solguard-vscode-2.0.0.vsix</div>
           <div class="btn-row">
@@ -881,6 +881,9 @@ function applyHealthBadges(h) {
   RUST_ENGINE_AVAILABLE = Boolean(h && h.rust_engine_available);
   RUST_RULES_COUNT = (h && h.rust_rules_count) || 13;
   document.getElementById('engBtnRust').disabled = !RUST_ENGINE_AVAILABLE;
+  const github = document.getElementById('ghEngine');
+  github.querySelector('option[value="rust-syn"]').disabled = !RUST_ENGINE_AVAILABLE;
+  if (!RUST_ENGINE_AVAILABLE) github.value = 'python';
   updateEngineHeaderPill();
   const gpu = (h && h.gpu_triage) || {};
   GPU_HEALTH = gpu;
@@ -890,7 +893,9 @@ function applyHealthBadges(h) {
 function updateEngineHeaderPill() {
   const rustPill = document.getElementById('rustEnginePill');
   if (!rustPill) return;
-  if (ACTIVE_ENGINE === 'rust-syn' && RUST_ENGINE_AVAILABLE) {
+  const selected = document.getElementById('panel-github').classList.contains('hidden')
+    ? ACTIVE_ENGINE : document.getElementById('ghEngine').value;
+  if (selected === 'rust-syn' && RUST_ENGINE_AVAILABLE) {
     rustPill.innerHTML = `<span class="dot violet"></span>Active: Rust syn 2.0 AST (${RUST_RULES_COUNT} rules)`;
   } else if (RUST_ENGINE_AVAILABLE) {
     rustPill.innerHTML = `<span class="dot"></span>Active: Python stdlib (Rust AST ready)`;
@@ -1072,6 +1077,7 @@ function showTab(name) {
     document.getElementById('panel-' + key).classList.toggle('hidden', key !== name);
     document.getElementById(btnId).classList.toggle('active', key === name);
   });
+  updateEngineHeaderPill();
   if (name === 'benchmark' && !BENCHMARK_DATA) loadBenchmarkExplorer();
   if (name === 'rpc' && !document.getElementById('rpcSummary').innerHTML) runRpcInspect();
   if (name === 'tests') {

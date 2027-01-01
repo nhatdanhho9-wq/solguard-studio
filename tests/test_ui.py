@@ -5,10 +5,13 @@ desktop (1440x900) and mobile (390x844) on both server.py and inspector_server.p
 """
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import sys
 import threading
 import unittest
+import zipfile
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -397,12 +400,14 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     "() => !document.getElementById('gpuTelemetryBox').innerText.includes('Querying')"
                 )
 
-                # #B3: Honest open & save + Ready wording aligned with README and Slide 5
+                # #B3/#B4: Honest open & save + Ready + solguard.cliDir wording aligned with README and Slide 5
                 vsix_card_text = page.locator("#panel-tests .card").first.inner_text()
-                for token in ("Problems", "open & save", "Ready"):
+                for token in ("Problems", "open & save", "Ready", "solguard.cliDir", "Python 3.11+"):
                     self.assertIn(token, vsix_card_text)
                 self.assertNotIn("Real-time", vsix_card_text)
                 self.assertNotIn("before saving", vsix_card_text)
+                for sel in ("#panel-tests .grid-3", "#panel-tests .findings"):
+                    self.assertNotIn("`", page.locator(sel).inner_text(), sel)
 
                 # #B5: Zero raw socket error leakage in GPU telemetry box
                 gpu_box_text = page.locator("#gpuTelemetryBox").inner_text()
@@ -562,6 +567,168 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                 self.assertIn("GitHub", page.locator("#ghFindingsList").inner_text())
                 self.assertTrue(page.locator("#btnAuditGithub").is_enabled())
                 self.assertEqual(errors, [], f"Empty ghUrl must not emit HTTP 400 console error: {errors}")
+
+    def test_b3_tab2_github_engine_pill_sync_and_degraded_fallback(self) -> None:
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(mode="normal", size=f"{width}x{height}"):
+                page, errors = self._new_page(width, height)
+                page.goto(self.studio_url, wait_until="networkidle")
+                page.wait_for_selector("#findingsList .finding")
+
+                pill = page.locator("#rustEnginePill")
+                gh_engine = page.locator("#ghEngine")
+                self.assertIn("Active: Python stdlib", pill.inner_text())
+
+                page.click("#tabBtnGithub")
+                page.wait_for_selector("#panel-github:not(.hidden)")
+                if page.locator("#engBtnRust").is_enabled():
+                    self.assertEqual(gh_engine.input_value(), "rust-syn")
+                    self.assertIn("Active: Rust syn 2.0 AST", pill.inner_text())
+                    gh_engine.select_option("python")
+                    self.assertIn("Active: Python stdlib", pill.inner_text())
+                    gh_engine.select_option("rust-syn")
+                    self.assertIn("Active: Rust syn 2.0 AST", pill.inner_text())
+
+                    # Returning to Tab 1 restores Tab 1's active engine
+                    page.click("#tabBtnAudit")
+                    self.assertIn("Active: Python stdlib", pill.inner_text())
+
+                    # Switching Tab 1 to Rust then visiting Tab 2 set to Python preserves Tab 1 Rust on return
+                    page.click("#engBtnRust")
+                    page.wait_for_function(
+                        "() => document.getElementById('auditMeta').innerText.includes('solguard-ast-rust-syn')"
+                    )
+                    self.assertIn("Active: Rust syn 2.0 AST", pill.inner_text())
+                    page.click("#tabBtnGithub")
+                    gh_engine.select_option("python")
+                    self.assertIn("Active: Python stdlib", pill.inner_text())
+                    page.click("#tabBtnAudit")
+                    self.assertIn("Active: Rust syn 2.0 AST", pill.inner_text())
+
+                overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                self.assertLessEqual(overflow, 0)
+                self.assertEqual(errors, [])
+
+            with self.subTest(mode="rust_unavailable", size=f"{width}x{height}"):
+                page, errors = self._new_page(width, height)
+                page.route(
+                    "**/api/health",
+                    lambda route: route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(
+                            {
+                                "ok": True,
+                                "rust_engine_available": False,
+                                "rust_rules_count": 13,
+                                "gpu_triage": {"ready": False, "status": "offline"},
+                            }
+                        ),
+                    ),
+                )
+                page.goto(self.studio_url, wait_until="networkidle")
+                page.wait_for_selector("#findingsList .finding")
+                self.assertTrue(page.locator("#engBtnRust").is_disabled())
+                self.assertIn("Active: Python stdlib (13 rules)", page.locator("#rustEnginePill").inner_text())
+
+                page.click("#tabBtnGithub")
+                page.wait_for_selector("#panel-github:not(.hidden)")
+                self.assertEqual(page.locator("#ghEngine").input_value(), "python")
+                self.assertTrue(page.locator('#ghEngine option[value="rust-syn"]').is_disabled())
+                self.assertIn("Active: Python stdlib (13 rules)", page.locator("#rustEnginePill").inner_text())
+                self.assertEqual(errors, [])
+
+    def test_b4_b5_vsix_download_bundle_contains_fixed_code_actions_and_clidir_docs(self) -> None:
+        conn = HTTPConnection("127.0.0.1", self.studio_httpd.server_port, timeout=5)
+        try:
+            conn.request("GET", "/downloads/solguard-vscode-2.0.0.vsix")
+            resp = conn.getresponse()
+            raw = resp.read()
+            self.assertEqual(resp.status, 200)
+        finally:
+            conn.close()
+
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            code_actions_js = zf.read("extension/out/codeActions.js").decode("utf-8")
+            ext_readme = zf.read("extension/README.md").decode("utf-8")
+
+        self.assertIn("endLine", code_actions_js)
+        self.assertIn("d.range.start.line === findingLine0", code_actions_js)
+        self.assertNotIn("findingLine0 + 1", code_actions_js)
+        self.assertIn("solguard.cliDir", ext_readme)
+        self.assertIn("Python 3.11+", ext_readme)
+        self.assertNotIn("Real-Time", ext_readme)
+
+    def test_b6_rules_drawer_13_rules_zero_overlap_and_saved_proof(self) -> None:
+        actions_path = ROOT / "evidence" / "browser-actions.json"
+        actions_report = json.loads(actions_path.read_text(encoding="utf-8"))
+        by_file = {row["file"]: row for row in actions_report["actions"]}
+
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(size=f"{width}x{height}"):
+                page, errors = self._new_page(width, height)
+                page.goto(self.studio_url, wait_until="networkidle")
+                page.wait_for_selector("#findingsList .finding")
+
+                page.click("#rulesCatalogBadge")
+                page.wait_for_selector("#rulesDrawer:not(.hidden)")
+                self.assertNotIn("`", page.locator("#rulesCatalogGrid").inner_text())
+
+                rule_ids = [
+                    txt.split()[0]
+                    for txt in page.locator("#rulesCatalogGrid .rule-id").all_text_contents()
+                ]
+                self.assertCountEqual(rule_ids, [f"SOL-{i:03d}" for i in range(1, 14)])
+
+                geometry = page.evaluate(
+                    """() => {
+                        const cards = [...document.querySelectorAll('#rulesCatalogGrid .rule-item')].map(el => {
+                            const r = el.getBoundingClientRect();
+                            return {
+                                id: (el.querySelector('.rule-id')?.textContent || '').trim().split(/\\s+/)[0],
+                                left: r.left,
+                                top: r.top,
+                                right: r.right,
+                                bottom: r.bottom,
+                            };
+                        });
+                        const overlaps = [];
+                        for (let i = 0; i < cards.length; i++) {
+                            for (let j = i + 1; j < cards.length; j++) {
+                                const a = cards[i], b = cards[j];
+                                if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) {
+                                    overlaps.push([a.id, b.id]);
+                                }
+                            }
+                        }
+                        const clipped = [...document.querySelectorAll('#rulesDrawer, #rulesDrawer *')]
+                            .filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
+                            .map(el => el.id || el.className || el.tagName);
+                        return { cards, overlaps, clipped };
+                    }"""
+                )
+                self.assertEqual(geometry["overlaps"], [], geometry)
+                self.assertEqual(geometry["clipped"], [], geometry)
+                for card in geometry["cards"]:
+                    self.assertGreaterEqual(card["left"], -0.5, card)
+                    self.assertLessEqual(card["right"], width + 1, card)
+
+                overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                self.assertLessEqual(overflow, 0)
+
+                page.get_by_role("button", name="Close Catalog").click()
+                self.assertFalse(page.locator("#rulesDrawer").is_visible())
+
+                # Verify committed proof PNG matches browser-actions manifest
+                rel_key = f"../screenshots/studio-rules-{width}x{height}.png"
+                self.assertIn(rel_key, by_file)
+                png_path = ROOT / "screenshots" / f"studio-rules-{width}x{height}.png"
+                png_bytes = png_path.read_bytes()
+                self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual(hashlib.sha256(png_bytes).hexdigest(), by_file[rel_key]["sha256"])
+                self.assertEqual(by_file[rel_key]["errors"], [])
+                self.assertEqual(by_file[rel_key]["overflow_px"], 0)
+                self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

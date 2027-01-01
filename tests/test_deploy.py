@@ -4,15 +4,18 @@
   SOLGUARD_TEST_IMAGE=solguard:trial python3 tests/test_deploy.py -v
 """
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 VSIX = "solguard-vscode-2.0.0.vsix"
@@ -99,6 +102,38 @@ class Deployment(unittest.TestCase):
                             self.assertIn(b'href="/pitch"', data)
                         if method == "GET" and file.endswith(".vsix"):
                             self.assertEqual(response.headers.get_filename(), VSIX)
+
+    def test_downloaded_scanner_without_checkout(self):
+        # Run the JavaScript from the download in an empty workspace. Importing
+        # the scanner from the source tree would hide missing Python modules.
+        route = f"/downloads/{VSIX}"
+        with urlopen(self.base + route, timeout=15) as response:
+            package = response.read()
+        self.assertEqual(sha256(package).digest(), sha256((ROOT / ASSETS[route]).read_bytes()).digest())
+        with tempfile.TemporaryDirectory() as tmp:
+            with ZipFile(BytesIO(package)) as archive:
+                archive.extractall(tmp)
+            workspace = Path(tmp) / "workspace"
+            workspace.mkdir()
+            target = workspace / "vault.rs"
+            target.write_text(self.api("/api/samples")["vulnerable"], encoding="utf-8")
+            script = """
+                const scanner = require("../extension/out/scanner.js");
+                const root = require("node:path").resolve("../extension");
+                const dir = scanner.resolveSolGuardDir("", root, process.cwd());
+                if (dir !== root) throw Error("No bundled auditor");
+                scanner.runSolGuardScan(process.argv[1], process.argv[2], dir, "python")
+                    .then(report => console.log(JSON.stringify(report)))
+                    .catch(err => { console.error(err); process.exitCode = 1; });
+            """
+            result = subprocess.run(
+                ["node", "-e", script, str(target), sys.executable], cwd=workspace,
+                env=dict(os.environ, PYTHONPATH="", PYTHONNOUSERSITE="1", NODE_PATH=""),
+                text=True, capture_output=True, timeout=35)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["engine"], "python-stdlib")
+            self.assertIn("SOL-003", {f["rule_id"] for f in report["findings"]})
 
     def test_unknown_path(self):
         for method in ("GET", "HEAD"):

@@ -42,14 +42,19 @@ class Gallery(unittest.TestCase):
         self.assertEqual(report["source_sha256"], source_hashes(),
                          "UI changed. Regenerate the browser evidence as described in evidence/README.md.")
         files = {row["file"] for row in report["actions"]}
+        package_hash = sha256((ROOT / "vscode-extension" / VSIX).read_bytes()).hexdigest()
         for w, h in VIEWPORTS:
             for name in ("benchmark", "all-cases", "sealevel", "dx", "rpc", "rpc-pyusd", "rpc-jupiter",
                          "inspector-filter", "invalid-address", "../screenshots/inspector-retry",
                          "../screenshots/inspector-program", "../screenshots/inspector-fields",
-                         "../screenshots/studio-github", "../screenshots/studio-github-error"):
+                         "../screenshots/studio-github", "../screenshots/studio-github-error",
+                         "../screenshots/studio-rules"):
                 self.assertIn(f"{name}-{w}x{h}.png", files)
         for row in report["actions"]:
             path = folder / row["file"]
+            if path.name.startswith("dx-"):
+                self.assertEqual(row["info"], f"{VSIX} sha256 {package_hash}",
+                                 "Refresh the DX download evidence after rebuilding the VSIX.")
             self.assertEqual(row["errors"], [], path)
             self.assertEqual(row["overflow_px"], 0, path)
             for name in (row["file"], *row["aliases"]):
@@ -222,6 +227,23 @@ class BrowserJourneys(unittest.TestCase):
                 self.assertIn("GitHub", page.inner_text("#ghFindingsList"))
                 self.assertTrue(page.is_enabled("#btnAuditGithub"))
                 self.check_frame("studio-github-error", info=page.inner_text("#ghFindingsList"))
+                page.context.close()
+
+    def test_catalog(self):
+        for width, height in CAPTURES:
+            with self.subTest(width=width):
+                page = self.visit(width, height)
+                page.goto(self.harness.base_url)
+                page.wait_for_selector("#findingsList .finding")
+                page.click("#rulesCatalogBadge")
+                page.wait_for_selector("#rulesDrawer:not(.hidden)")
+                ids = page.locator("#rulesCatalogGrid .rule-id").all_text_contents()
+                self.assertCountEqual([s.split()[0] for s in ids], [f"SOL-{i:03}" for i in range(1, 14)])
+                self.assertTrue(page.locator("#rulesDrawer, #rulesDrawer *").evaluate_all(
+                    "els => els.every(el => !el.clientWidth || el.scrollWidth <= el.clientWidth + 1)"))
+                self.check_frame("studio-rules", info="SOL-001..013", through="#rulesDrawer")
+                page.get_by_role("button", name="Close Catalog").click()
+                self.assertFalse(page.is_visible("#rulesDrawer"))
                 page.context.close()
 
     def test_dataset_and_dx(self):

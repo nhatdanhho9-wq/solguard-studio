@@ -8,7 +8,9 @@ group_chat_history.jsonl
 verify/
 *.log
 # Historical analyzer output required by the external benchmark tests.
+# sec3-xray contains only *.log files. Without these exceptions a clone has no directory.
 !/benchmark/external/logs/*/*.log
+!/benchmark/external/logs/*/*.json
 benchmark_sandbox/
 .xray/
 

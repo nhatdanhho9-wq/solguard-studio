@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+import tempfile
 import unittest
 
 from auditor import SAMPLE_VULNERABLE_VAULT, audit_anchor_source
@@ -10,6 +12,24 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health, triage_finding
 
 
 class TestGpuTriage(unittest.TestCase):
+    def test_browser_proof_requires_a_live_verdict(self) -> None:
+        from scripts.verify_studio_v2 import verify_gpu_proof
+        from test_ui_playwright import TestSolGuardPlaywrightUI as studio
+
+        studio.setUpClass()
+        self.addCleanup(studio.tearDownClass)
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            if os.getenv("REQUIRE_LIVE_GPU_TRIAGE") == "1" or get_triage_health().get("ready"):
+                report = verify_gpu_proof(studio.browser, studio.base_url, out)
+                self.assertEqual(len(report), 2)
+                for result in report:
+                    self.assertTrue((out / result["file"]).read_bytes().startswith(b"\x89PNG"))
+            else:
+                with self.assertRaisesRegex(RuntimeError, "GPU triage offline"):
+                    verify_gpu_proof(studio.browser, studio.base_url, out)
+                self.assertEqual(list(out.iterdir()), [], "Offline UI cannot produce GPU proof")
+
     def test_offline_endpoint_graceful_fallback(self) -> None:
         health = get_triage_health("http://127.0.0.1:19", timeout=1.0)
         self.assertFalse(health["ready"])
@@ -29,7 +49,7 @@ class TestGpuTriage(unittest.TestCase):
         health = get_triage_health(DEFAULT_GPU_TRIAGE_URL, timeout=4.0)
         if not health.get("ready"):
             if os.environ.get("REQUIRE_LIVE_GPU_TRIAGE") == "1":
-                self.fail(f"Live GPU triage not ready: {health}")
+                self.fail("Live GPU triage not ready. Check the local service and its /health endpoint.")
             self.skipTest(f"Local GPU triage service not ready: {health.get('status')}")
 
         self.assertEqual(health["cost_usd"], 0.0)

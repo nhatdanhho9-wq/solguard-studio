@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import pathlib
+import subprocess
 import sys
+import tempfile
 import unittest
 
 EXT_DIR = pathlib.Path(__file__).resolve().parent
@@ -93,6 +95,39 @@ class TestExternalBenchmark(unittest.TestCase):
         idl_bad = ext_bench.synthesize_anchor_idl(insecure, "demo")
         accts_bad = {a["name"]: a for a in idl_bad["instructions"][0]["accounts"]}
         self.assertFalse(accts_bad["authority"]["signer"])
+
+    def test_gitignore_keeps_external_benchmark_logs(self) -> None:
+        """sec3-xray stores only *.log files. A blanket *.log rule drops the directory on clone."""
+        root = EXT_DIR.parents[1]
+        rels = sorted(
+            p.relative_to(root).as_posix()
+            for p in (EXT_DIR / "logs").rglob("*")
+            if p.is_file()
+        )
+        sec3 = [r for r in rels if r.startswith("benchmark/external/logs/sec3-xray/") and r.endswith(".log")]
+        self.assertGreaterEqual(len(sec3), 60, sec3[:3])
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td) / "src"
+            repo.mkdir()
+            (repo / ".gitignore").write_bytes((root / ".gitignore").read_bytes())
+            (repo / "notes.log").write_text("noise\n", encoding="utf-8")
+            for rel in rels:
+                dest = repo / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text("x\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
+            tracked = set(
+                subprocess.run(
+                    ["git", "-C", str(repo), "ls-files"],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.splitlines()
+            )
+        missing = [r for r in rels if r not in tracked]
+        self.assertEqual(missing, [])
+        self.assertNotIn("notes.log", tracked)
 
 
 if __name__ == "__main__":

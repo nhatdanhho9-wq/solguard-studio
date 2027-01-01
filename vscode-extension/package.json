@@ -61,7 +61,7 @@
         "solguard.cliDir": {
           "type": "string",
           "default": "",
-          "description": "Directory containing solguard_cli.py and patch_suggester.py (auto-detected from workspace if empty)."
+          "description": "Directory containing auditor.py, patch_suggester.py, rust_engine_bridge.py, and rust_ast.py. Empty uses this workspace, then the Python modules bundled in the extension."
         },
         "solguard.auditOnSave": {
           "type": "boolean",

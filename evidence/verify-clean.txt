@@ -1,28 +1,26 @@
+Zone 1 · 2027-01-01 · git clone --no-local từ kho tạm, HOME và PLAYWRIGHT_BROWSERS_PATH trống, chưa có rust_engine/target hoặc corpus riêng.
+bash verify.sh
+Logs in clone 560
+Google Chrome 159.0.8154.112 
 Verification interpreter: python3
-    Finished `release` profile [optimized] target(s) in 22.76s
+    Finished `release` profile [optimized] target(s) in 20.74s
 test_workspace_has_no_private_or_cgnat_ipv4 (test_solguard_hygiene.TestDemoLogHygiene.test_workspace_has_no_private_or_cgnat_ipv4) ... ok
-Ran 80 tests in 19.228s
+Ran 80 tests in 19.176s
 OK
-test_dataset_and_dx (test_e2e.BrowserJourneys.test_dataset_and_dx) ... ok
-test_github_empty_input (test_e2e.BrowserJourneys.test_github_empty_input) ... ok
-test_saved_actions_match_current_ui (test_e2e.Gallery.test_saved_actions_match_current_ui) ... ok
-test_staged_commit_and_pull_request_review (test_e2e.ReviewWorkflow.test_staged_commit_and_pull_request_review) ... ok
-Ran 28 tests in 31.044s
+test_engine_label_follows_visible_selector (test_deck.DeckTests.test_engine_label_follows_visible_selector) ... ok
+test_catalog (test_e2e.BrowserJourneys.test_catalog) ... ok
+Ran 30 tests in 33.224s
 OK
-test_cli_rust_syn_engine_scan_sarif_and_rules (test_dx_tooling.TestPreCommitAndVsix.test_cli_rust_syn_engine_scan_sarif_and_rules) ... ok
-test_vsix_package_integrity_and_node_tests (test_dx_tooling.TestPreCommitAndVsix.test_vsix_package_integrity_and_node_tests) ... ok
-test_offline_endpoint_graceful_fallback (test_gpu_triage.TestGpuTriage.test_offline_endpoint_graceful_fallback) ... ok
-Ran 38 tests in 6.946s
+test_live_rtx3060_triage_if_ready (test_gpu_triage.TestGpuTriage.test_live_rtx3060_triage_if_ready) ... skipped 'Local GPU triage service not ready: offline'
+test_real_corpus_111_files_low_noise_and_genuine_hits (test_rust_engine.TestSolGuardRustAstEngine.test_real_corpus_111_files_low_noise_and_genuine_hits) ... skipped 'real_corpus not present'
+Ran 38 tests in 6.748s
 OK (skipped=2)
-Ran 3 tests in 0.016s
+Ran 4 tests in 0.263s
 OK
 REAL_CORPUS_BENCHMARK_GATE SKIP: optional private corpus absent
-test_benchmark_harness_end_to_end (test_benchmark.TestSolGuardBenchmark.test_benchmark_harness_end_to_end) ... ok
-test_compute_prf_math (test_benchmark.TestSolGuardBenchmark.test_compute_prf_math) ... ok
-test_non_pub_accounts_fields_detected (test_benchmark.TestSolGuardBenchmark.test_non_pub_accounts_fields_detected) ... ok
-Ran 3 tests in 1.350s
+Ran 3 tests in 1.294s
 OK
-Ran 5 tests in 18.138s
-OK
-real	1m41.681s
 LABELED_BENCHMARK_GATE PASS: 92 cases | {'in_scope_idiomatic': {'tp': 42, 'fp': 0, 'fn': 0, 'tn': 39, 'precision': 1.0, 'recall': 1.0, 'f1': 1.0}, 'in_scope_all': {'tp': 42, 'fp': 1, 'fn': 0, 'tn': 49, 'precision': 0.9767, 'recall': 1.0, 'f1': 0.9882}, 'full_sealevel_all': {'tp': 13, 'fp': 1, 'fn': 0, 'tn': 21, 'precision': 0.9286, 'recall': 1.0, 'f1': 0.963}}
+Ran 5 tests in 17.498s
+OK
+rc=0

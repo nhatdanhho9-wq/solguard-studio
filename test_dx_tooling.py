@@ -357,6 +357,9 @@ class TestPreCommitAndVsix(unittest.TestCase):
                 "extension/out/scanner.js",
             ):
                 self.assertIn(req, names, f"Missing {req} inside VSIX")
+            for asset in ("out/codeActions.js", "README.md", "package.json"):
+                self.assertEqual(zf.read("extension/" + asset), (vsix.parent / asset).read_bytes(), asset)
+            self.assertIn(b"solguard.cliDir", zf.read("extension/README.md"))
         r = subprocess.run(
             ["node", str(ROOT / "vscode-extension" / "test" / "extension.test.js")],
             capture_output=True,

@@ -41,16 +41,24 @@ const fs = __importStar(require("fs"));
 const http = __importStar(require("http"));
 const https = __importStar(require("https"));
 const path = __importStar(require("path"));
+function hasAuditorModules(dir) {
+    return (fs.existsSync(path.join(dir, "auditor.py")) &&
+        fs.existsSync(path.join(dir, "patch_suggester.py")) &&
+        fs.existsSync(path.join(dir, "rust_engine_bridge.py")) &&
+        fs.existsSync(path.join(dir, "rust_ast.py")));
+}
 function resolveSolGuardDir(configuredDir, extensionPath, workspaceRoot) {
+    // Explicit cliDir, then the open workspace, then the copy bundled in the VSIX.
     const candidates = [
         configuredDir,
-        path.resolve(extensionPath, ".."),
         workspaceRoot || "",
         workspaceRoot ? path.join(workspaceRoot, "solguard-studio") : "",
+        extensionPath,
+        path.resolve(extensionPath, ".."),
         "/workspace/solguard-studio",
     ].filter(Boolean);
     for (const dir of candidates) {
-        if (fs.existsSync(path.join(dir, "solguard_cli.py"))) {
+        if (hasAuditorModules(dir)) {
             return dir;
         }
     }

@@ -55,9 +55,35 @@ class DeckTests(unittest.TestCase):
 
     def test_extension_save_path(self):
         text = self.slide(5).locator(".slide.active .card").first.inner_text()
-        for token in ("open", "save", "Problems", "Ready"):
+        for token in ("open", "save", "Problems", "Ready", "solguard.cliDir", "Python 3.11"):
             self.assertIn(token, text)
         self.assertNotRegex(text, r"before saving|while developers edit")
+
+    def test_engine_label_follows_visible_selector(self):
+        for width, height in ((390, 844), (1440, 900)):
+            with self.subTest(width=width):
+                page = self.browser.new_page(viewport=dict(width=width, height=height))
+                self.addCleanup(page.close)
+                page.goto(self.url.removesuffix("/pitch"))
+                page.wait_for_selector("#findingsList .finding")
+                pill = page.locator("#rustEnginePill")
+                self.assertIn("Python", pill.inner_text())
+                page.click("#tabBtnGithub")
+                engine = page.locator("#ghEngine")
+                if page.is_enabled("#engBtnRust"):
+                    self.assertEqual(engine.input_value(), "rust-syn")
+                    self.assertIn("Active: Rust", pill.inner_text())
+                    engine.select_option("python")
+                    self.assertIn("Active: Python", pill.inner_text())
+                    engine.select_option("rust-syn")
+                    self.assertIn("Active: Rust", pill.inner_text())
+                else:
+                    self.assertEqual(engine.input_value(), "python")
+                    self.assertTrue(engine.locator("option[value=rust-syn]").is_disabled())
+                page.click("#tabBtnAudit")
+                self.assertIn("Active: Python", pill.inner_text())
+                page.click("#tabBtnTests")
+                self.assertIn("solguard.cliDir", page.locator("#panel-tests .card").first.inner_text())
 
     def test_setup_and_copy(self):
         for width, height in ((390, 844), (1440, 900)):

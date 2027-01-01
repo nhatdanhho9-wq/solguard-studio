@@ -46,10 +46,13 @@ class SolGuardCodeActionProvider {
         if (!findings.length) {
             return [];
         }
+        // A selection ending at column zero excludes the next line.
+        const endLine = range.end.line > range.start.line && range.end.character === 0
+            ? range.end.line - 1 : range.end.line;
         const actions = [];
         for (const finding of findings) {
             const findingLine0 = Math.max(0, finding.line - 1);
-            if (range.start.line > findingLine0 + 1 || range.end.line < Math.max(0, findingLine0 - 1)) {
+            if (findingLine0 < range.start.line || findingLine0 > endLine) {
                 continue;
             }
             const patch = finding.patch;
@@ -64,7 +67,7 @@ class SolGuardCodeActionProvider {
                 quickFix.isPreferred = patch.confidence === "high";
                 quickFix.diagnostics = context.diagnostics.filter((d) => {
                     const code = typeof d.code === "object" && d.code !== null ? String(d.code.value) : String(d.code || "");
-                    return code === finding.rule_id;
+                    return code === finding.rule_id && d.range.start.line === findingLine0;
                 });
                 actions.push(quickFix);
                 const diffAction = new vscode.CodeAction(`SolGuard: Preview Unified Diff [${finding.rule_id}]`, vscode.CodeActionKind.QuickFix);

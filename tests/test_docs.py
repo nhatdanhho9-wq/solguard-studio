@@ -30,6 +30,10 @@ _HEAD_TOKENS = (
 )
 
 _VSIX_TOKENS = (
+    "solguard.cliDir",
+    "The VSIX bundles",
+    "rust_engine_bridge.py",
+    "patch_suggester.py",
     "scans a Rust file on open and on save",
     "SolGuard: Audit Active Anchor File",
     "evidence/vscode-installed-1440x900.png",
@@ -51,6 +55,8 @@ _BANNED = (
     "realtime",
     "as you type",
     "every keystroke",
+    "does not bundle",
+    "separate from the vsix",
 )
 
 

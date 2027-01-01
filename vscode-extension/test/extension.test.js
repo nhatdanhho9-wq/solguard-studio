@@ -296,6 +296,27 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
     `Expected Signer<'info> replacement, got: ${quickFix.edit.edits[0].newText}`
   );
 
+  // Adjacent lines with the same rule must offer only the selected edit.
+  const { SolGuardCodeActionProvider } = require("../out/codeActions");
+  const adjacent = [14, 15].map(line => ({
+    line, rule_id: "SOL-003",
+    patch: {start_line: line, end_line: line, summary: "edit " + line, patched_lines: ["line " + line]}
+  }));
+  const provider = new SolGuardCodeActionProvider(new Map([[vulnPath, adjacent]]));
+  const diagnostics = adjacent.map(({line}) => ({
+    range: new mock.Range(line - 1, 0, line - 1, 12), code: "SOL-003"
+  }));
+  for (const line of [13, 14]) {
+    const items = provider.provideCodeActions(vulnDoc, new mock.Range(line, 3, line, 3), {diagnostics});
+    assert.strictEqual(items.length, 3, "Expected one edit, one preview and one triage");
+    assert.strictEqual(items[0].edit.edits[0].range.start.line, line);
+    assert.deepStrictEqual(items[0].diagnostics, [diagnostics[line - 13]]);
+    for (const item of items.slice(1)) assert.strictEqual(item.command.arguments[0].line, line + 1);
+  }
+  assert.strictEqual(provider.provideCodeActions(vulnDoc, new mock.Range(12, 0, 12, 0), {diagnostics}).length, 0);
+  assert.strictEqual(provider.provideCodeActions(vulnDoc, new mock.Range(13, 0, 14, 0), {diagnostics}).length, 3);
+  assert.strictEqual(provider.provideCodeActions(vulnDoc, new mock.Range(13, 0, 14, 5), {diagnostics}).length, 6);
+
   // 3. Verify HoverProvider returns pinpoint Vulnerable Target, Attack-Path & unified diff Markdown
   const hover = mock._state.registeredProviders.hover.provideHover(vulnDoc, new mock.Position(line0, 8));
   assert(hover && hover.contents.value.includes("Attack Path"), "Expected Attack Path hover content");

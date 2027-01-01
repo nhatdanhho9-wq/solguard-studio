@@ -6,6 +6,7 @@ Chrome chạy JavaScript với máy chủ cục bộ. [Nhật ký bố cục](vi
 
 | Thao tác | Bằng chứng |
 |---|---|
+| Xem đủ 13 quy tắc | [Desktop](../screenshots/studio-rules-1440x900.png) · [Mobile](../screenshots/studio-rules-390x844.png) |
 | Đổi mẫu, chạy Rust, xuất báo cáo | [Hardened](../screenshots/studio-preset-hardened-1440x900.png) · [Token-2022](../screenshots/studio-preset-token2022-1440x900.png) · [Nhiều tệp](../screenshots/studio-preset-multifile-1440x900.png) · [Markdown](../screenshots/studio-export-markdown-1440x900.png) |
 | Quét GitHub từ điện thoại | [URL trống](../screenshots/studio-github-error-390x844.png) · [Paxos, 13 tệp tại 90325c53ddb2](../screenshots/studio-github-390x844.png) |
 | Chọn Dataset Slice | [81 ca](benchmark-390x844.png) · [35 ca Sealevel](sealevel-390x844.png) · [92 ca](all-cases-390x844.png) |
@@ -15,14 +16,17 @@ Chrome chạy JavaScript với máy chủ cục bộ. [Nhật ký bố cục](vi
 
 ## VS Code
 
-Đã cài VSIX 2.0.0 vào hồ sơ VS Code 1.151.1 mới và trỏ `solguard.cliDir` tới thư mục dự án. Lần mở đầu hiện Ready. Sau Ctrl+S, [Problems](vscode-installed-1440x900.png) hiển thị 12 chẩn đoán. Tại dòng 14, [hover](vscode-hover-1440x900.png) hiển thị Attack Path của SOL-003. Chọn [Quick Fix](vscode-quick-fix-1440x900.png) đầu tiên rồi lưu. [Kết quả](vscode-fixed-1440x900.png) còn 11 chẩn đoán, tệp đã lưu chứa `vault.balance.checked_sub(amount)`. Phép thử này chưa biên dịch chương trình Anchor sau khi sửa.
+Đã cài VSIX 2.0.0 (SHA-256 bắt đầu bằng `d713eddb860b`) vào hồ sơ VS Code 1.151.1 mới. Thư mục thử chỉ có tệp mẫu. Chọn `solguard.engine` là `python` và để trống `solguard.cliDir` để kiểm tra các mô-đun trong gói. Lúc mở lần đầu, thanh trạng thái hiện [Ready](vscode-ready-1440x900.png). Sau Ctrl+S, [Problems](vscode-installed-1440x900.png) hiển thị 12 chẩn đoán.
+
+Tại dòng 14, [thẻ khi trỏ chuột](vscode-hover-1440x900.png) hiển thị SOL-003 và [menu](vscode-quick-fix-1440x900.png) có đúng ba mục gồm sửa phép trừ, xem diff và GPU Triage. Chọn Quick Fix rồi lưu. [Kết quả](vscode-fixed-1440x900.png) còn 11 chẩn đoán. Tệp đã lưu chứa `vault.balance.checked_sub(amount)` ở dòng 14, phép cộng ở dòng 15 giữ nguyên. Chưa biên dịch chương trình Anchor sau khi sửa.
 
 ## Phạm vi và cách kiểm tra lại
 
 - [Ảnh retry](../screenshots/inspector-retry-390x844.png) phát lại [phản hồi đã lưu](../demo_submission/inspector-jupiter-retry.json) của Jupiter v6 ở slot 487500273. Ảnh ProgramData phía trên là lần đọc mainnet mới. Kiểm thử ngoại tuyến kiểm tra cả retry và lỗi lần hai bằng `test_solguard_rpc.py`.
-- [Trích log kiểm tra](verify-clean.txt) ngày 01/01/2027 từ bản clone Git cục bộ của ứng viên phát hành. Ban đầu chưa có thư mục Rust target, corpus riêng hay bộ nhớ đệm Playwright. `bash verify.sh` tự biên dịch Rust và dùng Google Chrome hệ thống, trả về 0 sau 101,7 giây. Hai ca bỏ qua cần GPU đang chạy và corpus riêng. Cả 92 ca có nhãn đã chạy.
-- Tải gói từ liên kết của Inspector độc lập bằng Chrome ở cả hai kích thước trả về đúng tệp VSIX công khai, trùng từng byte với gói trong kho.
+- [Trích log kiểm tra](verify-clean.txt) ngày 01/01/2027 từ bản clone Git cục bộ của ứng viên phát hành. Ban đầu chưa có thư mục Rust target, corpus riêng hay bộ nhớ đệm Playwright. `bash verify.sh` tự biên dịch Rust và dùng Google Chrome hệ thống, trả về 0, Cargo biên dịch trong 20,74 giây. Hai ca bỏ qua cần GPU đang chạy và corpus riêng. Cả 92 ca có nhãn đã chạy.
+- Tab 5 và Inspector trên máy chủ Studio tải đúng gói VSIX đã sửa. Inspector độc lập trỏ tới website công khai. [Phép đo lúc 11:35 UTC](public-routes.json) ghi nhận gói công khai cũ cùng số phiên bản nhưng khác SHA-256 và trang `/pitch` còn trả 404.
 - PR bot tạo review từ Git diff trong kho tạm bằng `--dry-run`. Không đăng PR. GPU ở trạng thái offline. [Kiểm tra dịch vụ công khai](public-routes.json) tách riêng khỏi kiểm tra cục bộ.
+- Hai ảnh [desktop](../screenshots/studio-attack-path-gpu-1440x900.png) và [mobile](../screenshots/studio-attack-path-gpu-390x844.png) cho thấy phân tích tĩnh vẫn hoạt động khi GPU ngoại tuyến. Chưa xác minh suy luận trên RTX 3060. Khi Studio chạy ở cổng 8080 với dịch vụ GPU sẵn sàng, dùng `proof=$(mktemp -d) && python3 scripts/verify_studio_v2.py http://127.0.0.1:8080 --gpu-proof --output "$proof" && echo "$proof"` để thử mẫu Vault. Lệnh trả mã khác 0 nếu không nhận được kết quả. Hai ảnh chỉ được ghi sau khi phản hồi API khớp với nội dung trên màn hình và báo cáo tĩnh giữ nguyên ở cả hai kích thước.
 - Chạy `bash verify.sh` từ thư mục gốc để kiểm tra bản lưu. Chụp lại cần GitHub và RPC mainnet. Các lệnh sau lưu ảnh vào thư mục tạm để đối chiếu trước khi thay bộ ảnh cũ.
 
 ```bash

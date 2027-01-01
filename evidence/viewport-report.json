@@ -1,9 +1,9 @@
 {
-  "deck_sha256": "5b5e019ea4bab3bd2eab59f3529e0c5edaab61c3b6b2e430d0ce5a2eb5f7e921",
+  "deck_sha256": "56a32bf534f72e222b7999670378b06c9b70cf5651f33c9cd21c897d1c399929",
   "captures": [
     {
       "file": "home-1440x900.png",
-      "sha256": "324c6ab5c04aec38048883035e3340bf5dd3416da180dd2c4a78781c6ee704bc",
+      "sha256": "51703fbd50a7d17ac9e4a1d3d61e7380253e913cb0620321bd9e53bd5d12f327",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -14,7 +14,7 @@
     },
     {
       "file": "inspector-1440x900.png",
-      "sha256": "c18655699e2e1be76070835877bf68cda9065f03be82c1e326543c556c521b6c",
+      "sha256": "d5d62a39eb77a1f03dd37a00a42a0c3d123d5138f550f61515a3913acc9dad38",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -69,7 +69,7 @@
     },
     {
       "file": "pitch-dx-1440x900.png",
-      "sha256": "08d8cdf7cee8377c94f49482829a220542dee54bf5d9024cd4aeee8ef2d6210a",
+      "sha256": "b51001af4db2144201e65763b5393e2c30f85d68a8cc4ed940b958005af38dd8",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -102,7 +102,7 @@
     },
     {
       "file": "pitch-all-1440x900.png",
-      "sha256": "f0d8013ce818ac0501110f83b70cf973d1142b1a19a2f878608fd26c9ce09664",
+      "sha256": "d0c66c241f902192d5cc128ce421532e7e37603877750450ba5f6741f2ebc4f0",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -113,7 +113,7 @@
     },
     {
       "file": "standalone-inspector-1440x900.png",
-      "sha256": "742404fc3653d82a7e397527e7aa31809afad46b5ae04eea234c3764d04f1b2b",
+      "sha256": "608de0469fded60f57a569ddf6e3f42d7d5a4f7f65b7b6a58ca2a5d1226cb5ac",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,
@@ -124,7 +124,7 @@
     },
     {
       "file": "home-390x844.png",
-      "sha256": "87e5e9acf5e9a226f501afc333b5ea3da8be92935baa2cfc43833c536afd111a",
+      "sha256": "e230487d9a73e1dba4e3bf67880172b276e3f10a96a0b9dd66478d94b87dbb34",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -135,7 +135,7 @@
     },
     {
       "file": "inspector-390x844.png",
-      "sha256": "0f37ebe3113734aff94d4ce8d277a842180565d0ad45e049365ecade5df53762",
+      "sha256": "db597a8ffb4b8f7d5b6d1aa787f0a58cb4cd780073ce4630b9f447475c9aadd8",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -190,7 +190,7 @@
     },
     {
       "file": "pitch-dx-390x844.png",
-      "sha256": "15d668199aa1790deef9e11591e5d26c206e7af6d2deca52e28cde34134bb8cc",
+      "sha256": "eeff992074a3f50bfb116f95a0430adb43ee1082413edaca805099af82303f54",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -223,7 +223,7 @@
     },
     {
       "file": "pitch-all-390x844.png",
-      "sha256": "687c3270187170460aa754bbc5f98e978f5f7a29bc318893d202c7218ed21bfb",
+      "sha256": "32e33f5758e0c3450f6ed0303799016fa41ee973141a6ef99ab15576b0973ef8",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -234,7 +234,7 @@
     },
     {
       "file": "standalone-inspector-390x844.png",
-      "sha256": "ac85e31cd5df349cf62326cccae0588bc7ccf0311044992f8819fb366a084815",
+      "sha256": "ca03bd8e0070b585fbb9717fe65d4c27752db0e1b80c9b0c57a1303fdf578b51",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,

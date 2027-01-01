@@ -4,9 +4,11 @@
 
 SolGuard helps Solana Anchor teams review code before release. Its Rust `syn 2.0` and Python engines cover 13 rules. The [92-case benchmark](benchmark/RESULTS.md) reports **100% F1** on 81 idiomatic cases and **96.3% F1** on 35 Sealevel cases (Auditware Radar scored 92.9%). The [eight-protocol timing study](demo_submission/REAL_WORLD_AUDIT_REPORT.md) measured a **37.9×** Rust speedup.
 
-**[Live Studio](https://solguard.dtmino.com)** · **[Read the seven slides](demo_submission/PITCH.md)** · [Public deck route](https://solguard.dtmino.com/pitch) · [VS Code .vsix](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) · [Benchmark results](benchmark/RESULTS.md)
+**[Read the seven slides](demo_submission/PITCH.md)** · [Live Studio](https://solguard.dtmino.com) · [Public /pitch after rollout](https://solguard.dtmino.com/pitch) · [VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true) · [Benchmark results](benchmark/RESULTS.md)
 
-Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`). Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_submission/DEMO_DAY_DECK.html) at `GET /pitch`. The Inspector header links to Live Studio and the Pitch Deck. Studio serves the extension at `/downloads/solguard-vscode-2.0.0.vsix`. After the commands below, open `http://127.0.0.1:8080/pitch`.
+**Three-minute walkthrough.** Read the slides, compare the default vault with **Hardened Vault** in Studio, then open **Benchmarks** and switch between the 81, 35 and 92 case views. The first two groups overlap. Use the slides in this repository while the live site runs the older build.
+
+Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`). Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_submission/DEMO_DAY_DECK.html) at `GET /pitch`. The Inspector header links to Live Studio and the Pitch Deck. Studio serves the [hosted extension](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix). Use the repository download above with Python 3.11+. For the full Rust setup shown in Studio and slide 5, [configure `solguard.cliDir`](#10x-developer-experience-daily-workflow-adoption). After the commands below, open `http://127.0.0.1:8080/pitch`.
 
 ### Reproduce the 92 cases locally
 
@@ -63,6 +65,8 @@ python3 solguard_cli.py scan "$source_dir" --fix-preview --ai-triage
 ## 10x Developer Experience (Daily Workflow Adoption)
 
 - **Packaged VS Code Extension (`vscode-extension/solguard-vscode-2.0.0.vsix`, package version 2.0.0):**
+  Install Python 3.11+. The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py`, and `rust_ast.py` for the Python engine. Set `solguard.cliDir` to a full checkout that contains `solguard_cli.py` when you want the compiled `solguard-ast` binary. Set `solguard.pythonPath` if `python3` is not Python 3.11+.
+
   With `solguard.auditOnSave` at its default (`true`), the extension scans a Rust file on open and on save. The status bar starts at **Ready**. Opening a Rust file, saving it, or running **SolGuard: Audit Active Anchor File** starts a scan. The [screenshot](evidence/vscode-installed-1440x900.png) shows the **Problems** panel after a save. `node vscode-extension/test/extension.test.js` checks Attack-Path hover text, Quick Fix edits for `SOL-001`, `SOL-011`, and `SOL-013`, and an in-memory dirty buffer when `auditDocument` runs.
   ```bash
   code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
@@ -143,7 +147,7 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 ## Public host check
 
-`outbox/r003_public_pitch.json` records the 2027-01-01 09:18 UTC probe of `https://solguard.dtmino.com`. `/` and `/inspector` returned HTTP 200 from an older tree. `/downloads/solguard-vscode-2.0.0.vsix` returned HTTP 200 and matched this repository file. `/pitch` returned HTTP 404. Use `demo_submission/PITCH.md` or local `GET /pitch` for this deck. Zone 2 publishes the public deck route. `inspector_server.py` does not serve the `.vsix` archive. It rewrites deck download links to `https://solguard.dtmino.com/downloads/`.
+`outbox/r003_public_pitch.json` records the 2027-01-01 09:18 UTC probe of `https://solguard.dtmino.com`. `/` and `/inspector` returned HTTP 200 from an older tree. `/downloads/solguard-vscode-2.0.0.vsix` returned HTTP 200 and matched this repository file. `/pitch` returned HTTP 404. After the Quick Fix correction, the 11:26 UTC check still found the older deck route and an older hosted VSIX with the same version. Use `demo_submission/PITCH.md` or local `GET /pitch` for this deck. Zone 2 publishes the public deck route. `inspector_server.py` does not serve the `.vsix` archive. It rewrites deck download links to `https://solguard.dtmino.com/downloads/`.
 
 ## Honest Scope & License
 
