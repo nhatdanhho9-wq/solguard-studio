@@ -178,6 +178,14 @@ class VSCodeProof(unittest.TestCase):
         )
         on_disk = {p.name for p in EVIDENCE.glob("vscode-*.png")}
         self.assertEqual(on_disk, tracked)
+        # A menu, a preview and a triage result must be distinct captures.
+        captures = {}
+        for name in sorted(tracked):
+            png = (EVIDENCE / name).read_bytes()
+            self.assertTrue(png.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82"), f"Truncated PNG: {name}")
+            digest = sha256(png).hexdigest()
+            self.assertNotIn(digest, captures, f"{name} reuses {captures.get(digest)}")
+            captures[digest] = name
 
     def test_verified_gpu_triage_schema_rejects_forged_or_incomplete_entries(self):
         vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
@@ -225,21 +233,19 @@ class VSCodeProof(unittest.TestCase):
                     with self.assertRaises(AssertionError):
                         _validate_gpu_triage(self, bad, vsix_sha, evidence_dir=ev)
 
-            # Reject promoting the captured offline toast PNG bytes under the live filename.
-            offline_bytes = (EVIDENCE / "vscode-gpu-offline-1440x900.png").read_bytes()
-            (ev / "vscode-gpu-1440x900.png").write_bytes(offline_bytes)
-            with self.assertRaises(AssertionError):
+            # Promotion deletes the original toast. Exercise the pinned digest
+            # even in a checkout containing only the verified screenshot.
+            with self.assertRaisesRegex(AssertionError, "Offline GPU toast PNG"):
                 _validate_gpu_triage(
                     self,
-                    dict(base, screenshots={"vscode-gpu-1440x900.png": sha256(offline_bytes).hexdigest()}),
+                    dict(base, screenshots={"vscode-gpu-1440x900.png": OFFLINE_GPU_PNG_SHA256}),
                     vsix_sha,
                     evidence_dir=ev,
                 )
 
             # Reject leaving vscode-gpu-offline-1440x900.png behind after live promotion.
-            (ev / "vscode-gpu-1440x900.png").write_bytes(minimal_png)
-            (ev / "vscode-gpu-offline-1440x900.png").write_bytes(offline_bytes)
-            with self.assertRaises(AssertionError):
+            (ev / "vscode-gpu-offline-1440x900.png").touch()
+            with self.assertRaisesRegex(AssertionError, "must remove vscode-gpu-offline"):
                 _validate_gpu_triage(self, base, vsix_sha, evidence_dir=ev)
 
     def test_saved_close_vault_is_an_independent_edit(self):

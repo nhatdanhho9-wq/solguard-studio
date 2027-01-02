@@ -14,6 +14,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SLIDES = ("overview", "problem", "benchmark", "protocols", "dx", "market", "founder")
+RETIRED_VSIX_PREFIXES = (
+    "5aac1e9f43af",
+    "986403c18fb4",
+    "e7fa8d2ab822",
+)
 
 
 def _canonical_pitch_name(filename: str) -> str | None:
@@ -169,6 +174,71 @@ class TestEvidenceHygiene(unittest.TestCase):
             self.assertEqual(dirty["stale_grok2"], ["evidence/grok2-home-390x844.png"])
             self.assertEqual(dirty["stale_aliases"], ["screenshots/pitch-desktop-1440x900.png != evidence/pitch-overview-1440x900.png"])
             self.assertEqual(len(dirty["source_drift"]), 2)
+
+    def test_verify_clean_log_matches_current_vsix_and_index(self) -> None:
+        vsix_sha = sha256((ROOT / "vscode-extension/solguard-vscode-2.0.0.vsix").read_bytes()).hexdigest()
+        index_sha = sha256((ROOT / "index.html").read_bytes()).hexdigest()
+        clean_log = (ROOT / "evidence/verify-clean.txt").read_text(encoding="utf-8")
+        evidence_readme = (ROOT / "evidence/README.md").read_text(encoding="utf-8")
+
+        self.assertIn("bash verify.sh · exit 0", clean_log)
+        self.assertIn(f"{vsix_sha}  vscode-extension/solguard-vscode-2.0.0.vsix", clean_log)
+        self.assertIn(f"{index_sha}  index.html", clean_log)
+        self.assertIn("LABELED_BENCHMARK_GATE PASS: 92 cases", clean_log)
+        for retired in RETIRED_VSIX_PREFIXES:
+            self.assertNotIn(retired, clean_log, f"evidence/verify-clean.txt cites retired VSIX {retired}")
+            self.assertNotIn(retired, evidence_readme, f"evidence/README.md cites retired VSIX {retired}")
+
+    def test_audit_supports_post_zone2_verified_gpu_promotion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("evidence", "screenshots", "demo_submission"):
+                (root / rel).mkdir(parents=True)
+            deck = b"<html>deck</html>"
+            idx = b"<html>index</html>"
+            insp = b"<html>inspector</html>"
+            retry = b"{}"
+            (root / "demo_submission/DEMO_DAY_DECK.html").write_bytes(deck)
+            (root / "index.html").write_bytes(idx)
+            (root / "inspector.html").write_bytes(insp)
+            (root / "demo_submission/inspector-jupiter-retry.json").write_bytes(retry)
+
+            live_gpu_png = b"\x89PNG\r\n\x1a\nlive-rtx3060"
+            (root / "evidence/vscode-gpu-1440x900.png").write_bytes(live_gpu_png)
+            (root / "evidence/viewport-report.json").write_text(json.dumps({
+                "deck_sha256": sha256(deck).hexdigest(),
+                "source_sha256": {
+                    "index.html": sha256(idx).hexdigest(),
+                    "inspector.html": sha256(insp).hexdigest(),
+                },
+                "captures": [],
+            }), encoding="utf-8")
+            (root / "evidence/browser-actions.json").write_text(json.dumps({
+                "source_sha256": {
+                    "index.html": sha256(idx).hexdigest(),
+                    "inspector.html": sha256(insp).hexdigest(),
+                    "demo_submission/inspector-jupiter-retry.json": sha256(retry).hexdigest(),
+                },
+                "actions": [],
+            }), encoding="utf-8")
+            (root / "evidence/vscode-quick-fix.json").write_text(json.dumps({
+                "screenshots": {},
+                "preview_diff": {"screenshots": {}},
+                "gpu_triage": {
+                    "status": "verified",
+                    "verified": True,
+                    "screenshots": {"vscode-gpu-1440x900.png": sha256(live_gpu_png).hexdigest()},
+                },
+                "close_vault": {"screenshots": {}},
+            }), encoding="utf-8")
+
+            promoted = audit_evidence_tree(root)
+            self.assertEqual(promoted, {"source_drift": [], "stale_grok2": [], "stale_aliases": [], "orphans": []})
+
+            # Leaving the deleted offline toast PNG behind after live promotion must fail as an orphan.
+            (root / "evidence/vscode-gpu-offline-1440x900.png").write_bytes(b"\x89PNG\r\n\x1a\noffline")
+            leftover = audit_evidence_tree(root)
+            self.assertEqual(leftover["orphans"], ["evidence/vscode-gpu-offline-1440x900.png"])
 
 
 if __name__ == "__main__":
