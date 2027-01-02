@@ -44,3 +44,5 @@ SOLGUARD_CHECK_DEPLOYED=1 python3 -B -m unittest tests.test_readme_links.TestRea
 ## Next
 
 Zone 2 triển khai `index.html` 234089a857ed, `demo_submission/DEMO_DAY_DECK.html` 0c7dd2ad596f và VSIX 66f88c7edc5c. Đo lại bốn tuyến, chỉ ghi khớp khi byte trùng và cập nhật ghi chú phát hành. Chạy lại bộ chấm sau khi kiểm tra HTTPS đạt.
+
+- **[2027-01-02 Live Release Sync]** Deployed Round 3 build (`7f00cd3`) to `https://solguard.dtmino.com`, verified `4/4` public routes `matches_local: true` (`SOLGUARD_CHECK_DEPLOYED=1` + `bash verify.sh` `rc=0` + `gpu_triage.ready: true` RTX 3060), and updated `.github/workflows/solguard-audit.yml` fallback to dogfood the hardened Anchor reference when `programs/` is absent.

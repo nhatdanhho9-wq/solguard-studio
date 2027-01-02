@@ -1,5 +1,5 @@
 {
-  "utc": "2027-01-02T05:17:51Z",
+  "utc": "2027-01-02T05:29:41Z",
   "origin": "https://solguard.dtmino.com",
   "browser": "Google Chrome 159.0.8154.112",
   "health": {
@@ -14,10 +14,10 @@
     {
       "route": "/",
       "http": 200,
-      "bytes": 101046,
+      "bytes": 110398,
       "local_bytes": 110398,
-      "matches_local": false,
-      "sha256": "f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2",
+      "matches_local": true,
+      "sha256": "234089a857ed2708e1ea32b9190bd20ec93d02b16cdc40a09ff73d51c5b4de69",
       "local_sha256": "234089a857ed2708e1ea32b9190bd20ec93d02b16cdc40a09ff73d51c5b4de69",
       "pitch_link": true
     },
@@ -34,19 +34,19 @@
     {
       "route": "/pitch",
       "http": 200,
-      "bytes": 39383,
+      "bytes": 39657,
       "local_bytes": 39657,
-      "matches_local": false,
-      "sha256": "b1a1f8d3bcd800dd5891e61a22ebab0c1c4e0a7f40e27b15785c4ef210a2ac93",
+      "matches_local": true,
+      "sha256": "0c7dd2ad596fa15408828d0f01061ffa00ed01cb9b7d70a9ce6a1fa762ce86bb",
       "local_sha256": "0c7dd2ad596fa15408828d0f01061ffa00ed01cb9b7d70a9ce6a1fa762ce86bb"
     },
     {
       "route": "/downloads/solguard-vscode-2.0.0.vsix",
       "http": 200,
-      "bytes": 57853,
+      "bytes": 67469,
       "local_bytes": 67469,
-      "matches_local": false,
-      "sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33",
+      "matches_local": true,
+      "sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c",
       "local_sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c"
     }
   ],

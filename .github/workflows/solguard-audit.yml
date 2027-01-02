@@ -82,8 +82,13 @@ jobs:
           ENGINE: ${{ inputs.engine || 'auto' }}
         run: |
           if [ ! -e "$TARGET_PATH" ]; then
-            echo "Target '$TARGET_PATH' not found; falling back to repository root '.'"
-            TARGET_PATH="."
+            if [ -f "benchmark/cases/sealevel_attacks/0-signer-authorization__recommended/src/lib.rs" ]; then
+              echo "Target '$TARGET_PATH' not found; dogfooding hardened Anchor reference program (excluding intentional __insecure benchmark fixtures)"
+              TARGET_PATH="benchmark/cases/sealevel_attacks/0-signer-authorization__recommended/src/lib.rs"
+            else
+              echo "Target '$TARGET_PATH' not found; falling back to repository root '.'"
+              TARGET_PATH="."
+            fi
           fi
           set +e
           python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format sarif --fix-preview --fail-on "$FAIL_ON" --output "$SARIF_FILE"

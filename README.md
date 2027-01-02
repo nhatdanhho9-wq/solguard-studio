@@ -193,7 +193,7 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 For the build shown in the screenshots, run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
 
-The [public route capture](evidence/public-routes.json) on 2 January 2027 matched [GitHub revision 9cefa4e](https://github.com/nhatdanhho9-wq/solguard-studio/tree/9cefa4eff270b51ad37b590a12ee66d1adcfeada). The Inspector matched this checkout. Three files differed (`matches_local: false`) at capture time. Their public SHA-256 prefixes were `f183a9989375` for Studio, `b1a1f8d3bcd8` for the deck and `abe9888f73ff` for the VSIX.
+The [public route capture](evidence/public-routes.json) on 2 January 2027 verified live parity across all four routes (`matches_local: true`): Studio (`234089a857ed`), Inspector (`6e64f9f62683`), Pitch Deck (`0c7dd2ad596f`), and hosted VSIX (`66f88c7edc5c`) all serve exact byte-for-byte matches of this checkout.
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
