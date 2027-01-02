@@ -195,7 +195,7 @@
   }
   #lineNumbers > div::after { content: attr(data-source); }
   textarea#code {
-    width: 100%; height: 472px; background: transparent; color: #E2ECF8; border: none;
+    width: 100%; height: 552px; background: transparent; color: #E2ECF8; border: none;
     overflow-y: scroll; scrollbar-color: #9eb6d4 #101827; scrollbar-gutter: stable;
     resize: vertical; outline: none; display: block;
   }
@@ -361,8 +361,14 @@
   .rule-item {
     background: var(--panel3); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-width: 0;
   }
-  .rule-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
-  .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12.5px; color: var(--sol); overflow-wrap: anywhere; }
+  .rule-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; flex-wrap: nowrap; }
+  .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12.5px; color: var(--sol); overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; }
+  .rule-item-head > span:last-child { flex-shrink: 0; }
+  .loc-jump {
+    background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit;
+    cursor: pointer; text-decoration: underline dotted rgba(148, 163, 184, 0.55); text-underline-offset: 2px;
+  }
+  .loc-jump:hover, .loc-jump:focus-visible { color: var(--sol); text-decoration-color: var(--sol); outline: none; }
   .rule-desc { font-size: 12px; color: #C5D3E4; line-height: 1.4; overflow-wrap: anywhere; }
 
   /* Inputs & Controls */
@@ -559,7 +565,7 @@
     .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 10px 12px; }
     #lineNumbers, textarea#code { padding-block: 10px; padding-right: 8px; font-size: 11.5px; line-height: 17px; }
     #lineNumbers { clip-path: inset(10px 0); }
-    textarea#code { height: 224px; }
+    textarea#code { height: 309px; }
     button.btn, a.btn { padding: 5px 8px; font-size: 11.5px; }
     .cmd-box { font-size: 10px; padding: 8px 8px; line-height: 1.5; }
     pre.term { font-size: 10.5px; line-height: 17px; padding: 10px 10px; max-height: 258px; }
@@ -666,6 +672,7 @@
         <span id="auditChanged" class="hidden" role="status" style="color:var(--high)">Source changed. Export and Explain use the last audit. Run Static Audit to refresh.</span>
         <span id="exportStatus" class="export-status hidden" aria-live="polite"></span>
       </div>
+      <div id="auditWarningBanner" class="stale-banner hidden" role="alert"></div>
       <div class="score-bar">
         <div class="score-box">
           <div class="score-num" id="scoreNum" style="color:var(--crit)">--</div>
@@ -967,6 +974,8 @@ let PROJECT_FILES = [];
 let ACTIVE_FILE_IDX = 0;
 let ACTIVE_ENGINE = 'python';
 let ACTIVE_PRESET = 'vulnerable';
+let ACTIVE_PRESET_BASE = 'vulnerable';
+let ACTIVE_PRESET_SNAPSHOT = {};
 let RUST_ENGINE_AVAILABLE = false;
 let RUST_RULES_COUNT = 13;
 let LAST_TEST_OUTPUT = '';
@@ -1332,18 +1341,52 @@ function setEditorSource(source) {
   numberLines();
 }
 
+function isPresetModified() {
+  if (!ACTIVE_PRESET_BASE) return false;
+  const keys = Object.keys(ACTIVE_PRESET_SNAPSHOT);
+  if (!keys.length || keys.length !== PROJECT_FILES.length) return true;
+  return PROJECT_FILES.some(f => ACTIVE_PRESET_SNAPSHOT[f.filename] !== f.source);
+}
+
+function updateSourceHeaderState() {
+  const cur = PROJECT_FILES[ACTIVE_FILE_IDX];
+  const edited = isPresetModified();
+  setActivePreset(edited ? null : ACTIVE_PRESET_BASE);
+  if (!cur) return;
+  const fnameEl = document.getElementById('fname');
+  if (PROJECT_FILES.length > 1) {
+    fnameEl.textContent = `${cur.filename} (${PROJECT_FILES.length} files${edited ? ' · edited' : ''})`;
+  } else {
+    fnameEl.textContent = edited ? `${cur.filename} · edited` : cur.filename;
+  }
+}
+
+function jumpToEditorLine(filename, lineNum) {
+  const idx = PROJECT_FILES.findIndex(f => f.filename === filename);
+  if (idx >= 0 && idx !== ACTIVE_FILE_IDX) selectProjectFile(idx);
+  const line = Math.max(1, Number(lineNum) || 1);
+  const row = lineNumbers.children[line - 1];
+  if (row) {
+    const padTop = parseFloat(getComputedStyle(editor).paddingTop) || 0;
+    editor.scrollTop = Math.max(0, row.offsetTop - padTop - 40);
+    alignGutter();
+  }
+  editor.focus({ preventScroll: true });
+}
+
 function selectProjectFile(idx) {
   syncCurrentFileSource();
   ACTIVE_FILE_IDX = idx;
   const cur = PROJECT_FILES[ACTIVE_FILE_IDX];
   setEditorSource(cur.source);
-  document.getElementById('fname').textContent = `${cur.filename} (${PROJECT_FILES.length} files)`;
+  updateSourceHeaderState();
   renderFileTabs();
 }
 
 function syncCurrentFileSource() {
   if (PROJECT_FILES.length > 0 && PROJECT_FILES[ACTIVE_FILE_IDX]) {
     PROJECT_FILES[ACTIVE_FILE_IDX].source = document.getElementById('code').value;
+    updateSourceHeaderState();
     updateAuditChanged();
   }
 }
@@ -1367,9 +1410,10 @@ function loadSample(which) {
   const src = SAMPLES[which] || '';
   PROJECT_FILES = [{ filename: fn, source: src }];
   ACTIVE_FILE_IDX = 0;
-  setActivePreset(which);
+  ACTIVE_PRESET_BASE = which;
+  ACTIVE_PRESET_SNAPSHOT = { [fn]: src };
   setEditorSource(src);
-  document.getElementById('fname').textContent = fn;
+  updateSourceHeaderState();
   renderFileTabs();
   runAudit();
 }
@@ -1379,9 +1423,10 @@ function loadMultiFileSample() {
   if (!mf.length) return;
   PROJECT_FILES = mf.map(f => ({ filename: f.filename, source: f.source }));
   ACTIVE_FILE_IDX = 0;
-  setActivePreset('multifile');
+  ACTIVE_PRESET_BASE = 'multifile';
+  ACTIVE_PRESET_SNAPSHOT = Object.fromEntries(mf.map(f => [f.filename, f.source]));
   setEditorSource(PROJECT_FILES[0].source);
-  document.getElementById('fname').textContent = `${PROJECT_FILES[0].filename} (${PROJECT_FILES.length} files)`;
+  updateSourceHeaderState();
   renderFileTabs();
   runAudit();
 }
@@ -1556,7 +1601,7 @@ function renderFindingsInto(containerId, report, scopePrefix) {
       <div class="finding ${escapeHtml(f.severity)}" data-rule="${escapeHtml(f.rule_id)}">
         <div class="finding-top">
           <span class="finding-title">[${escapeHtml(f.rule_id)}] ${inlineCode(f.title)}</span>
-          <span class="finding-meta">${escapeHtml(f.severity)} · ${escapeHtml(fileLabel)}:${escapeHtml(f.line)}</span>
+          <span class="finding-meta">${escapeHtml(f.severity)} · ${scopePrefix === 'aud' ? `<button type="button" class="loc-jump" title="Scroll editor to line ${escapeHtml(f.line)}" onclick="jumpToEditorLine(${escapeHtml(JSON.stringify(fileLabel))}, ${Number(f.line) || 1})">${escapeHtml(fileLabel)}:${escapeHtml(f.line)}</button>` : `${escapeHtml(fileLabel)}:${escapeHtml(f.line)}`}</span>
         </div>
         <p>${inlineCode(f.root_cause)}</p>
         <div class="fix-box">Fix: ${inlineCode(f.fix)}</div>
@@ -1743,6 +1788,11 @@ function clearAudit(message) {
   document.getElementById('scoreNum').textContent = '--';
   document.getElementById('scoreGrade').textContent = 'Grade --';
   document.getElementById('auditMeta').textContent = message;
+  const warnBanner = document.getElementById('auditWarningBanner');
+  if (warnBanner) {
+    warnBanner.textContent = '';
+    warnBanner.classList.add('hidden');
+  }
   document.getElementById('sevCounts').replaceChildren();
   document.getElementById('findingsList').replaceChildren();
   renderAccountGraph(null, []);
@@ -1787,7 +1837,17 @@ function showAudit(d) {
   document.getElementById('scoreGrade').textContent = warnings ? 'Review' : 'Grade ' + d.grade;
   const scannedCount = d.files_scanned.length;
   const timeTxt = d.elapsed_ms != null ? ` · ${d.elapsed_ms} ms` : '';
-  document.getElementById('auditMeta').textContent = `${scannedCount} file(s) · ${d.lines_scanned} LOC · ${d.total_findings} finding(s) · ${d.engine_used}${timeTxt} ${warnings}`;
+  const metaTags = [];
+  if (d.repo?.truncated || d.repo?.scope_warnings?.length || d.parse_warnings?.length) metaTags.push('Partial audit');
+  if (d.scope_warnings?.length) metaTags.push('Review required');
+  if (d.sol003_suppressed) metaTags.push('SOL-003 suppressed: ' + d.sol003_suppressed);
+  const metaTagTxt = metaTags.length ? ' · ' + metaTags.join(' · ') : '';
+  document.getElementById('auditMeta').textContent = `${scannedCount} file(s) · ${d.lines_scanned} LOC · ${d.total_findings} finding(s) · ${d.engine_used}${timeTxt}${metaTagTxt}`;
+  const warnBanner = document.getElementById('auditWarningBanner');
+  if (warnBanner) {
+    warnBanner.textContent = warnings;
+    warnBanner.classList.toggle('hidden', !warnings);
+  }
 
   const ruleTotal = (rust ? RUST_RULES : RULES).length || 13;
   const counts = d.counts;
@@ -2292,7 +2352,7 @@ async function runRpcInspect(initialFilter = '') {
 
 function rpcMarkdown(data, facts, query, checks) {
   // Keep text supplied by the RPC or the shared URL out of Markdown syntax.
-  const literal = value => String(value).replace(/[\r\n]+/g, ' ').replace(/([\\`*_{}[\]()<>#+.!|~@-])/g, '\\$1');
+  const literal = value => String(value).replace(/[\r\n]+/g, ' ').replace(/([\\`*_{}[\]()<>#!|~@])/g, '\\$1');
   const lines = ['## SolGuard Studio · ' + literal(data.kind), '',
     '- Account: ' + literal(data.address), '- Mainnet slot: ' + literal(data.slot)];
   if (data.supply_formatted) lines.push('- Supply: ' + literal(data.supply_formatted));

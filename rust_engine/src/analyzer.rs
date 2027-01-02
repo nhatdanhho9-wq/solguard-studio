@@ -92,14 +92,6 @@ fn manual_proofs(body: &str, field: &str) -> HashSet<&'static str> {
     if body.contains(&format!("accounts.{field}.lamports.borrow_mut()")) {
         proofs.insert("lamport_sink");
     }
-    let data_guard = body.contains("discriminant")
-        || body.contains("discriminator")
-        || body.contains("is_initialized");
-    if data_guard
-        && (window_has_call(body, "try_from_slice", field) || window_has_call(body, "unpack", field))
-    {
-        proofs.insert("borsh_guard");
-    }
     if proofs.contains("program_owner") && window_has_call(body, "unpack", field) {
         proofs.insert("spl_owner");
     }
@@ -1204,6 +1196,72 @@ fn replace_unchecked_field_type(snippet: &str, field_name: &str, new_ty: &str) -
     format!("{pad}pub {field_name}: {new_ty},")
 }
 
+fn rewrite_init_if_needed_single_line(line: &str) -> Option<String> {
+    let marker = "#[account(";
+    let start = line.find(marker)?;
+    let open_paren = start + marker.len() - 1;
+    let close_paren = find_matching_paren(line, open_paren)?;
+    let inner = &line[open_paren + 1..close_paren];
+    if !inner.contains("init_if_needed") {
+        return None;
+    }
+    let mut kept: Vec<String> = Vec::new();
+    for part in split_top_level(inner) {
+        let trimmed = part.trim();
+        if trimmed.is_empty() || trimmed == "mut" {
+            continue;
+        }
+        if trimmed == "init_if_needed" {
+            kept.push("init".to_string());
+        } else {
+            kept.push(trimmed.to_string());
+        }
+    }
+    Some(format!(
+        "{}{}{}",
+        &line[..open_paren + 1],
+        kept.join(", "),
+        &line[close_paren..]
+    ))
+}
+
+fn build_sol012b_fix_preview(
+    fname_file: &str,
+    pf_lines: &[String],
+    f: &ParsedField,
+    snippet: &str,
+) -> String {
+    if let Some(rewritten) = rewrite_init_if_needed_single_line(snippet) {
+        return make_unified_diff(fname_file, f.line, snippet, &[rewritten]);
+    }
+    let start_ln = f.attr_start_line.max(1);
+    let end_ln = f.line.min(pf_lines.len());
+    if start_ln > end_ln {
+        return String::new();
+    }
+    if let Some((attr_line, old_attr)) = (start_ln..=end_ln).find_map(|ln| {
+        let raw = pf_lines.get(ln - 1)?;
+        rewrite_init_if_needed_single_line(raw).map(|rewritten| (ln, (raw.clone(), rewritten)))
+    }) {
+        return make_unified_diff(fname_file, attr_line, &old_attr.0, &[old_attr.1]);
+    }
+    let span_end = f.line.saturating_sub(1).min(pf_lines.len());
+    if start_ln <= span_end {
+        let old_lines: Vec<String> = pf_lines[start_ln - 1..span_end].to_vec();
+        if old_lines.iter().any(|l| l.contains("init_if_needed")) {
+            let new_lines: Vec<String> = old_lines
+                .iter()
+                .filter(|l| l.trim().trim_end_matches(',').trim() != "mut")
+                .map(|l| l.replacen("init_if_needed", "init", 1))
+                .collect();
+            if new_lines != old_lines {
+                return make_span_diff(fname_file, start_ln, &old_lines, &new_lines);
+            }
+        }
+    }
+    String::new()
+}
+
 fn make_attr_fix_lines(
     snippet: &str,
     inline_addition: &str,
@@ -1542,6 +1600,15 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                 };
 
                 let mut proofs = manual_proofs(&related_body, &f.name);
+                if related_funcs.is_some_and(|fns| {
+                    !fns.is_empty()
+                        && fns.iter().all(|fnx| {
+                            fnx.manual_guarded_accounts.contains(&f.name)
+                                || fnx.manual_discriminant_accounts.contains(&f.name)
+                        })
+                }) {
+                    proofs.insert("borsh_guard");
+                }
                 if cpi_peers.contains(&f.name) {
                     proofs.insert("cpi_peer");
                 }
@@ -1985,22 +2052,28 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
 
                 // SOL-012B: Unsafe `init_if_needed` on custom state accounts without initialization guard
                 if has_constraint(&f.attrs, &["init_if_needed"]) {
+                    let is_token_inner = f
+                        .account_inner_ty
+                        .as_deref()
+                        .and_then(|t| t.rsplit("::").next())
+                        .is_some_and(|t| matches!(t, "TokenAccount" | "Mint"))
+                        || f.ty
+                            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                            .any(|tok| matches!(tok, "TokenAccount" | "Mint"));
                     let is_ata_or_token = f.attrs.iter().any(|a| {
                         a.kv.keys()
                             .any(|k| k.starts_with("associated_token::") || k.starts_with("token::"))
-                    }) || f.ty.contains("TokenAccount")
-                        || f.ty.contains("Mint");
+                    }) || is_token_inner;
                     if !is_ata_or_token {
                         let guarded = related_funcs
-                            .map(|fns| fns.iter().any(|fnx| fnx.has_is_initialized_guard))
+                            .map(|fns| !fns.is_empty() && fns.iter().all(|fnx| fnx.guarded_accounts.contains(&f.name)))
                             .unwrap_or(false);
                         if !guarded {
-                            let new_attr = "#[account(init, payer = authority, space = 8 + State::INIT_SPACE)]".to_string();
-                            let fix_lines = make_attr_fix_lines(
+                            let fix_preview = build_sol012b_fix_preview(
+                                fname_file,
+                                &pf.lines,
+                                f,
                                 &snippet,
-                                "",
-                                &new_attr,
-                                Some(("init_if_needed", "init")),
                             );
                             findings.push(Finding {
                                 rule_id: "SOL-012".into(),
@@ -2019,12 +2092,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                                     f.name
                                 ),
                                 fix: "Use strict `#[account(init, ...)]` or explicitly verify `require!(!account.is_initialized, ErrorCode::AlreadyInitialized)` before mutating state.".into(),
-                                fix_preview: make_unified_diff(
-                                    fname_file,
-                                    f.line,
-                                    &snippet,
-                                    &fix_lines,
-                                ),
+                                fix_preview,
                                 confidence: "HIGH".into(),
                                 attack_path: AttackPath {
                                     instruction: primary_ix.clone(),
@@ -2749,58 +2817,59 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
             }
 
             // SOL-012A: Manual Borsh try_from_slice + serialize on untyped AccountInfo without init guard
-            if !func.has_is_initialized_guard {
-                for ev in &func.manual_init_events {
-                    let is_untyped_uninit = ctx_fields
-                        .get(&ev.account_field)
-                        .map(|f| is_raw_unchecked_type(&f.ty) && !has_constraint(&f.attrs, &["init"]))
-                        .unwrap_or(false);
-                    if is_untyped_uninit {
-                        let snippet = raw_line(&pf.lines, ev.line);
-                        findings.push(Finding {
-                            rule_id: "SOL-012".into(),
-                            severity: Severity::Critical,
-                            title: format!(
-                                "Missing Initialization Guard on Manual Account Write (`{}`)",
-                                ev.account_field
-                            ),
-                            line: ev.line,
-                            col: ev.col,
-                            end_line: ev.end_line,
-                            file: fname_file.clone(),
-                            snippet: snippet.clone(),
-                            root_cause: format!(
-                                "`{}` deserializes and re-serializes raw AccountInfo `{}` without Anchor `#[account(init, ...)]` or an `is_initialized`/discriminator check, allowing attackers to re-initialize existing accounts and overwrite authority.",
-                                func.name, ev.account_field
-                            ),
-                            fix: format!(
-                                "Replace raw `AccountInfo` with `#[account(init, payer = authority, space = 8 + State::INIT_SPACE)] pub {}: Account<'info, State>,` or verify `!state.is_initialized`.",
-                                ev.account_field
-                            ),
-                            fix_preview: make_unified_diff(
-                                fname_file,
-                                ev.line,
-                                &snippet,
-                                &[
-                                    format!("require!(!{}.is_initialized, ErrorCode::AlreadyInitialized);", ev.account_field),
-                                    snippet.clone(),
-                                ],
-                            ),
-                            confidence: "HIGH".into(),
-                            attack_path: AttackPath {
-                                instruction: Some(func.name.clone()),
-                                accounts_struct: func.context_struct.clone(),
-                                vulnerable_field: Some(ev.account_field.clone()),
-                                missing_constraint: "#[account(init, ...)] or !is_initialized check".into(),
-                                exploit_steps: vec![
-                                    format!("Attacker calls `{}` targeting an already-initialized victim `{}` account.", func.name, ev.account_field),
-                                    "Handler overwrites authority/state and serializes back without checking prior initialization.".into(),
-                                    "Attacker assumes full control over the victim's existing account.".into(),
-                                ],
-                                impact: "Re-initialization takeover of existing protocol/user accounts.".into(),
-                            },
-                        });
-                    }
+            for ev in &func.manual_init_events {
+                if func.manual_guarded_accounts.contains(&ev.account_field) {
+                    continue;
+                }
+                let is_untyped_uninit = ctx_fields
+                    .get(&ev.account_field)
+                    .map(|f| is_raw_unchecked_type(&f.ty) && !has_constraint(&f.attrs, &["init"]))
+                    .unwrap_or(false);
+                if is_untyped_uninit {
+                    let snippet = raw_line(&pf.lines, ev.line);
+                    findings.push(Finding {
+                        rule_id: "SOL-012".into(),
+                        severity: Severity::Critical,
+                        title: format!(
+                            "Missing Initialization Guard on Manual Account Write (`{}`)",
+                            ev.account_field
+                        ),
+                        line: ev.line,
+                        col: ev.col,
+                        end_line: ev.end_line,
+                        file: fname_file.clone(),
+                        snippet: snippet.clone(),
+                        root_cause: format!(
+                            "`{}` deserializes and re-serializes raw AccountInfo `{}` without Anchor `#[account(init, ...)]` or an `is_initialized`/discriminator check, allowing attackers to re-initialize existing accounts and overwrite authority.",
+                            func.name, ev.account_field
+                        ),
+                        fix: format!(
+                            "Replace raw `AccountInfo` with `#[account(init, payer = authority, space = 8 + State::INIT_SPACE)] pub {}: Account<'info, State>,` or verify `!state.is_initialized`.",
+                            ev.account_field
+                        ),
+                        fix_preview: make_unified_diff(
+                            fname_file,
+                            ev.line,
+                            &snippet,
+                            &[
+                                format!("require!(!{}.is_initialized, ErrorCode::AlreadyInitialized);", ev.account_field),
+                                snippet.clone(),
+                            ],
+                        ),
+                        confidence: "HIGH".into(),
+                        attack_path: AttackPath {
+                            instruction: Some(func.name.clone()),
+                            accounts_struct: func.context_struct.clone(),
+                            vulnerable_field: Some(ev.account_field.clone()),
+                            missing_constraint: "#[account(init, ...)] or !is_initialized check".into(),
+                            exploit_steps: vec![
+                                format!("Attacker calls `{}` targeting an already-initialized victim `{}` account.", func.name, ev.account_field),
+                                "Handler overwrites authority/state and serializes back without checking prior initialization.".into(),
+                                "Attacker assumes full control over the victim's existing account.".into(),
+                            ],
+                            impact: "Re-initialization takeover of existing protocol/user accounts.".into(),
+                        },
+                    });
                 }
             }
         }

@@ -283,6 +283,9 @@ class TestCIReview(unittest.TestCase):
             r"^        run: \|\n((?:          .*\n)+)", workflow, re.M)]
         for script in ROOT.glob("*.py"):
             shutil.copyfile(script, self.repo / script.name)
+        guard_policy = self.repo / "rust_engine/src/init_guard.json"
+        guard_policy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "rust_engine/src/init_guard.json", guard_policy)
         guard = "    #[account(signer)]\n"
         guarded = FIXTURE.read_text().replace(" -= amount;", " = amount;").replace(
             "    pub authority: Signer<'info>,", guard + "    pub authority: AccountInfo<'info>,")
@@ -316,6 +319,9 @@ class TestCIReview(unittest.TestCase):
         scan, review = commands("solguard-pr-review.yml")
         for script in ROOT.glob("*.py"):
             shutil.copyfile(script, self.repo / script.name)
+        guard_policy = self.repo / "rust_engine/src/init_guard.json"
+        guard_policy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "rust_engine/src/init_guard.json", guard_policy)
         # A root crate without programs/, an existing HIGH, and a deliberately insecure fixture.
         root_lib = self.repo / "lib.rs"
         root_lib.write_bytes(FIXTURE.read_bytes())

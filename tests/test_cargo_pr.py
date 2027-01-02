@@ -69,6 +69,9 @@ class CargoPR(unittest.TestCase):
             r"^        run: \|\n((?:          .*\n)+)", workflow, re.M)]
         for script in ROOT.glob("*.py"):
             shutil.copyfile(script, self.repo / script.name)
+        guard_policy = self.repo / "rust_engine/src/init_guard.json"
+        guard_policy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "rust_engine/src/init_guard.json", guard_policy)
         self.manifest.write_text(WORKSPACE + PROFILE.replace("true", "false"))
         head = self.commit()
         self.assertEqual(self.command("git", "diff", "--name-only", self.base, head), "Cargo.toml\n")

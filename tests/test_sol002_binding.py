@@ -84,12 +84,11 @@ pub struct Update<'info> {
     pub payer: Signer<'info>,
 }
 #[account]
-pub struct Vault { pub authority: Pubkey, pub enabled: bool }
+pub struct Vault { pub authority: Pubkey, pub is_initialized: bool }
 #[account]
 pub struct Profile { pub authority: Pubkey }
 pub fn update(ctx: Context<Update>) -> Result<()> {
-    let _ = ctx.accounts.vault.enabled;
-    let _ = ctx.accounts.vault.is_initialized;
+    require!(!ctx.accounts.vault.is_initialized, ProgramError::AccountAlreadyInitialized);
     Ok(())
 }
 """
@@ -228,7 +227,7 @@ pub struct Update<'info> {
 #[account]
 pub struct Vault { pub authority: Pubkey, pub is_initialized: bool }
 pub fn update(ctx: Context<Update>) -> Result<()> {
-    let _ = ctx.accounts.vault.is_initialized;
+    require!(!ctx.accounts.vault.is_initialized, ProgramError::AccountAlreadyInitialized);
     Ok(())
 }
 """

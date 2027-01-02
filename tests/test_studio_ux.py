@@ -54,6 +54,12 @@ class StudioUX(unittest.TestCase):
                 for button in ("#btnLoadMultiFile", "#fileTabsBar button:last-child", "#btnLoadVuln"):
                     page.click(button)
                     self.assertEqual(gutter.locator("div").count(), editor.input_value().count("\n") + 1)
+                # Clicking a finding location scrolls the editor directly to the cited line.
+                page.locator("#findingsList .loc-jump").first.click()
+                page.wait_for_function("""() => {
+                    const e = document.querySelector('#code'), g = document.querySelector('#lineNumbers');
+                    return e.scrollTop > 0 && g.scrollTop === e.scrollTop;
+                }""")
                 editor.fill(("one\n\n" + "wrap " * 35 + "\n") * 22)
                 editor.press("Control+End")
                 editor.press("Enter")
@@ -266,6 +272,8 @@ class StudioUX(unittest.TestCase):
                 page.click("#rpcCopy")
                 expect(page.locator("#rpcFeedback")).to_have_text("Markdown copied")
                 markdown = page.evaluate("navigator.clipboard.readText()")
+                self.assertIn("## SolGuard Studio · Token-2022 Mint", markdown)
+                self.assertNotIn("Token\\-2022", markdown)
                 self.assertIn("\n### Visible checks (1)\n", markdown)
                 self.assertIn("Freeze authority", markdown)
                 self.assertNotIn("Mint authority active", markdown)

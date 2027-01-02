@@ -867,12 +867,16 @@ pub struct AuthState {
                     """() => {
                         const cards = [...document.querySelectorAll('#rulesCatalogGrid .rule-item')].map(el => {
                             const r = el.getBoundingClientRect();
+                            const idRect = el.querySelector('.rule-id').getBoundingClientRect();
+                            const badgeRect = el.querySelector('.rule-item-head .badge').getBoundingClientRect();
                             return {
                                 id: (el.querySelector('.rule-id')?.textContent || '').trim().split(/\\s+/)[0],
                                 left: r.left,
                                 top: r.top,
                                 right: r.right,
                                 bottom: r.bottom,
+                                badgeTopDelta: Math.abs(badgeRect.top - idRect.top),
+                                badgeLeftOfIdRight: badgeRect.left < idRect.right - 1,
                             };
                         });
                         const overlaps = [];
@@ -893,6 +897,8 @@ pub struct AuthState {
                 self.assertEqual(geometry["overlaps"], [], geometry)
                 self.assertEqual(geometry["clipped"], [], geometry)
                 for card in geometry["cards"]:
+                    self.assertLessEqual(card["badgeTopDelta"], 4, card)
+                    self.assertFalse(card["badgeLeftOfIdRight"], card)
                     self.assertGreaterEqual(card["left"], -0.5, card)
                     self.assertLessEqual(card["right"], width + 1, card)
 

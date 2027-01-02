@@ -17,6 +17,7 @@ MODULES = (
     "patch_suggester.py",
     "rust_engine_bridge.py",
     "rust_ast.py",
+    "rust_engine/src/init_guard.json",
 )
 
 
@@ -49,6 +50,7 @@ class TestVsixBundlesAuditor(unittest.TestCase):
             checkout = staging / "checkout"
             checkout.mkdir()
             for name in MODULES:
+                (checkout / name).parent.mkdir(parents=True, exist_ok=True)
                 (checkout / name).write_text(f"# {name}\n", encoding="utf-8")
             script = r"""
 const fs = require('fs');

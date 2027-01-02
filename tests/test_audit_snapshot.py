@@ -230,8 +230,12 @@ class StudioSnapshot(unittest.TestCase):
         for non_rust in ("hello world this is not rust", "// only a comment\n/* nothing here */"):
             with self.subTest(text=non_rust[:24]):
                 p.fill("#code", non_rust)
+                expect(p.locator("#btnLoadVuln")).to_have_attribute("aria-pressed", "false")
+                expect(p.locator("#fname")).to_contain_text("edited")
                 p.click("#btnRunAudit")
                 expect(self.meta).to_contain_text("Review required")
+                expect(p.locator("#auditWarningBanner")).to_be_visible()
+                expect(p.locator("#auditWarningBanner")).to_contain_text("Review required")
                 expect(p.locator("#scoreNum")).to_have_text("--")
                 expect(p.locator("#scoreGrade")).to_have_text("Review")
                 expect(p.locator("#sevCounts")).not_to_contain_text("PASSED")

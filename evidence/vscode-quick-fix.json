@@ -1,16 +1,16 @@
 {
-  "utc": "2027-01-02T10:21:47.113137+00:00",
+  "utc": "2027-01-02T11:00:39.570459+00:00",
   "vscode": "1.151.1",
   "version": "2.0.0",
   "engine": "python",
-  "vsix_sha256": "b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+  "vsix_sha256": "9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
   "installed": {
-    "extension/auditor.py": "1ebc2457c3315240efb2b3eb1ede65810ddf8c0f273ca05d9075dc0bb879a05b",
+    "extension/auditor.py": "c5adb097ca9f4ecd1a1c6c710b60609699f464cf4304fcd196bd5fdcc9249917",
     "extension/out/codeActions.js": "4d00f52d86e7330957077422fba6cbde5a5a978796ab0fea08e07379d6c4f429",
     "extension/out/extension.js": "2a38ba877f4ecd1ee8b409e0446d22bf9c099b23f45c840552a7098f5253971c",
     "extension/out/hover.js": "3537189280a833d08e1834db9cec77b7e04bd72d2f1fa96ee22e8bc8db97fd51",
     "extension/out/scanner.js": "f8d3fda0c7f22c40e7e3fd45f23035687625e57dbf1ec68d2860af44b6bef9b8",
-    "extension/patch_suggester.py": "34bea10372237f639b7a407762dbecc22edb1b4fdb1a950d382e5b462a7c7c60",
+    "extension/patch_suggester.py": "44ab4887329abf87c34e92d83bfaa337ee1bde7e2957015a6e3a4294202071aa",
     "extension/rust_ast.py": "d04e3686094214d566e9846466e536291112d23fc83cbe33498629188c7a97cb",
     "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23"
   },
@@ -37,12 +37,12 @@
   "screenshots": {
     "vscode-ready-1440x900.png": "d48a4e40d8822a44c41df49e2cf56b7a9a04006d8002759689a57719223bee57",
     "vscode-installed-1440x900.png": "0cb94895268d5e47b42908e38c12380e945643ef1f092c3a140786a9a3182c27",
-    "vscode-hover-1440x900.png": "7729e6753952c45833fdc4881611f57e215b410c788205a8647e36142aa64e56",
+    "vscode-hover-1440x900.png": "92cbcf7535ecefa427ce81c080d0ef8d5e207b7f63640528f5804d8d45905e45",
     "vscode-quick-fix-1440x900.png": "b37b6d9a54277648f7abd12aab9278b811b0c397fdc6908d8625f458e7821384",
     "vscode-fixed-1440x900.png": "e30ebaffe87558e443cf1678b22c30a65a64ceca41d7b73118f90c387a3d1be3"
   },
   "preview_diff": {
-    "utc": "2027-01-02T10:21:47.113137+00:00",
+    "utc": "2027-01-02T11:00:39.570459+00:00",
     "rule_id": "SOL-003",
     "file": "vulnerable_vault.rs",
     "line": 14,
@@ -100,16 +100,16 @@
       }
     ]
   },
-  "vsix_bytes": 97027,
+  "vsix_bytes": 101163,
   "unsaved_edit": {
-    "utc": "2027-01-02T10:21:43.975089+00:00",
+    "utc": "2027-01-02T11:00:36.457766+00:00",
     "rule_id": "SOL-003",
     "file": "vulnerable_vault.rs",
     "line": 14,
     "status": "verified",
     "stale_quick_fix_disabled": true,
     "reaudit_offered": true,
-    "vsix_sha256": "b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+    "vsix_sha256": "9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
     "screenshots": {
       "vscode-quick-fix-unsaved-1440x900.png": "d175d1818514119ea3da48ef3f1446001c08d2b1dc2f262f526d5fa20a458e17"
     }
@@ -122,20 +122,20 @@
     "vscode-workspace-review-1440x900.png"
   ],
   "file_review": {
-    "utc": "2027-01-02T10:21:45.833541+00:00",
+    "utc": "2027-01-02T11:00:38.291522+00:00",
     "file": "review_scope.rs",
     "status": "verified",
     "status_bar_text": "SolGuard: Review \u00b7 scope unconfirmed",
     "diagnostic_text": "[REVIEW] review_scope.rs \u2014 Rust scope could not be confirmed (no complete Rust declaration recognized). Check the source or rerun with Rust syn.\nSolGuard\nSOL-REVIEW\n[Ln 1, Col 1]",
     "problems_warning_visible": true,
     "clean_or_100_absent": true,
-    "vsix_sha256": "b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+    "vsix_sha256": "9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
     "screenshots": {
-      "vscode-file-review-1440x900.png": "7ea3213b6f9471c9305545d067a85057b1696ae2ae3cf413d8b08a6cda0e94e8"
+      "vscode-file-review-1440x900.png": "7611fac4e97352174371d1d0eb11c9fdee10090da94369b6b2e3bcf22752efe2"
     }
   },
   "workspace_review": {
-    "utc": "2027-01-02T10:21:47.113137+00:00",
+    "utc": "2027-01-02T11:00:39.570459+00:00",
     "file": "review_scope.rs",
     "status": "verified",
     "status_bar_text": "SolGuard Workspace: Review (12 issue(s) \u00b7 scope unconfirmed)",
@@ -143,7 +143,7 @@
     "notification_text": "SolGuard Workspace REVIEW (2 Rust file(s), 12 finding(s)): REVIEW \u2014 review_scope.rs \u2014 Rust scope could not be confirmed (no complete Rust declaration recognized). Check the source or rerun with Rust syn.",
     "problems_warning_visible": true,
     "clean_or_100_absent": true,
-    "vsix_sha256": "b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+    "vsix_sha256": "9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
     "screenshots": {
       "vscode-workspace-review-1440x900.png": "8baa8d07c0a48afc3f3ba9774b2d191780e628bc74f4ffbe8460c1964decaece"
     }
@@ -161,6 +161,6 @@
       "close_vault",
       "gpu_triage"
     ],
-    "note": "Baseline installed/saved-Quick-Fix/Anchor-build captures are archived from 299396794e7c; the live RTX 3060 GPU WebviewPanel capture is archived honestly under its original VSIX 7182ecfc3f5c (never relabeled). Ready, hover, preview diff, unsaved-edit stale guard, File REVIEW, and Workspace REVIEW were freshly captured in VS Code 1.151.1 on the current VSIX b119773d0daa."
+    "note": "Baseline installed/saved-Quick-Fix/Anchor-build captures are archived from 299396794e7c; the live RTX 3060 GPU WebviewPanel capture is archived honestly under its original VSIX 7182ecfc3f5c (never relabeled). Ready, hover, preview diff, unsaved-edit stale guard, File REVIEW, and Workspace REVIEW were freshly captured in VS Code 1.151.1 on the current VSIX 9e1b97bb9674."
   }
 }

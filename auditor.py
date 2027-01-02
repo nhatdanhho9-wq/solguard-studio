@@ -2,7 +2,9 @@
 """SolGuard — Deterministic Static Security Auditor for Solana Anchor (Rust) Programs."""
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 import re
 import tomllib
 from typing import Any, Dict, List, Optional, Tuple
@@ -448,9 +450,6 @@ def _manual_account_proofs(fname: str, fn_blob: str) -> set:
         proofs.add("address")
     if re.search(rf"{acct}\.lamports\.borrow_mut\(\)", fn_blob):
         proofs.add("lamport_sink")
-    window = rf"(?:try_from_slice|unpack)\s*\(\s*&[^)]*{acct}"
-    if re.search(window, fn_blob) and re.search(r"\b(?:discriminant|discriminator|is_initialized)\b", fn_blob):
-        proofs.add("borsh_guard")
     if "program_owner" in proofs and re.search(rf"unpack\s*\(\s*&[^)]*{acct}", fn_blob):
         proofs.add("spl_owner")
     if (
@@ -592,8 +591,171 @@ def _inline_pinned_invoke(call_text: str, fn_body: str, ctx_fields: Optional[Dic
     return _program_arg_pinned(args[0], prefix, ctx_fields)
 
 
-def _has_init_guard(fn_blob: str) -> bool:
-    return bool(re.search(r"\b(?:is_initialized|discriminator)\b", fn_blob))
+# Both front ends normalize an account-bound condition to "$" and consult
+# this same polarity table. The standalone CLI needs no compiled scanner.
+_INIT_GUARD = json.loads((Path(__file__).resolve().parent / "rust_engine/src/init_guard.json").read_text())
+_READONLY_GUARD_METHODS = frozenset({"key", "as_ref", "to_bytes", "len", "is_empty", "clone", "copied"})
+
+
+def _find_balanced_close(text: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        ch = text[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _compact_guard_expr(expr: str) -> str:
+    return re.sub(r"\s+", "", _strip_outer_parens(expr))
+
+
+def _is_pure_readonly_let_rhs(rhs: str) -> bool:
+    if not rhs or any(bad in rhs for bad in ("=", "{", "}", "&mut", "borrow_mut", "serialize")):
+        return False
+    if re.fullmatch(r"(?:\d+[A-Za-z0-9_]*|true|false)", rhs):
+        return True
+    if not re.fullmatch(r"[&*!]?[A-Za-z_][\w:]*(?:\.[A-Za-z_]\w*(?:\(\))?)*", rhs):
+        return False
+    for method in re.findall(r"\.([A-Za-z_]\w*)\(\)", rhs):
+        if method not in _READONLY_GUARD_METHODS:
+            return False
+    return True
+
+
+def _discriminant_guarded_field(
+    kind: str, condition: str, manual_aliases: Dict[str, str]
+) -> Optional[str]:
+    if "&&" in condition or "||" in condition:
+        return None
+    sep = {"reject_if": "!=", "require": "==", "require_eq": ","}.get(kind)
+    if not sep or sep not in condition:
+        return None
+    lhs, rhs = condition.split(sep, 1)
+    if not lhs or not rhs or lhs == rhs or lhs in ("true", "false") or rhs in ("true", "false"):
+        return None
+    for side in (lhs, rhs):
+        if "." in side:
+            base, member = side.rsplit(".", 1)
+            if member in ("discriminant", "discriminator") and base in manual_aliases:
+                return manual_aliases[base]
+    return None
+
+
+def _analyze_init_guards(fn_blob: str) -> Tuple[set, set, set]:
+    """Accept unconditional, pre-write rejection of an initialized or mismatched target."""
+    init_if_needed: set = set()
+    manual_init: set = set()
+    manual_discriminant: set = set()
+    init_aliases: Dict[str, str] = {}
+    manual_aliases: Dict[str, str] = {}
+    rest = fn_blob.strip()
+    while rest:
+        m_let = re.match(r"^let\s+(?:mut\s+)?(\w+)\s*(?::[^=;{}]+)?=\s*([^;{}]+);", rest)
+        if m_let:
+            name, raw_rhs = m_let.groups()
+            if name in ("ctx", "_"):
+                break
+            rhs = re.sub(r"\s+", "", raw_rhs)
+            init_aliases.pop(name, None)
+            manual_aliases.pop(name, None)
+            m_manual = re.fullmatch(
+                r"[\w:]+::try_from_slice\(&ctx\.accounts\.(\w+)\.(?:data\.borrow\(\)|try_borrow_data\(\)\?)\)(?:\?|\.unwrap\(\))?",
+                rhs,
+            )
+            m_init = re.fullmatch(r"(?:&mut|&)?ctx\.accounts\.(\w+)", rhs)
+            if m_manual:
+                manual_aliases[name] = m_manual.group(1)
+            elif m_init:
+                init_aliases[name] = m_init.group(1)
+            elif not _is_pure_readonly_let_rhs(rhs):
+                break
+            rest = rest[m_let.end():].lstrip()
+            continue
+
+        kind = ""
+        condition = ""
+        m_if = re.match(r"^if(?:\s+|(?=[(!]))", rest)
+        m_mac = re.match(r"^(require(?:_eq|_neq)?)\s*!\s*\(", rest)
+        if m_if:
+            brace = rest.find("{")
+            semi = rest.find(";")
+            if brace == -1 or (semi != -1 and semi < brace):
+                break
+            close_brace = _find_balanced_close(rest, brace, "{", "}")
+            if close_brace == -1:
+                break
+            after_if = rest[close_brace + 1:].lstrip()
+            if re.match(r"^else\b", after_if):
+                break
+            inner = rest[brace + 1:close_brace].strip()
+            if inner.endswith(";"):
+                inner = inner[:-1].strip()
+            m_ret = re.match(r"^return\s+(?:Err|err\s*!)\s*\(", inner)
+            if not m_ret:
+                break
+            close_ret = _find_balanced_close(inner, m_ret.end() - 1, "(", ")")
+            if close_ret != len(inner) - 1:
+                break
+            kind = "reject_if"
+            condition = _compact_guard_expr(rest[2:brace])
+            rest = after_if
+        elif m_mac:
+            close_mac = _find_balanced_close(rest, m_mac.end() - 1, "(", ")")
+            if close_mac == -1:
+                break
+            tail = rest[close_mac + 1:].lstrip()
+            if not tail.startswith(";"):
+                break
+            kind = m_mac.group(1)
+            args = _split_top_level_commas(rest[m_mac.end():close_mac])
+            count = 1 if kind == "require" else 2
+            if len(args) < count + 1:
+                break
+            condition = ",".join(_compact_guard_expr(a) for a in args[:count])
+            rest = tail[1:].lstrip()
+        else:
+            break
+
+        disc_field = _discriminant_guarded_field(kind, condition, manual_aliases)
+        if disc_field:
+            manual_discriminant.add(disc_field)
+
+        for form in _INIT_GUARD[kind]:
+            prefix, suffix = form.split("$", 1)
+            if not (condition.startswith(prefix) and condition.endswith(suffix)):
+                continue
+            end_pos = len(condition) - len(suffix) if suffix else len(condition)
+            path = condition[len(prefix):end_pos]
+            if "." not in path:
+                continue
+            base, flag = path.rsplit(".", 1)
+            if flag not in _INIT_GUARD["flags"]:
+                continue
+            if base in manual_aliases:
+                manual_init.add(manual_aliases[base])
+            elif base in init_aliases:
+                init_if_needed.add(init_aliases[base])
+            elif base.startswith("ctx.accounts."):
+                field = base[len("ctx.accounts."):]
+                if re.fullmatch(r"\w+", field):
+                    init_if_needed.add(field)
+    return init_if_needed, manual_init, manual_discriminant
+
+
+def _has_init_guard(fn_blob: str, account: str, *, manual: bool = False) -> bool:
+    """Accept unconditional, pre-write rejection of an initialized target."""
+    init_set, manual_set, _ = _analyze_init_guards(fn_blob)
+    return account in (manual_set if manual else init_set)
+
+
+def _has_borsh_guard(fn_blob: str, account: str) -> bool:
+    _, manual_set, disc_set = _analyze_init_guards(fn_blob)
+    return account in manual_set or account in disc_set
 
 
 def _manual_rewrite_accounts(fn_blob: str) -> List[str]:
@@ -1235,6 +1397,7 @@ def _collect_findings_for_source(
     # SOL-001/002/004A/007/010/011/013 (per-struct and per-field)
     for st in parsed["accounts_structs"]:
         related_fns = _funcs_for_struct(parsed, st["name"])
+        init_handlers = ctx.get("handlers_by_context", {}).get(st["name"], related_fns)
         related_blob = "\n".join(fn.get("body") or "" for fn in related_fns)
         field_map = {sf["name"]: sf for sf in st["fields"]}
         cpi_peers: set = set()
@@ -1257,6 +1420,8 @@ def _collect_findings_for_source(
             snippet = f.get("raw") or _raw_line(raw_lines, line)
 
             proofs = _manual_account_proofs(fname, related_blob)
+            if init_handlers and all(_has_borsh_guard(fn.get("body") or "", fname) for fn in init_handlers):
+                proofs.add("borsh_guard")
             if fname in cpi_peers:
                 proofs.add("cpi_peer")
             if fname in cpi_auths:
@@ -1279,6 +1444,23 @@ def _collect_findings_for_source(
                     "snippet": snippet,
                     "root_cause": f"`{fname}` is declared as `{ftype}` without `Signer<'info>` or `#[account(signer)]`. Any caller can pass an arbitrary public key without signing.",
                     "fix": f"Replace with `pub {fname}: Signer<'info>,` to enforce cryptographic Ed25519 signature validation.",
+                })
+
+            # SOL-012B applies to every handler sharing this account context.
+            if (_has_constraint(attrs, "init_if_needed")
+                    and not any(key.startswith(("associated_token::", "token::"))
+                                for attr in attrs for key in attr.get("kv", {}))
+                    and not re.search(r"\b(?:TokenAccount|Mint)\b", ftype)
+                    and (not init_handlers or not all(_has_init_guard(fn["body"], fname) for fn in init_handlers))):
+                findings.append({
+                    "rule_id": "SOL-012",
+                    "severity": "CRITICAL",
+                    "title": f"Re-Initialization Risk via `init_if_needed` on `{st['name']}.{fname}`",
+                    "line": line,
+                    "file": filename,
+                    "snippet": snippet,
+                    "root_cause": f"`{fname}` permits reuse of existing state without a verified rejection of initialized accounts.",
+                    "fix": "Use strict `init` or reject initialized state before writing and set the initialization flag.",
                 })
 
             # SOL-002: Mutable Account<'info, T> without a signer binding.
@@ -1489,28 +1671,29 @@ def _collect_findings_for_source(
         # SOL-012: manual Borsh rewrite of an untyped account with no init guard
         if fn and fn_key not in init_rewrite_emitted and "try_from_slice" in code:
             init_rewrite_emitted.add(fn_key)
-            if not _has_init_guard(fn_body):
-                for acct in _manual_rewrite_accounts(fn_body):
-                    field = ctx_fields.get(acct)
-                    if field is None:
-                        for st in local_structs:
-                            field = next((sf for sf in st["fields"] if sf["name"] == acct), None)
-                            if field is not None:
-                                break
-                    if not field or not _is_raw_untyped_account(field.get("ty", "")):
-                        continue
-                    if _has_constraint(field.get("attrs", []), "init"):
-                        continue
-                    findings.append({
-                        "rule_id": "SOL-012",
-                        "severity": "CRITICAL",
-                        "title": f"Missing Initialization Guard on Manual Account Write (`{acct}`)",
-                        "line": idx,
-                        "file": filename,
-                        "snippet": snippet,
-                        "root_cause": f"`{fn['name']}` deserializes and re-serializes raw AccountInfo `{acct}` without Anchor `#[account(init, ...)]` or an `is_initialized` / discriminator check, so a caller can overwrite an existing account's authority.",
-                        "fix": f"Use `#[account(init, payer = authority, space = 8 + State::INIT_SPACE)] pub {acct}: Account<'info, State>,` or reject already-initialized accounts before writing.",
-                    })
+            for acct in _manual_rewrite_accounts(fn_body):
+                if _has_init_guard(fn_body, acct, manual=True):
+                    continue
+                field = ctx_fields.get(acct)
+                if field is None:
+                    for st in local_structs:
+                        field = next((sf for sf in st["fields"] if sf["name"] == acct), None)
+                        if field is not None:
+                            break
+                if not field or not _is_raw_untyped_account(field.get("ty", "")):
+                    continue
+                if _has_constraint(field.get("attrs", []), "init"):
+                    continue
+                findings.append({
+                    "rule_id": "SOL-012",
+                    "severity": "CRITICAL",
+                    "title": f"Missing Initialization Guard on Manual Account Write (`{acct}`)",
+                    "line": idx,
+                    "file": filename,
+                    "snippet": snippet,
+                    "root_cause": f"`{fn['name']}` deserializes and re-serializes raw AccountInfo `{acct}` without Anchor `#[account(init, ...)]` or an `is_initialized` / discriminator check, so a caller can overwrite an existing account's authority.",
+                    "fix": f"Use `#[account(init, payer = authority, space = 8 + State::INIT_SPACE)] pub {acct}: Account<'info, State>,` or reject already-initialized accounts before writing.",
+                })
 
         # SOL-003: Unchecked arithmetic on financial state variable
         if FINANCIAL_VAR_RE.search(code) and (arith := ARITH_ASSIGN_RE.search(code)) and not CHECKED_ARITH_RE.search(code):
@@ -1939,6 +2122,7 @@ def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None
     ctx: Dict[str, Any] = {
         "seen_seeds": {},
         "structs_by_name": {},
+        "handlers_by_context": {},
     }
     parsed_map: Dict[str, Dict[str, Any]] = {}
     lines_by_file: Dict[str, List[str]] = {}
@@ -1949,6 +2133,10 @@ def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None
         parsed_map[filename] = parsed
         lines_by_file[filename] = parsed["lines"]
         total_lines += len(parsed["lines"])
+        for fn in parsed["functions"]:
+            context = _extract_context_struct_name(fn)
+            if context:
+                ctx["handlers_by_context"].setdefault(context, []).append(fn)
         for st in parsed["accounts_structs"]:
             ctx["structs_by_name"][st["name"]] = {f["name"]: f for f in st["fields"]}
 

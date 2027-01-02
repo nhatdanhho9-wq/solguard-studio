@@ -5,8 +5,8 @@
   "assets": {
     "/": {
       "path": "index.html",
-      "local_bytes": 121888,
-      "local_sha256": "750d7c5aa9f402f9439ae71b30b118d1517a2ff2ca5dce1455be807ffd0ecee6",
+      "local_bytes": 124711,
+      "local_sha256": "c6a97a9ef194e28acfa022c05bf1ff8aee50eb098083a933f89bbe64f47033be",
       "matches_capture": false
     },
     "/inspector": {
@@ -23,8 +23,8 @@
     },
     "/downloads/solguard-vscode-2.0.0.vsix": {
       "path": "vscode-extension/solguard-vscode-2.0.0.vsix",
-      "local_bytes": 97027,
-      "local_sha256": "b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+      "local_bytes": 101163,
+      "local_sha256": "9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
       "matches_capture": false
     }
   }

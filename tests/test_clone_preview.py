@@ -46,10 +46,13 @@ class ClonePreview(unittest.TestCase):
             run(origin, "git", "init", "-q")
             for script in ROOT.glob("*.py"):
                 shutil.copyfile(script, origin / script.name)
+            guard_policy = origin / "rust_engine/src/init_guard.json"
+            guard_policy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "rust_engine/src/init_guard.json", guard_policy)
             source = origin / "lib.rs"
             for rev in ("first", "second"):
                 source.write_text(f"fn {rev}() {{}}\n")
-                run(origin, "git", "add", "--", "*.py", "lib.rs")
+                run(origin, "git", "add", "--", "*.py", "rust_engine/src/init_guard.json", "lib.rs")
                 run(origin, "git", "-c", "user.name=Tests", "-c", "user.email=test@example.org",
                     "commit", "-qm", rev)
                 if rev == "first":

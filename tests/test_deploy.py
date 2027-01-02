@@ -71,7 +71,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), getattr(module, sys.argv[2])) as serv
                         self.assertEqual(int(response.headers["Content-Length"]), len(original))
                         self.assertEqual(response.headers["Cache-Control"], "no-store")
                         self.assertEqual(response.read(), original if method == "GET" else b"")
-                for state in ("extension/patch_suggester.py", "extension/out/extension.js",
+                for state in ("extension/rust_engine/src/init_guard.json", "extension/patch_suggester.py", "extension/out/extension.js",
                               "extension/package.json", "manifest", "missing_types", "truncated", "missing"):
                     if state == "truncated":
                         candidate.write_bytes(b"PK")
@@ -107,7 +107,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), getattr(module, sys.argv[2])) as serv
         required = {*ASSETS.values(), "vsix_release.py", "vscode-extension/out/*.js",
                     "vscode-extension/package.json", "server.py", "rust_engine_bridge.py", "auditor.py",
                     "github_auditor.py", "gpu_triage.py", "patch_suggester.py", "rpc_inspector.py",
-                    "rust_ast.py", "solguard_cli.py", "test_solguard.py", "benchmark/results.json",
+                    "rust_ast.py", "rust_engine/src/init_guard.json", "solguard_cli.py", "test_solguard.py", "benchmark/results.json",
                     "benchmark/cases/", "benchmark/external/external_comparison.json",
                     "demo_submission/real_world_audit_results.json"}
         self.assertFalse(required - inputs, required - inputs)

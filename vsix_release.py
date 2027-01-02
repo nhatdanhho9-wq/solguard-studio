@@ -25,7 +25,7 @@ def read_vsix(path: Path) -> bytes | None:
             for name in ("package.json", "out/extension.js", "out/scanner.js", "out/codeActions.js", "out/hover.js"):
                 if package.read("extension/" + name) != (EXTENSION / name).read_bytes():
                     return None
-            for name in ("auditor.py", "patch_suggester.py", "rust_engine_bridge.py", "rust_ast.py"):
+            for name in ("auditor.py", "patch_suggester.py", "rust_engine_bridge.py", "rust_ast.py", "rust_engine/src/init_guard.json"):
                 if package.read("extension/" + name) != (ROOT / name).read_bytes():
                     return None
             metadata = json.loads(package.read("extension/package.json"))

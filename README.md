@@ -134,7 +134,7 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --fix-preview --a
 | Rule ID | Engine | Severity | Vulnerability Class | What SolGuard Checks |
 | --- | --- | --- | --- | --- |
 | `SOL-001` | Python + Rust `syn` | CRITICAL | Missing Signer Verification | `authority`/`admin`/`owner`/`signer`/`payer` as `AccountInfo`/`UncheckedAccount` without `Signer<'info>` or `#[account(signer)]`. |
-| `SOL-002` | Python + Rust `syn` | CRITICAL | Missing Ownership / `has_one` Constraint | Mutable `Account<'info, T>` lacking `has_one`, `seeds`, `constraint`, `close`, or `init`. |
+| `SOL-002` | Python + Rust `syn` | CRITICAL | Missing Ownership / `has_one` Constraint | Mutable `Account<'info, T>` (including `init_if_needed`) lacking a signer-bound `has_one`, `address`, `seeds`, `constraint`, `close`, or bare `init`. |
 | `SOL-003` | Python + Rust `syn` | HIGH | Unchecked Financial Arithmetic | Raw `+`/`-`/`*` assignments and compound `+=`/`-=`/`*=`/`/=` on financial variables without `checked_*`/`saturating_*`. |
 | `SOL-004` | Python + Rust `syn` | HIGH | Arbitrary CPI / Program Spoofing | Untyped program `AccountInfo`/`UncheckedAccount` without `address = ...`, or raw `invoke()`/`invoke_signed()` without typed `CpiContext::new`. |
 | `SOL-005` | Python + Rust `syn` | HIGH | Non-Canonical PDA Derivation | `Pubkey::create_program_address` called without `find_program_address`. |
@@ -144,7 +144,7 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --fix-preview --a
 | `SOL-009` | Python + Rust `syn` | HIGH | Unsafe CPI Signer Propagation | `CpiContext::new_with_signer` / `invoke_signed` targeting an untyped program account or using caller-supplied seed/bump parameters. |
 | `SOL-010` | Python + Rust `syn` | HIGH | PDA Missing `bump` or Seed Collision | `#[account(seeds = [...])]` missing `bump`, mint-only `with_signer` PDA sharing, or duplicate unscoped seeds. |
 | `SOL-011` | Python + Rust `syn` | HIGH | Duplicate Mutable Accounts | Multiple mutable `Account<'info, T>` of identical type lacking inequality constraint (`a.key() != b.key()`). |
-| `SOL-012` | Python + Rust `syn` | CRITICAL | Account Reinitialization | Unchecked `AccountInfo` initialization without Anchor `init` or `is_initialized` guard. |
+| `SOL-012` | Python + Rust `syn` | CRITICAL | Account Reinitialization | Manual `AccountInfo` Borsh rewrites or custom-state `#[account(init_if_needed)]` without a polarity-verified `is_initialized`/discriminator guard rejecting already-initialized accounts before writing. |
 | `SOL-013` | Python + Rust `syn` | HIGH | Sysvar Address Spoofing | Raw sysvar `AccountInfo` loaded via `from_account_info` without `Sysvar<'info, T>` or canonical `address = sysvar::*::ID`. |
 
 ---
@@ -179,7 +179,7 @@ The 92 cases include 35 public Sealevel programs and 57 author-written regressio
 | Anchor Sentinel (`v0.5.0`) | 92/92* | 47.5% | 56.4% | 42.7% | 0* (115 ms) | 10,142.11 ms | 113.76 ms |
 | Rust `cargo clippy` (`0.1.101`) | 0/92 | Blocked | Blocked | Blocked | Blocked | Blocked | Blocked |
 
-\* Anchor Sentinel used an IDL generated from source. Its corpus loader only read `lib.rs`, so the zero reflects limited coverage. Sec3 needed a Cargo manifest on the private corpus. Clippy needed a full Cargo project with Anchor dependencies.
+\* Anchor Sentinel used an IDL generated from source. Its corpus loader only read `lib.rs`, so the zero reflects limited coverage. Sec3 needed a Cargo manifest on the private corpus. Clippy needed a full Cargo project with Anchor dependencies. Saved external tool logs predate the polarity fix on the adapted `4-initialization__secure` fixture (see [benchmark/ATTRIBUTION.md](benchmark/ATTRIBUTION.md)).
 
 See [precision, recall and per-tool results](benchmark/external/EXTERNAL_COMPARISON.md), [case logs](benchmark/external/logs/) and [timing details](benchmark/RESULTS.md).
 
@@ -206,7 +206,7 @@ The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z 
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 97,027-byte VSIX in this checkout has SHA-256 `b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 101,163-byte VSIX in this checkout has SHA-256 `9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 

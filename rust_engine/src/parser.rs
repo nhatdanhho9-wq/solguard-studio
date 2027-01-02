@@ -1,3 +1,5 @@
+#[path = "init_guard.rs"]
+mod init_guard;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::ToTokens;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -170,7 +172,9 @@ pub struct ParsedFunction {
     pub has_closed_discriminator_check: bool,
     pub has_modern_assign: bool,
     pub has_modern_realloc_zero: bool,
-    pub has_is_initialized_guard: bool,
+    pub guarded_accounts: HashSet<String>,
+    pub manual_guarded_accounts: HashSet<String>,
+    pub manual_discriminant_accounts: HashSet<String>,
     pub validation_lines: Vec<usize>,
     pub sysvar_checked_names: HashSet<String>,
     pub inequality_pairs: Vec<(String, String)>,
@@ -888,7 +892,6 @@ struct FnBodyVisitor {
     has_closed_discriminator_check: bool,
     has_modern_assign: bool,
     has_modern_realloc_zero: bool,
-    has_is_initialized_guard: bool,
     has_t2022_mention: bool,
     validation_lines: Vec<usize>,
     sysvar_checked_names: HashSet<String>,
@@ -920,7 +923,6 @@ impl FnBodyVisitor {
             has_closed_discriminator_check: false,
             has_modern_assign: false,
             has_modern_realloc_zero: false,
-            has_is_initialized_guard: false,
             has_t2022_mention: false,
             validation_lines: Vec::new(),
             sysvar_checked_names: HashSet::new(),
@@ -1002,9 +1004,6 @@ impl FnBodyVisitor {
         if mac_name.starts_with("require") || mac_name.starts_with("assert") {
             self.validation_lines.push(line);
             let body_s = compact_tokens(&mac.tokens);
-            if body_s.contains("is_initialized") || body_s.contains("discriminator") {
-                self.has_is_initialized_guard = true;
-            }
             if body_s.contains("check_id") || body_s.contains("sysvar::") {
                 check_sysvar_name_in_str(&body_s, &mut self.sysvar_checked_names);
             }
@@ -1216,17 +1215,11 @@ impl<'ast> Visit<'ast> for FnBodyVisitor {
             if s.contains("CLOSED_ACCOUNT_DISCRIMINATOR") {
                 self.has_closed_discriminator_check = true;
             }
-            if s.contains("is_initialized") {
-                self.has_is_initialized_guard = true;
-            }
         }
         if matches!(node.op, BinOp::Eq(_)) {
             let s = compact_tokens(&node.to_token_stream());
             if s.contains("CLOSED_ACCOUNT_DISCRIMINATOR") {
                 self.has_closed_discriminator_check = true;
-            }
-            if s.contains("is_initialized") {
-                self.has_is_initialized_guard = true;
             }
         }
         visit::visit_expr_binary(self, node);
@@ -1236,9 +1229,6 @@ impl<'ast> Visit<'ast> for FnBodyVisitor {
         let full = compact_tokens(&node.path.to_token_stream());
         if full.contains("CLOSED_ACCOUNT_DISCRIMINATOR") {
             self.has_closed_discriminator = true;
-        }
-        if full.contains("is_initialized") {
-            self.has_is_initialized_guard = true;
         }
         self.record_t2022_ext_if_match(&full, node.span());
         visit::visit_expr_path(self, node);
@@ -1250,23 +1240,11 @@ impl<'ast> Visit<'ast> for FnBodyVisitor {
         visit::visit_expr_struct(self, node);
     }
 
-    fn visit_expr_field(&mut self, node: &'ast ExprField) {
-        if let syn::Member::Named(ref id) = node.member {
-            if id == "is_initialized" || id == "discriminator" {
-                self.has_is_initialized_guard = true;
-            }
-        }
-        visit::visit_expr_field(self, node);
-    }
-
     fn visit_expr_if(&mut self, node: &'ast syn::ExprIf) {
         let cond_str = compact_tokens(&node.cond.to_token_stream());
         let then_str = compact_tokens(&node.then_branch.to_token_stream());
         if cond_str.contains("sysvar::") || cond_str.contains("check_id") {
             check_sysvar_name_in_str(&cond_str, &mut self.sysvar_checked_names);
-        }
-        if cond_str.contains("is_initialized") || cond_str.contains("discriminator") {
-            self.has_is_initialized_guard = true;
         }
         if then_str.contains("Err(") || then_str.contains("err!(") || then_str.contains("return") {
             // `if a.key() == b.key() { return Err(...); }` guards against duplicate accounts
@@ -1661,6 +1639,7 @@ impl<'a> FileAstVisitor<'a> {
         }
 
         let body_text = compact_tokens(&block.to_token_stream());
+        let guards = init_guard::analyze_guards(block);
         self.functions.push(ParsedFunction {
             name,
             file: self.filename.to_string(),
@@ -1676,7 +1655,9 @@ impl<'a> FileAstVisitor<'a> {
             has_closed_discriminator_check: bv.has_closed_discriminator_check,
             has_modern_assign: bv.has_modern_assign,
             has_modern_realloc_zero: bv.has_modern_realloc_zero,
-            has_is_initialized_guard: bv.has_is_initialized_guard,
+            guarded_accounts: guards.init_if_needed,
+            manual_guarded_accounts: guards.manual_init,
+            manual_discriminant_accounts: guards.manual_discriminant,
             validation_lines: bv.validation_lines,
             sysvar_checked_names: bv.sysvar_checked_names,
             inequality_pairs: bv.inequality_pairs,

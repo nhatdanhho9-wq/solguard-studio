@@ -14,6 +14,7 @@ COPY --from=engine /build/target/release/solguard-ast /usr/local/bin/
 COPY auditor.py github_auditor.py gpu_triage.py patch_suggester.py rpc_inspector.py \
      rust_ast.py rust_engine_bridge.py server.py solguard_cli.py vsix_release.py test_solguard.py ./
 # The DX tab runs test_solguard.py, which reads the labeled fixtures.
+COPY rust_engine/src/init_guard.json ./rust_engine/src/
 COPY benchmark/cases/ ./benchmark/cases/
 COPY benchmark/results.json ./benchmark/
 COPY benchmark/external/external_comparison.json ./benchmark/external/

@@ -882,10 +882,214 @@ def _patch_sol011(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
     )
 
 
+def _split_top_level_attr_clauses(inner: str) -> List[str]:
+    """Split top-level comma-separated clauses inside `#[account(...)]`."""
+    clauses: List[str] = []
+    buf: List[str] = []
+    depth = 0
+    in_str = False
+    esc = False
+    for ch in inner:
+        if in_str:
+            buf.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+            buf.append(ch)
+        elif ch in "([{":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            clauses.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    if buf:
+        clauses.append("".join(buf))
+    return clauses
+
+
+def _rewrite_init_if_needed_block(block: List[str]) -> Optional[List[str]]:
+    """Replace `init_if_needed` with strict `init` and drop redundant `mut` inside `#[account(...)]`."""
+    from rust_ast import strip_comments_and_strings
+
+    joined = "\n".join(block)
+    clean_joined = strip_comments_and_strings(joined)
+    if not re.search(r"\binit_if_needed\b", clean_joined):
+        return None
+
+    # Locate the #[account(...)] span containing init_if_needed.
+    search_pos = 0
+    while True:
+        start = joined.find("#[account(", search_pos)
+        if start == -1:
+            return None
+        depth = 0
+        in_str = False
+        esc = False
+        close_idx = -1
+        for j in range(start + 1, len(joined)):
+            ch = joined[j]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "[":
+                    depth += 1
+                elif ch == "]":
+                    depth -= 1
+                    if depth == 0:
+                        close_idx = j
+                        break
+        if close_idx <= 0 or joined[close_idx - 1] != ")":
+            return None
+        inner = joined[start + len("#[account(") : close_idx - 1]
+        if not re.search(r"\binit_if_needed\b", strip_comments_and_strings(inner)):
+            search_pos = close_idx + 1
+            continue
+
+        if "\n" not in inner:
+            clauses = _split_top_level_attr_clauses(inner)
+            kept: List[str] = []
+            for raw_clause in clauses:
+                tok = strip_comments_and_strings(raw_clause).strip()
+                if not tok:
+                    continue
+                if tok == "mut":
+                    continue
+                if tok == "init_if_needed":
+                    raw_clause = re.sub(r"\binit_if_needed\b", "init", raw_clause, count=1)
+                kept.append(raw_clause.strip())
+            rebuilt = joined[: start + len("#[account(")] + ", ".join(kept) + joined[close_idx - 1 :]
+            return rebuilt.splitlines()
+
+        # Multi-line #[account(\n ... \n)]: preserve line layout and comments cleanly.
+        prefix = joined[: start + len("#[account(")]
+        suffix = joined[close_idx - 1 :]
+        out_lines: List[str] = []
+        inner_lines = inner.splitlines(keepends=True)
+        for seg in inner_lines:
+            clean_seg = strip_comments_and_strings(seg).strip().rstrip(",").strip()
+            if clean_seg == "mut":
+                continue
+            seg_fixed = re.sub(r"\bmut\s*,\s*", "", seg) if re.search(r"(?:^|[(,\s])mut\s*,", strip_comments_and_strings(seg)) else seg
+            seg_fixed = re.sub(r",\s*mut(?=\s*(?:,|\)|$))", "", seg_fixed) if re.search(r",\s*mut(?=\s*(?:,|\)|$))", strip_comments_and_strings(seg_fixed)) else seg_fixed
+            seg_fixed = re.sub(r"\binit_if_needed\b", "init", seg_fixed)
+            out_lines.append(seg_fixed)
+        rebuilt = prefix + "".join(out_lines) + suffix
+        return rebuilt.splitlines()
+
+
+def _detect_struct_init_flag(lines: List[str], type_name: str) -> str:
+    """Return `discriminator` if `struct <type_name>` defines `discriminator: bool` without `is_initialized`."""
+    from rust_ast import strip_comments_and_strings
+
+    if not type_name:
+        return "is_initialized"
+    clean = strip_comments_and_strings("\n".join(lines))
+    bodies = re.findall(rf"\bstruct\s+{re.escape(type_name)}\s*\{{([^{{}}]*)\}}", clean)
+    if len(bodies) == 1:
+        body = bodies[0]
+        if re.search(r"\bdiscriminator\s*:\s*bool\b", body) and not re.search(r"\bis_initialized\b", body):
+            return "discriminator"
+    return "is_initialized"
+
+
+def _find_inverted_init_guard(lines: List[str], idx0: int, var_name: str) -> Optional[Tuple[int, str, str]]:
+    """Locate a nearby inverted re-init check (`if !var.flag` or `require!(var.flag, ...)`) after `idx0`."""
+    from rust_ast import strip_comments_and_strings
+
+    var_re = re.escape(var_name)
+    limit = min(len(lines), idx0 + 6)
+    for k in range(idx0 + 1, limit):
+        raw = lines[k]
+        clean = strip_comments_and_strings(raw)
+        if not clean.strip():
+            continue
+        # `if !user.discriminator { return Err(...); }`
+        m_if_not = re.search(rf"\bif\s+!\s*({var_re}\.(?:is_initialized|discriminator))\b", clean)
+        if m_if_not:
+            window = "\n".join(strip_comments_and_strings(x) for x in lines[k : min(len(lines), k + 5)])
+            if "return Err" in window or "err!(" in window:
+                expr = m_if_not.group(1)
+                fixed = re.sub(rf"(\bif\s+)!\s*({re.escape(expr)}\b)", r"\1\2", raw, count=1)
+                if fixed != raw:
+                    return k, fixed, expr
+        # `if user.discriminator == false { return Err(...); }`
+        m_if_eq = re.search(rf"\bif\s+({var_re}\.(?:is_initialized|discriminator))\s*==\s*false\b", clean)
+        if m_if_eq:
+            window = "\n".join(strip_comments_and_strings(x) for x in lines[k : min(len(lines), k + 5)])
+            if "return Err" in window or "err!(" in window:
+                expr = m_if_eq.group(1)
+                fixed = re.sub(rf"(\bif\s+{re.escape(expr)}\s*==\s*)false\b", r"\1true", raw, count=1)
+                if fixed != raw:
+                    return k, fixed, expr
+        # `require!(user.is_initialized, Err)` -> `require!(!user.is_initialized, Err)`
+        m_req = re.search(rf"\brequire!\s*\(\s*({var_re}\.(?:is_initialized|discriminator))\s*,", clean)
+        if m_req:
+            expr = m_req.group(1)
+            fixed = re.sub(rf"(\brequire!\s*\(\s*)({re.escape(expr)}\s*,)", r"\1!\2", raw, count=1)
+            if fixed != raw:
+                return k, fixed, expr
+    return None
+
+
 def _patch_sol012(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str, str]:
     orig = lines[idx0]
     indent = re.match(r"^\s*", orig).group(0)
     mf = _parse_field_line(orig)
+
+    # 1. SOL-012B: `#[account(init_if_needed, ...)]` inline, preceding, or on idx0 itself.
+    if mf and "#[account(" in mf["inline_attrs"]:
+        rewritten = _rewrite_init_if_needed_block([orig])
+        if rewritten:
+            return (
+                idx0,
+                idx0,
+                rewritten,
+                "medium",
+                f"Replace `init_if_needed` with strict `init` on `{mf['name']}` (or verify `require!(!state.is_initialized, ...)` before mutating state).",
+            )
+    if mf:
+        attr_span = _find_preceding_account_attr(lines, idx0)
+        if attr_span:
+            s_idx, e_idx = attr_span
+            rewritten = _rewrite_init_if_needed_block(list(lines[s_idx : e_idx + 1]))
+            if rewritten:
+                return (
+                    s_idx,
+                    e_idx,
+                    rewritten,
+                    "medium",
+                    f"Replace `init_if_needed` with strict `init` on `{mf['name']}` (or verify `require!(!state.is_initialized, ...)` before mutating state).",
+                )
+    if not mf and "#[account(" in orig:
+        rewritten = _rewrite_init_if_needed_block([orig])
+        if rewritten:
+            return (
+                idx0,
+                idx0,
+                rewritten,
+                "medium",
+                "Replace `init_if_needed` with strict `init` (or verify `require!(!state.is_initialized, ...)` before mutating state).",
+            )
+
+    # 2. Raw AccountInfo / UncheckedAccount field -> Anchor `#[account(init, ...)]`
     if mf and re.search(r"(AccountInfo|UncheckedAccount)", mf["ftype"]):
         name = mf["name"]
         type_guess = "".join(part.capitalize() for part in name.split("_")) or "State"
@@ -901,17 +1105,42 @@ def _patch_sol012(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
             f"Use Anchor `#[account(init, ...)]` on `{name}` to prevent account re-initialization.",
         )
 
-    m_let = re.match(r"^\s*let\s+(?:mut\s+)?(?P<var>[A-Za-z_]\w*)\s*=", orig)
+    # 3. Any other typed struct field (without `init_if_needed`) -> manual guidance, never emit statements inside a struct.
+    if mf:
+        return (
+            idx0,
+            idx0,
+            [],
+            "low",
+            f"Guard `{mf['name']}` against re-initialization with strict `#[account(init, ...)]` or an explicit `!{mf['name']}.is_initialized` check.",
+        )
+
+    # 4. SOL-012A: Manual Borsh try_from_slice handler rewrite.
+    m_let = re.match(r"^\s*let\s+(?:mut\s+)?(?P<var>[A-Za-z_]\w*)\s*=\s*(?P<ty>[A-Za-z_]\w*)?", orig)
     var_name = m_let.group("var") if m_let else "account_state"
+    ty_name = (m_let.group("ty") or "") if m_let else ""
+
+    inverted = _find_inverted_init_guard(lines, idx0, var_name)
+    if inverted:
+        guard_idx, fixed_guard, expr = inverted
+        return (
+            guard_idx,
+            guard_idx,
+            [fixed_guard],
+            "high",
+            f"Fix inverted re-initialization guard polarity on `{expr}` so already-initialized accounts return `Err`.",
+        )
+
+    flag = _detect_struct_init_flag(lines, ty_name)
     return (
         idx0,
         idx0,
         [
             orig,
-            f"{indent}if {var_name}.is_initialized {{",
+            f"{indent}if {var_name}.{flag} {{",
             f"{indent}    return Err(anchor_lang::solana_program::program_error::ProgramError::AccountAlreadyInitialized.into());",
             f"{indent}}}",
-            f"{indent}{var_name}.is_initialized = true;",
+            f"{indent}{var_name}.{flag} = true;",
         ],
         "high",
         f"Reject already-initialized `{var_name}` accounts (or migrate to Anchor `#[account(init, ...)]`).",

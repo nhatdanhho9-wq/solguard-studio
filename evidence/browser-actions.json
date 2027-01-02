@@ -1,16 +1,16 @@
 {
-  "utc": "2027-01-02T08:33:47.785200+00:00",
+  "utc": "2027-01-02T11:01:06.657946+00:00",
   "browser": "159.0.8154.112",
   "source_sha256": {
     "inspector.html": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
-    "index.html": "750d7c5aa9f402f9439ae71b30b118d1517a2ff2ca5dce1455be807ffd0ecee6",
+    "index.html": "c6a97a9ef194e28acfa022c05bf1ff8aee50eb098083a933f89bbe64f47033be",
     "demo_submission/inspector-jupiter-retry.json": "bc9b9f302aae24e5553fdcbdf3cef75ac58cea32da04ecd40cd93f60374beddb"
   },
   "actions": [
     {
       "file": "../screenshots/inspector-retry-1440x900.png",
       "aliases": [],
-      "sha256": "9b1420f292f71e98d645f7be80988392ba40f7000783fb6e4a6ae5b131a01ccc",
+      "sha256": "bc3b1c4677fe2a25d5371be33d7a14ec5423e25f2370204c62f022f773a47e19",
       "source": "demo_submission/inspector-jupiter-retry.json",
       "info": "Replay slot 487500273, ProgramData 487500276",
       "errors": [],
@@ -28,7 +28,7 @@
     {
       "file": "../screenshots/studio-rules-1440x900.png",
       "aliases": [],
-      "sha256": "710d8ea7976519d4367b238f1db2ac7a6dc67900c63779eca9b7ae150a374e13",
+      "sha256": "86adf89eb879f5b1f3bea67c0b669e386dd01a20cca79385e5fb9b2219e4e18c",
       "source": "live",
       "info": "SOL-001..013",
       "errors": [],
@@ -37,7 +37,7 @@
     {
       "file": "../screenshots/studio-rules-390x844.png",
       "aliases": [],
-      "sha256": "a0df27a25927d204a383a9fb9dd7e978c888c771a27d7af6459eeddce93202bb",
+      "sha256": "7005be7fd8221cd1ae9d4cd4df2f39045240527705a5ab070bdc45ed47948da2",
       "source": "live",
       "info": "SOL-001..013",
       "errors": [],
@@ -86,9 +86,9 @@
       "aliases": [
         "../screenshots/studio-dx-1440x900.png"
       ],
-      "sha256": "5d97961c8353e5a0bb1061b7d65e3b24e2c9b558d6044a3fd93591a619d3785e",
+      "sha256": "5351f54c5a9ec58fcf681ec816facfd9ee83648c41ab8f4cc0b668c1bb8023e7",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+      "info": "solguard-vscode-2.0.0.vsix sha256 9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
       "errors": [],
       "overflow_px": 0
     },
@@ -126,9 +126,9 @@
       "aliases": [
         "../screenshots/studio-dx-390x844.png"
       ],
-      "sha256": "e107db799cf40fbe40e6ce717712eecbcc57cf867a82b9330e257cde4f69d115",
+      "sha256": "b7d55e0a5050596b7eed1cc8f441164e104a42b7456fdfafd2edb0be578f1eea",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+      "info": "solguard-vscode-2.0.0.vsix sha256 9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
       "errors": [],
       "overflow_px": 0
     },
@@ -144,9 +144,9 @@
     {
       "file": "dx-1920x1080.png",
       "aliases": [],
-      "sha256": "7fd269faeb11dc11f140a6ee6bf80fdf4045e98d3b32ad094e04f7edf01eefb5",
+      "sha256": "70d77aefe126279cb0201bc97259efd607f9027e95b4250849750bff21162e28",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
+      "info": "solguard-vscode-2.0.0.vsix sha256 9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
       "errors": [],
       "overflow_px": 0
     },
@@ -601,7 +601,7 @@
     {
       "file": "sol002-signer-align-1440x900.png",
       "aliases": [],
-      "sha256": "9710682d9b4268768c572e64d3e9ab2cae94a287c6a0f958dd2c28d1880f3701",
+      "sha256": "d7d71327bf1e16abac4048eebc411b2290bbfa858fa4ff4d3a5d48afc97520ef",
       "source": "live",
       "info": "Withdraw.vault: has_one + Signer",
       "errors": [],
@@ -610,7 +610,7 @@
     {
       "file": "sol002-signer-align-390x844.png",
       "aliases": [],
-      "sha256": "2c0102dd469b41b24129bb0b1c2ac8e65bf9f7edab033b9b390aaeb6ffeaa05a",
+      "sha256": "9120d47867a28c0e3d4dcd7b0df002957bb2be73418ab83436bd27ed20d102e6",
       "source": "live",
       "info": "Withdraw.vault: has_one + Signer",
       "errors": [],
@@ -619,7 +619,7 @@
     {
       "file": "rpc-manual-copy-1440x900.png",
       "aliases": [],
-      "sha256": "bc7dbd2b9f6a5d78dcf1b5643c76910b6bf8e9fc981c88e84f8864cf428938d9",
+      "sha256": "b3d193c5ebf7de07257aff097205e0f6f8b4bb10cfb365aa1ec56056b4e4b3c3",
       "source": "demo_submission/inspector-pyusd.json",
       "info": "Clipboard denied fallback (#rpcManual visible and selected)",
       "errors": [],
@@ -628,7 +628,7 @@
     {
       "file": "rpc-manual-copy-390x844.png",
       "aliases": [],
-      "sha256": "359f8923767ee8fd400ea3b05e76e300330f133115d1b1009ec189b049676f72",
+      "sha256": "39d46a8d4f0e4f9577ae2b9ae9c44952b8863ba8baa2a8c0895baa2ad954425d",
       "source": "demo_submission/inspector-pyusd.json",
       "info": "Clipboard denied fallback (#rpcManual visible and selected)",
       "errors": [],
@@ -637,36 +637,36 @@
     {
       "file": "studio-review-1440x900.png",
       "aliases": [],
-      "sha256": "76e18d8aebede4b6b3684e774521a953cfb2d5e32f9690432080837e0fe647e4",
+      "sha256": "00f7f67c0d8884adf35c4894a85742d631fe9dc27f0e2f4bf0af48ae7fd89f85",
       "source": "live",
-      "info": "Tab 1 Review required (score --, grade Review) on unconfirmed Rust scope",
+      "info": "Tab 1 Review required (score --, grade Review, amber warning banner, edited header) on unconfirmed Rust scope",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "studio-github-stale-1440x900.png",
       "aliases": [],
-      "sha256": "bad6d96558d8faa4f5c9750775ca20c095bf4223d14184423f1628f9f5ddc0f8",
+      "sha256": "aaf28e031180579b799ce0a674a488f7a26e1ae1dbbb2b7383ce678e9c4793f6",
       "source": "offline-local-fixture",
-      "info": "Tab 2 stale warning (#ghAuditChanged visible) with #btnExportGhMd disabled (local fixture commit 5943601c2f28)",
+      "info": "Tab 2 stale warning (#ghAuditChanged visible) with #btnExportGhMd disabled (local fixture commit 1f48ffc44062)",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "studio-review-390x844.png",
       "aliases": [],
-      "sha256": "8c2022498b38700599174e4e0eef5f58f1a377a82adf3c34a17a5e41b0174217",
+      "sha256": "4fc5f3be0f1dce051a1bc573396c9c5eb41a2b3d0cb2f1f0fea879e104b67ff0",
       "source": "live",
-      "info": "Tab 1 Review required (score --, grade Review) on unconfirmed Rust scope",
+      "info": "Tab 1 Review required (score --, grade Review, amber warning banner, edited header) on unconfirmed Rust scope",
       "errors": [],
       "overflow_px": 0
     },
     {
       "file": "studio-github-stale-390x844.png",
       "aliases": [],
-      "sha256": "45e6e790f6e649e29a68989ca1defe4202fdbb6ebe5fb68c721012f989925dfc",
+      "sha256": "c7e90873c6e6f68219af1e7ba98121f0ce7202ca119ae95e093bf1559d6887d6",
       "source": "offline-local-fixture",
-      "info": "Tab 2 stale warning (#ghAuditChanged visible) with #btnExportGhMd disabled (local fixture commit 5943601c2f28)",
+      "info": "Tab 2 stale warning (#ghAuditChanged visible) with #btnExportGhMd disabled (local fixture commit 1f48ffc44062)",
       "errors": [],
       "overflow_px": 0
     }

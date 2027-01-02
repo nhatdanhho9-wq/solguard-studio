@@ -1,0 +1,7 @@
+{
+  "flags": ["is_initialized", "discriminator"],
+  "reject_if": ["$", "$==true", "true==$", "$!=false", "false!=$"],
+  "require": ["!$", "$==false", "false==$", "$!=true", "true!=$"],
+  "require_eq": ["$,false", "false,$"],
+  "require_neq": ["$,true", "true,$"]
+}

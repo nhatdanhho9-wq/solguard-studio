@@ -15,6 +15,7 @@ BUNDLED_PY = (
     "patch_suggester.py",
     "rust_engine_bridge.py",
     "rust_ast.py",
+    "rust_engine/src/init_guard.json",
 )
 
 

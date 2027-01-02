@@ -134,8 +134,8 @@ RULES_CATALOG: List[Dict[str, Any]] = [
         "name": "MissingInitializationGuard",
         "severity": "CRITICAL",
         "security_severity": "9.0",
-        "short_description": "Manual Borsh rewrite of an untyped account without an initialization guard.",
-        "full_description": "A handler try_from_slice-deserializes a raw AccountInfo and serializes it back without #[account(init)] or an is_initialized/discriminator check, so an existing account can be re-initialized and its authority overwritten.",
+        "short_description": "Missing initialization guard on a manual Borsh write or init_if_needed account.",
+        "full_description": "A raw AccountInfo rewrite or init_if_needed handler can overwrite existing authority unless the handler rejects initialized state before writing.",
         "help": "Use `#[account(init, payer = authority, space = ...)]` or reject accounts that are already initialized before writing.",
     },
     {
