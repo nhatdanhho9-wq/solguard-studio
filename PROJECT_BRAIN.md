@@ -2,6 +2,10 @@
 
 Last Verified: 2027-01-01 16:48 UTC · Zone 2 Synchronized Release · Live `https://solguard.dtmino.com` + GitHub `main` synced byte-for-byte (`matches_local: true` on `/`, `/inspector`, `/pitch`, and VSIX `abe9888f73ff`, 57,853 bytes); `solguard-ast` rebuilt on VM118; `scan_secret_hygiene(check_private_ips=True)` clean.
 
+## Commander Polish Sync (2027-01-02 07:12 +07)
+- Closed Council blockers from `00:43` verdict (`89.5/100`, Judge-Agy `81 PASS`, Judge-Codex `89 FAIL`): fixed `evidence/README.md` L7/L25 (`57,853 B` / `abe9888f73ff` matching `public-routes.json` & `vscode-quick-fix.json`), filled Slide 3 Sealevel F1 values (`60.9%`, `60.6% / 56.4%`) and Slide 4 `(Python/Rust)` labels in `demo_submission/DEMO_DAY_DECK.html`, scoped `index.html` L862 Quick Fix claim to deterministic patch patterns + manual-review guidance for ambiguous cases, and regenerated all Studio/Inspector/Pitch PNGs + `viewport-report.json` + `browser-actions.json` via `tests/test_e2e.py` (9/9 OK) and `test_solguard_pitch.py` (4/4 OK).
+- Verified `bash verify.sh` `rc=0` in KVM, `scan_secret_hygiene(check_private_ips=True)` clean, live `https://solguard.dtmino.com` 4/4 routes HTTP 200 matching local byte-for-byte, and pushed to GitHub `main`.
+
 ## Commander Release Sync (2027-01-01 23:48 +07)
 - **Live Host (`https://solguard.dtmino.com`):** Deployed verified tree + rebuilt `rust_engine/target/release/solguard-ast` on VM118 (`solguard-studio.service` active on `:9188`). `bash outbox/check_public_pitch.sh https://solguard.dtmino.com` returned `rc=0` with all 4 routes (`/`, `/inspector`, `/pitch`, `/downloads/solguard-vscode-2.0.0.vsix`) returning HTTP 200 and matching local files byte-for-byte (`matches_local: true`).
 - **VSIX Archive:** `vscode-extension/solguard-vscode-2.0.0.vsix` = `57,853` bytes, SHA-256 `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33` — identical across workspace, live host, and GitHub `main`.

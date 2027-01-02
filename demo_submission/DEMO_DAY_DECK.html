@@ -772,7 +772,7 @@
               <td>Sec3 X-Ray (<code>v0.0.6</code>, 18 LLVM-IR SVE)</td>
               <td class="num">92/92</td>
               <td class="num">64.5%</td>
-              <td class="num">—</td>
+              <td class="num">60.9%</td>
               <td class="num">Blocked</td>
               <td>100% precision on idiomatic Anchor via LLVM-IR; requires <code>Cargo.toml</code>; misses T2022/PDA</td>
             </tr>
@@ -780,7 +780,7 @@
               <td>Solsec (<code>v0.2.1</code>) &amp; Anchor Sentinel (<code>v0.5.0</code>*)</td>
               <td class="num">92 / 92*</td>
               <td class="num">50.7% / 47.5%</td>
-              <td class="num">—</td>
+              <td class="num">60.6% / 56.4%</td>
               <td class="num">87 / 0*</td>
               <td>Solsec: high FP noise; Sentinel*: requires <code>target/idl/*.json</code> (measured via IDL 0.30 projection)</td>
             </tr>
@@ -822,8 +822,8 @@
             <tr><td><code>midas-apps/contracts-solana</code> (<code>8a6c3943</code>)</td><td>RWA Vault</td><td class="num">85</td><td class="num">6,970</td><td class="num">3 (1.33s)</td><td class="num"><strong>3 (93 ms)</strong></td><td>Two Token-2022 advisories. <code>SOL-003</code> cleared by release overflow-checks</td></tr>
             <tr><td><code>Squads-Protocol/v4</code> (<code>8c41b259</code>)</td><td>Multisig</td><td class="num">41</td><td class="num">5,792</td><td class="num">9 (922 ms)</td><td class="num"><strong>8 (104 ms)</strong></td><td>Intentional multisig CPI + stored bump CU opt</td></tr>
             <tr><td><code>jito-foundation/restaking</code> (<code>3ca67182</code>)</td><td>Restaking</td><td class="num">26</td><td class="num">1,717</td><td class="num">2 (332 ms)</td><td class="num"><strong>2 (47 ms)</strong></td><td>Native Shank non-Anchor <code>invoke_signed</code></td></tr>
-            <tr><td><code>marinade-finance/liquid-staking-program</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks cleared 38/84 <code>SOL-003</code> findings. PDA authorities remain.</td></tr>
-            <tr><td><code>raydium-io/raydium-clmm</code> (<code>7eb1844e</code>)</td><td>CLMM DEX</td><td class="num">70</td><td class="num">27,676</td><td class="num">23 (10.63s)</td><td class="num"><strong>28 (329 ms)</strong></td><td>Release overflow-checks cleared 39/15 <code>SOL-003</code></td></tr>
+            <tr><td><code>marinade-finance/liquid-staking-program</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks cleared 38/84 (Python/Rust) <code>SOL-003</code> findings. PDA authorities remain.</td></tr>
+            <tr><td><code>raydium-io/raydium-clmm</code> (<code>7eb1844e</code>)</td><td>CLMM DEX</td><td class="num">70</td><td class="num">27,676</td><td class="num">23 (10.63s)</td><td class="num"><strong>28 (329 ms)</strong></td><td>Release overflow-checks cleared 39/15 (Python/Rust) <code>SOL-003</code></td></tr>
             <tr><td><code>orca-so/whirlpools</code> (<code>044d0828</code>)</td><td>CLMM AMM</td><td class="num">171</td><td class="num">53,070</td><td class="num">221 (29.7s)</td><td class="num"><strong>160 (469 ms)</strong></td><td>Python fell from 284 to 221 findings after filtering <code>#[error_code]</code> variants and pinned CPI calls. Rust reported 160 in a separate run.</td></tr>
             <tr><td><code>drift-labs/protocol-v2</code> (faucet / full)</td><td>Perp DEX</td><td class="num">1 / 187</td><td class="num">143 / 152.9k</td><td class="num">6 (84 ms)</td><td class="num"><strong>4 (9 ms) / 118 (1.36s)</strong></td><td>Full 152,968 LOC monorepo audited in 1.36s (19 <code>SOL-003</code>, no release flag)</td></tr>
           </tbody>

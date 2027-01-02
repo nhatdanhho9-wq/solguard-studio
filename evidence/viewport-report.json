@@ -1,13 +1,13 @@
 {
-  "deck_sha256": "5223afea667dc8b813b28c6275db9a48e6b8633be3cb09aa5d1b8c85923e3bce",
+  "deck_sha256": "b1a1f8d3bcd800dd5891e61a22ebab0c1c4e0a7f40e27b15785c4ef210a2ac93",
   "source_sha256": {
-    "index.html": "cc7b8c0d621a145f6a3a799be4c1ef4913d7b9970a8859bdd42e50892515a739",
+    "index.html": "0a363b0a17aa0ed447738c216cfd8862d1b0685c0a9948d6819f69bfe22d847d",
     "inspector.html": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d"
   },
   "captures": [
     {
       "file": "home-1440x900.png",
-      "sha256": "e19efdd42e5ab83c860b50d453dc814353ac1a3eb8554fe0286b94a25342353f",
+      "sha256": "4ddc8962e0d530bc4226354e18c980b71d85e90bc5ad68acc0b75e958ab04e11",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -18,7 +18,7 @@
     },
     {
       "file": "inspector-1440x900.png",
-      "sha256": "e915023dfa21cd096e20c9fa1b3261b688ec80e999938b88eceb78239e1803e0",
+      "sha256": "413478ea305163f8090920c177ea9342464412f627187ee2df0e0b7c182a3807",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -51,7 +51,7 @@
     },
     {
       "file": "pitch-benchmark-1440x900.png",
-      "sha256": "b2ee06a819b82ef623967cd839555ad14fc47895705e26ac095c7142b0dd87a9",
+      "sha256": "fa8b929fbd1c15a5ec1ab8bdbb3e7bbac323902c593a42f49e9eaed9c6154f7e",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -62,7 +62,7 @@
     },
     {
       "file": "pitch-protocols-1440x900.png",
-      "sha256": "010d05a5c663743a2f5eb1415e4b8d83475ced393c0d86b86faf76ea6c634251",
+      "sha256": "d871149dd4b665970aaa242efb497ffc955f3f7306e226e5563eb7d983433e85",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -106,7 +106,7 @@
     },
     {
       "file": "pitch-all-1440x900.png",
-      "sha256": "5706c00bcd0c497890e4f677554dee9e9be049ee19f857740b349aa4f35c43c9",
+      "sha256": "696094609391c6334ce5ad76809cea2c7b4cbc4740da6d190d4110928e163413",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -117,7 +117,7 @@
     },
     {
       "file": "standalone-inspector-1440x900.png",
-      "sha256": "12355c9ba8a589017c7990a411ecd3c0dc0473c1aaff97bd7ac996f45083b58a",
+      "sha256": "74053ebfe564e93074bab7cec1c76c1dcebee7211948c46c232fb98836b18254",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,
@@ -128,7 +128,7 @@
     },
     {
       "file": "home-390x844.png",
-      "sha256": "ce01306e253b9e65ca7affc06b1e330d8e2191336ade170746229e63be38a18a",
+      "sha256": "a58f070f4dc26a307e0be1494264f6841f3f0995fa427309f4a9be36205e9176",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -139,7 +139,7 @@
     },
     {
       "file": "inspector-390x844.png",
-      "sha256": "a9c2605f3d7f03502a81a46f02800388dfe51852cd2469b0a6fd319114c94d7c",
+      "sha256": "01dbf5b1ff90576115c37755412b5be3ca5ce379f1a24c2641eead5c7f701f09",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
@@ -172,7 +172,7 @@
     },
     {
       "file": "pitch-benchmark-390x844.png",
-      "sha256": "60b43b82bbbb375663a162f0c7a25c7861953bc8ef67c0eec7c083137adcc40a",
+      "sha256": "a4e36d6d1b91bac79e0514c967bc7bc1f785ad1d3675de8b7544f2d12d1cb59e",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -183,7 +183,7 @@
     },
     {
       "file": "pitch-protocols-390x844.png",
-      "sha256": "49e97fdbd089cf752c2fd1e06356ffa1c47fa0bbb16473cb92c06db7bab3650c",
+      "sha256": "fe6ea473d2bd182d535d4387da974a04d98d136cc54347892e4449ecc92b8706",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -227,7 +227,7 @@
     },
     {
       "file": "pitch-all-390x844.png",
-      "sha256": "f757994655b42581dd03e6f54ae37afbb92c932b9b1e093587c9f1f84d264fe6",
+      "sha256": "5317ddc5a1507fa99e6bf5a70987744f79afd75cc2d5d61135ae2195780ee60e",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -238,7 +238,7 @@
     },
     {
       "file": "standalone-inspector-390x844.png",
-      "sha256": "6fb6da4bc897c8db6c4f91b158e35df88bea1260be9afb9d7336bfa82f7ec8f9",
+      "sha256": "79b33f675e79cbab8155a4d3e97efcd7a432b83a8d65e17d2dc9ef22c5bcb9f4",
       "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "standalone",
       "javascript": true,
