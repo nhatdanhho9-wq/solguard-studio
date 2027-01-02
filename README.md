@@ -185,14 +185,19 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 [Live Studio](https://solguard.dtmino.com) · [Pitch Deck](https://solguard.dtmino.com/pitch) · [Inspector](https://solguard.dtmino.com/inspector) · [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix)
 
-[Public route checks](evidence/public-routes.json) record HTTP responses and SHA-256 digests at capture time. Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. Static scans work offline.
+For the build shown in the screenshots, run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
+
+The [public route capture](evidence/public-routes.json) on 2 January 2027 matched [GitHub revision 9cefa4e](https://github.com/nhatdanhho9-wq/solguard-studio/tree/9cefa4eff270b51ad37b590a12ee66d1adcfeada). The Inspector matched this checkout. Three files differed (`matches_local: false`) at capture time. Their public SHA-256 prefixes were `f183a9989375` for Studio, `b1a1f8d3bcd8` for the deck and `abe9888f73ff` for the VSIX.
+
+Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. Static scans work offline.
 
 The 67,469-byte VSIX in this checkout has SHA-256 `66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
-To compare the public home page with this checkout and exercise file selection and diff copying at both screen sizes, run this check with curl and the verification dependencies installed.
+With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 
 ```bash
-SOLGUARD_CHECK_DEPLOYED=1 python3 -m unittest tests.test_e2e.BrowserJourneys.test_deployed_file_selection_and_wrapped_diffs -v
+SOLGUARD_CHECK_DEPLOYED=1 python3 -m unittest tests.test_readme_links.TestReadmeLinks.test_deployed_assets_match_checkout -v
+SOLGUARD_CHECK_DEPLOYED=1 .venv/bin/python -m unittest tests.test_e2e.BrowserJourneys.test_deployed_file_selection_and_wrapped_diffs -v
 ```
 
 ## Honest Scope & License

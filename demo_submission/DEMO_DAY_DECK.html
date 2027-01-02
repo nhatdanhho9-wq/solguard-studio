@@ -843,7 +843,7 @@
       <div class="grid-3">
         <div class="card">
           <h3>In VS Code</h3>
-          <p>Install Python 3.11+ for the bundled Python engine. For Rust, point <code>solguard.cliDir</code> to a checkout with <code>solguard-ast</code>. <strong>Ready</strong> means the extension is loaded. Check <strong>Problems</strong> for diagnostics on open and save, including the active file at startup.</p>
+          <p>Install Python 3.11+ for the bundled Python engine. For Rust, Auto mode finds <code>solguard-ast</code> on PATH, in ~/.cargo/bin, or in the workspace. <strong>Ready</strong> means the extension is loaded. Check <strong>Problems</strong> for diagnostics on open and save, including the active file at startup.</p>
         </div>
         <div class="card">
           <h3>On GitHub</h3>
@@ -917,7 +917,7 @@
         </div>
         <button type="button" class="top-btn" id="copyCommand" aria-live="polite">Copy command</button>
         <div class="cmd-strip" id="quickCommand"><span>git clone https://github.com/</span><wbr><span>nhatdanhho9-wq/</span><wbr><span>solguard-studio.git</span> <span>&amp;&amp; cd solguard-studio</span> <span>&amp;&amp; python3 solguard_cli.py</span> <span>scan benchmark/cases/</span><wbr><span>solguard_extended</span> <span>--fix-preview</span></div>
-        <p>The optional full gate, <code>bash verify.sh</code>, needs those tools. Chrome also works. Rust <code>syn 2.0</code> stays optional via <code>solguard.cliDir</code>. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#install-free-quickstart">Quickstart ↗</a></p>
+        <p>The optional full gate, <code>bash verify.sh</code>, needs those tools. Chrome also works. Rust <code>syn 2.0</code> stays optional when <code>solguard-ast</code> is already on PATH. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#install-free-quickstart">Quickstart ↗</a></p>
       </div>
     </div>
   </section>

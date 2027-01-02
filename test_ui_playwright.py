@@ -782,7 +782,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                     "crates.io",
                     "github actions",
                     ".vsix",
-                    "solguard.clidir",
+                    "auto mode finds solguard-ast on path",
                     "python 3.11+",
                     "founder fit",
                     "cargo clippy",
@@ -792,7 +792,7 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
                 ):
                     self.assertIn(token, full_deck_text, f"Missing '{token}' on /pitch ({label})")
 
-                # Slide 7 Copy command button must copy exact verify.sh command
+                # Slide 7 copies the Python quickstart, separate from the full gate.
                 page.click(".slide-pill:nth-child(7)")
                 self.assertEqual(page.locator("#counter").inner_text().strip(), "7 / 7")
                 page.click("#copyCommand")

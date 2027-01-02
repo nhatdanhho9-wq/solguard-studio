@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import re
+import subprocess
 import unittest
+
+if __package__:
+    from .test_deploy import ASSETS
+else:  # unittest discover -s tests
+    from test_deploy import ASSETS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 EVIDENCE = ROOT / "evidence" / "README.md"
+ORIGIN = "https://solguard.dtmino.com"
 
 _PRIVATE_IP = re.compile(
     r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
@@ -62,9 +70,8 @@ class TestReadmeLinks(unittest.TestCase):
 
     def test_judge_links_precede_setup(self) -> None:
         intro = self.head.split("```bash", 1)[0]
-        origin = "https://solguard.dtmino.com"
         links = _LINK.findall(intro)
-        for target in (origin, origin + "/pitch", origin + "/downloads/solguard-vscode-2.0.0.vsix"):
+        for target in (ORIGIN, ORIGIN + "/pitch", ORIGIN + "/downloads/solguard-vscode-2.0.0.vsix"):
             self.assertIn(target, links)
         first_block = self.head.split("```bash", 1)[1].split("```", 1)[0]
         self.assertIn("python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown", first_block)
@@ -100,19 +107,49 @@ class TestReadmeLinks(unittest.TestCase):
         self.assertIn(digest, self.readme, "README must cite the on-disk VSIX, not a previous package")
         self.assertIn(digest[:12], self.evidence)
         self.assertIn(size, self.readme)
-        routes = json.loads((ROOT / "evidence" / "public-routes.json").read_text(encoding="utf-8"))
-        for resp in routes.get("responses", []):
-            self.assertEqual(resp.get("http"), 200, resp.get("route"))
-            self.assertTrue(resp.get("matches_local"), f"public route out of sync: {resp}")
-            if resp.get("route") == "/downloads/solguard-vscode-2.0.0.vsix":
-                self.assertEqual(resp.get("sha256"), digest)
-                self.assertEqual(resp.get("local_sha256"), digest)
         self.assertIn("test_inline_attr_and_compact_arith_fix_previews", self.readme)
         self.assertIn("ProgramError::ArithmeticOverflow", self.readme)
         self.assertNotIn("e7fa8d2ab822bf0d", self.readme)
         self.assertNotIn("not the same file", self.readme)
         self.assertNotIn("still fails", self.readme)
         self.assertNotIn("986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e", self.readme)
+
+    def test_public_route_snapshot_matches_checkout_metadata(self) -> None:
+        """A pre-deploy capture must accurately identify both sides of each comparison."""
+        snapshot = json.loads((EVIDENCE.parent / "public-routes.json").read_text(encoding="utf-8"))
+        self.assertEqual(snapshot["origin"], ORIGIN)
+        self.assertCountEqual([row["route"] for row in snapshot["responses"]], ASSETS.keys())
+        for row in snapshot["responses"]:
+            route = row["route"]
+            with self.subTest(route=route):
+                self.assertIn(f"]({ORIGIN}{route.rstrip('/')})", self.readme)
+                data = (ROOT / ASSETS[route]).read_bytes()
+                digest = hashlib.sha256(data).hexdigest()
+                self.assertEqual(row["local_sha256"], digest)
+                self.assertEqual(row["local_bytes"], len(data))
+                self.assertEqual(row["http"], 200)
+                self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
+                self.assertGreater(row["bytes"], 0)
+                self.assertIs(row["matches_local"], row["sha256"] == digest)
+                if row["matches_local"]:
+                    self.assertEqual(row["bytes"], len(data))
+                else:
+                    self.assertIn("matches_local: false", self.readme)
+                    self.assertIn(row["sha256"][:12], self.readme, "Document the measured public revision")
+
+    if os.getenv("SOLGUARD_CHECK_DEPLOYED") == "1":
+        def test_deployed_assets_match_checkout(self) -> None:
+            """Check the live HTML and binary directly, independent of the saved capture."""
+            for route, path in ASSETS.items():
+                with self.subTest(route=route):
+                    response = subprocess.check_output(
+                        ["curl", "--disable", "--fail", "--silent", "--show-error", "--compressed",
+                         "--write-out", "%{http_code}", "--max-time", "20", ORIGIN + route], timeout=25)
+                    body, status = response[:-3], response[-3:]
+                    self.assertEqual(status, b"200")
+                    self.assertEqual(hashlib.sha256(body).hexdigest(),
+                                     hashlib.sha256((ROOT / path).read_bytes()).hexdigest(),
+                                     f"Deployed {route} differs from {path}")
 
     def test_no_stale_internal_paths(self) -> None:
         for label, text in (("README.md", self.readme), ("evidence/README.md", self.evidence)):

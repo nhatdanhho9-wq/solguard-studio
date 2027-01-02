@@ -55,8 +55,9 @@ class DeckTests(unittest.TestCase):
 
     def test_extension_save_path(self):
         text = self.slide(5).locator(".slide.active .card").first.inner_text()
-        for token in ("open", "save", "Problems", "Ready", "solguard.cliDir", "Python 3.11"):
+        for token in ("open", "save", "Problems", "Ready", "solguard-ast", "PATH", "Python 3.11"):
             self.assertIn(token, text)
+        self.assertNotIn("solguard.cliDir", text)
         self.assertNotRegex(text, r"before saving|while developers edit")
         self.assertIn("bundled Python", text)
         self.assertIn("For Rust", text)

@@ -1,33 +1,35 @@
-2027-01-02T02:52:32Z · local clean clone · bash verify.sh · exit 0
+2027-01-02T04:57:07Z · local clean clone · bash verify.sh · exit 0
 No Rust target, private corpus or bundled Chromium at startup. 560 external logs, including 93 sec3-xray.
-tree=6b93175abc2b1e490590ec2ec9e7e43eca85d5b7
-abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33  vscode-extension/solguard-vscode-2.0.0.vsix
-f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2  index.html
+tree=d89e99da1000b303dcc6f1f6bf95278c535c65c5
+66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c  vscode-extension/solguard-vscode-2.0.0.vsix
+ac0c1eefcc1511a154504d1b326fa7a2bf890f410af32909c4b1ad42a836e651  index.html
 6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d  inspector.html
-b1a1f8d3bcd800dd5891e61a22ebab0c1c4e0a7f40e27b15785c4ef210a2ac93  demo_submission/DEMO_DAY_DECK.html
+0c7dd2ad596fa15408828d0f01061ffa00ed01cb9b7d70a9ce6a1fa762ce86bb  demo_submission/DEMO_DAY_DECK.html
 Google Chrome 159.0.8154.112
 Verification interpreter: python3
-    Finished `release` profile [optimized] target(s) in 23.70s
-Ran 85 tests in 19.040s
+    Finished `release` profile [optimized] target(s) in 21.64s
+Ran 87 tests in 19.678s
 OK
+test_cold_start_pr_comment_bot_git_history_and_suggestion_guard (test_cold_start.TestColdStartFlows.test_cold_start_pr_comment_bot_git_history_and_suggestion_guard)
 test_no_orphan_or_stale_evidence_pngs (test_evidence_hygiene.TestEvidenceHygiene.test_no_orphan_or_stale_evidence_pngs) ... ok
+test_verify_clean_log_is_valid_historical_record (test_evidence_hygiene.TestEvidenceHygiene.test_verify_clean_log_is_valid_historical_record) ... ok
 test_close_vault_requires_a_local_signer (test_quickfix_compile.QuickFixCompiles.test_close_vault_requires_a_local_signer) ... ok
 test_b3_sol002_manual_review_never_emits_broken_diff (test_ui.TestStudioAndInspectorUI.test_b3_sol002_manual_review_never_emits_broken_diff) ... ok
 test_saved_close_vault_is_an_independent_edit (test_vscode_proof.VSCodeProof.test_saved_close_vault_is_an_independent_edit) ... ok
 test_verified_gpu_triage_schema_rejects_forged_or_incomplete_entries (test_vscode_proof.VSCodeProof.test_verified_gpu_triage_schema_rejects_forged_or_incomplete_entries) ... ok
 setUpClass (test_vscode_render.InstalledVSIX) ... skipped 'VS Code desktop requires bin/code and DISPLAY (use xvfb-run)'
-Ran 72 tests in 105.920s
+Ran 94 tests in 127.783s
 OK (skipped=1)
 test_live_rtx3060_triage_if_ready (test_gpu_triage.TestGpuTriage.test_live_rtx3060_triage_if_ready) ... skipped 'Local GPU triage service not ready: offline'
 test_real_corpus_111_files_low_noise_and_genuine_hits (test_rust_engine.TestSolGuardRustAstEngine.test_real_corpus_111_files_low_noise_and_genuine_hits) ... skipped 'real_corpus not present'
-Ran 42 tests in 10.397s
+Ran 42 tests in 10.050s
 OK (skipped=2)
-Ran 4 tests in 0.253s
+Ran 4 tests in 0.278s
 OK
 REAL_CORPUS_BENCHMARK_GATE SKIP: optional private corpus absent
-Ran 3 tests in 1.330s
+Ran 3 tests in 1.490s
 OK
 LABELED_BENCHMARK_GATE PASS: 92 cases | {'in_scope_idiomatic': {'tp': 42, 'fp': 0, 'fn': 0, 'tn': 39, 'precision': 1.0, 'recall': 1.0, 'f1': 1.0}, 'in_scope_all': {'tp': 42, 'fp': 1, 'fn': 0, 'tn': 49, 'precision': 0.9767, 'recall': 1.0, 'f1': 0.9882}, 'full_sealevel_all': {'tp': 13, 'fp': 1, 'fn': 0, 'tn': 21, 'precision': 0.9286, 'recall': 1.0, 'f1': 0.963}}
-Ran 5 tests in 18.549s
+Ran 5 tests in 17.881s
 OK
-208 passed, 3 skipped.
+232 passed, 3 skipped.

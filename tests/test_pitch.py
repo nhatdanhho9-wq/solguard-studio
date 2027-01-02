@@ -58,9 +58,11 @@ class PitchSlideContract(unittest.TestCase):
             "Chromium",
             "bash verify.sh",
             "Chrome",
-            "solguard.cliDir",
+            "solguard-ast",
+            "PATH",
         ):
             self.assertIn(token, slide)
+        self.assertNotIn("solguard.cliDir", slide)
 
 
 if __name__ == "__main__":

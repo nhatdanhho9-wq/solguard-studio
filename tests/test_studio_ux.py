@@ -96,6 +96,34 @@ class StudioUX(unittest.TestCase):
                         "s => parseFloat(getComputedStyle(s).textIndent)"), 0)
                 self.assert_fits(page, ".diff-col pre:visible, .diff-pre:visible")
 
+                # Telemetry changes must apply to the current report without a rescan.
+                # Only the explicit Explain action may transmit a finding for inference.
+                titles = findings.locator(".finding-title").all_text_contents()
+                self.assertEqual(len(titles), 12)
+                requests = []
+
+                def record_triage(route):
+                    requests.append(route.request.post_data_json)
+                    route.fulfill(json={"ok": False, "error": "offline"})
+
+                page.route("**/api/gpu-triage", record_triage)
+                page.route("**/api/gpu-health", lambda r: r.fulfill(json={"ready": True, "status": "ready"}))
+                page.click("#tabBtnTests")
+                expect(page.locator("#gpuStatusPill")).to_contain_text("Triage Ready")
+                page.click("#tabBtnAudit")
+                expect(page.locator("#offline_aud_0")).to_be_hidden()
+                expect(findings.locator(".gpu-help")).to_be_hidden()
+                controls = findings.locator('[id^="gpubtn_"]:visible:enabled')
+                expect(controls).to_have_count(len(titles))
+                self.assertEqual(requests, [])
+                controls.nth(1).click()
+                expect(page.locator("#gpu_aud_1")).to_contain_text("Static Result Intact")
+                self.assertEqual(len(requests), 1)
+                self.assertIn(requests[0]["finding"]["rule_id"], titles[1])
+                self.assertEqual(requests[0]["source"], page.locator("#code").input_value())
+                self.assertEqual(findings.locator(".finding-title").all_text_contents(), titles)
+                self.assert_fits(page, "#gpu_aud_1, #gpuStatusPill")
+
     def test_benchmark_counts_and_python_first(self):
         report = json.loads((ROOT / "benchmark/external/external_comparison.json").read_text())
         for size in VIEWPORTS:
@@ -159,8 +187,19 @@ class StudioUX(unittest.TestCase):
                 expect(page.locator("#rpcFilter")).to_have_value("Freeze authority")
                 expect(page.locator("#rpcCount")).to_have_text("1 of 2 checks")
                 self.assert_fits(page, "#rpcFacts, #rpcExports, #rpcActions")
+                # Browsers can deny clipboard access on non-HTTPS preview hosts.
+                page.context.clear_permissions()
+                page.context.grant_permissions([])
+                manual = page.locator("#rpcManual")
+                for button, value in (("#rpcCopy", markdown), ("#rpcLink", url)):
+                    page.click(button)
+                    expect(manual).to_be_visible()
+                    expect(manual).to_have_value(value)
+                    self.assertEqual(manual.evaluate("e => e.value.slice(e.selectionStart, e.selectionEnd)"), value)
                 page.click('#presetBtns button[data-address="' + program["address"] + '"]')
                 expect(facts).to_contain_text(program["program_data"])
+                expect(manual).to_be_hidden()
+                expect(manual).to_have_value("")
                 expect(facts).to_contain_text(str(program["program_data_slot"]))
                 expect(facts).not_to_contain_text("Mint extensions")
                 expect(page.locator("#rpcFilter")).to_have_value("")

@@ -1,5 +1,5 @@
 {
-  "deck_sha256": "fe3d1de06fc4ac21643c5eaaf3a5263554f9e8bec4d2a4140925dd2927862fa8",
+  "deck_sha256": "0c7dd2ad596fa15408828d0f01061ffa00ed01cb9b7d70a9ce6a1fa762ce86bb",
   "source_sha256": {
     "index.html": "ac0c1eefcc1511a154504d1b326fa7a2bf890f410af32909c4b1ad42a836e651",
     "inspector.html": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d"
@@ -73,7 +73,7 @@
     },
     {
       "file": "pitch-dx-1440x900.png",
-      "sha256": "03d0dc04ee344e35492307dca0c04312f4fadad33eb3eef2c2e3a2db6a0b7e9d",
+      "sha256": "6119befa25cadd415c75fdcab35548aab7a7aaf630c294c83b029cd6d9570d4a",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -95,7 +95,7 @@
     },
     {
       "file": "pitch-founder-1440x900.png",
-      "sha256": "dc676c4aea302845020daace573b473dcdece84f69b1202677445aa45b5ff4a2",
+      "sha256": "79206ad4a6526dc1bc8167a91859c42fd9b5d015fc18526d3c96d6b11eb0114b",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -106,7 +106,7 @@
     },
     {
       "file": "pitch-all-1440x900.png",
-      "sha256": "80e2f3930af3163f8839e6bb6d9ce5e555e698d85c5422287aebf34c3f5d28bf",
+      "sha256": "660f6520cc4d2db6e63120b7552b31c18d383b8f979736e445a47c38ff3e794b",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -194,7 +194,7 @@
     },
     {
       "file": "pitch-dx-390x844.png",
-      "sha256": "ad7f4476b26eb183feedbff0b49c8f1956c5520605698890b7f88843d89b285a",
+      "sha256": "681d6c16c28f7aeeacca4a1d3f0bab3a13b1f84946f80914d90bae8ccbfb2cd5",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -216,7 +216,7 @@
     },
     {
       "file": "pitch-founder-390x844.png",
-      "sha256": "46db090b3739df0047ecb0a3fe3dcd90663477d4dd74585dc77c6b09286a0722",
+      "sha256": "32ef6c2d2dcb75dfa266a29312c865a862e6485933bcf91638ea2ce68624af90",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
@@ -227,7 +227,7 @@
     },
     {
       "file": "pitch-all-390x844.png",
-      "sha256": "a5d334e7d57ae850fd5a80958c2793c65a14bae1a98a1e86865ea1ea73872ba9",
+      "sha256": "6115662993fd52caa3550caa33873edd4cb698dd8eec59b78ef73fb8259e68e9",
       "route": "/pitch",
       "server": "studio",
       "javascript": true,
