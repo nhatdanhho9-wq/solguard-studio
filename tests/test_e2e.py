@@ -1,6 +1,8 @@
 """Browser regressions and opt-in mainnet evidence. Run from the repository root.
 
 python3 -m unittest discover -s tests -p test_e2e.py -v
+Recheck the public Studio after deployment with:
+SOLGUARD_CHECK_DEPLOYED=1 python3 -m unittest tests.test_e2e.BrowserJourneys.test_deployed_file_selection_and_wrapped_diffs
 Set SOLGUARD_BROWSER_PROOF to an empty staging directory to capture live journeys.
 Copy its evidence/ and screenshots/ into the checkout only after all tests pass.
 The archive-only retry check never stands in for a live RPC request.
@@ -10,10 +12,13 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from playwright.sync_api import expect
 
 from auditor import SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
 from server import SAMPLE_TOKEN2022_MULTIFILE
@@ -36,6 +41,16 @@ def snapshot(name):
 
 
 class Gallery(unittest.TestCase):
+    def test_sol002_viewport_proof(self):
+        folder = (Path(OUTPUT) if OUTPUT else ROOT) / "evidence"
+        for width, height in VIEWPORTS:
+            path = folder / f"sol002-signer-align-{width}x{height}.png"
+            with self.subTest(file=path.name), path.open("rb") as png:
+                header = png.read(24)
+                self.assertEqual(header[:16], b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+                self.assertEqual(struct.unpack(">II", header[16:]), (width, height),
+                                 "Capture the whole viewport, not a cropped patch panel.")
+
     def test_saved_actions_match_current_ui(self):
         base = Path(OUTPUT) if OUTPUT else ROOT
         folder = base / "evidence"
@@ -45,7 +60,8 @@ class Gallery(unittest.TestCase):
         files = {row["file"] for row in report["actions"]}
         package_hash = sha256((ROOT / "vscode-extension" / VSIX).read_bytes()).hexdigest()
         for w, h in VIEWPORTS:
-            for name in ("benchmark", "all-cases", "sealevel", "dx", "rpc", "rpc-pyusd", "rpc-jupiter",
+            for name in ("benchmark", "all-cases", "sealevel", "dx", "sol002-signer-align",
+                         "rpc", "rpc-pyusd", "rpc-jupiter",
                          "inspector-filter", "invalid-address", "../screenshots/inspector-retry",
                          "../screenshots/inspector-program", "../screenshots/inspector-fields",
                          "../screenshots/studio-github", "../screenshots/studio-github-error",
@@ -191,16 +207,28 @@ class BrowserJourneys(unittest.TestCase):
         return dl.value.path().read_bytes()
 
     def test_mobile_file_selection_and_wrapped_diffs(self):
-        page = self.visit(390, 844)
+        for width, height in VIEWPORTS:
+            with self.subTest(width=width):
+                self.check_file_selection_and_diffs(self.harness.base_url, width, height)
+
+    if os.getenv("SOLGUARD_CHECK_DEPLOYED") == "1":
+        def test_deployed_file_selection_and_wrapped_diffs(self):
+            self.assertFalse(OUTPUT, "Keep deployed checks separate from local screenshot capture.")
+            for width, height in VIEWPORTS:
+                with self.subTest(width=width):
+                    self.check_file_selection_and_diffs("https://solguard.dtmino.com", width, height)
+
+    def check_file_selection_and_diffs(self, base_url, width, height):
+        page = self.visit(width, height)
         with page.expect_response("**/api/audit") as audit:
-            page.goto(self.harness.base_url)
+            self.assertEqual(page.goto(base_url).status, 200)
         page.wait_for_selector("#findingsList .diff-pre")
         with self.subTest(preset="vault"):
             patch = audit.value.json()["findings"][0]["patch"]["unified_diff"]
             self.assertIn("has_one = authority", patch)
             self.assertIn("Signer<'info>", patch)
             self.assertIn("UncheckedAccount<'info>", patch)
-            self.check_visible_patch(patch)
+            self.check_visible_patch(patch, capture_signer=True)
 
         page.click("#engBtnRust")
         page.wait_for_selector("#sevCounts .b-rust")
@@ -217,15 +245,25 @@ class BrowserJourneys(unittest.TestCase):
             tabs.nth(index).click()
             selected = SAMPLE_TOKEN2022_MULTIFILE[index]
             self.assertEqual(page.inner_text(".file-tab.active"), selected["filename"])
+            self.assertEqual(tabs.nth(index).get_attribute("aria-pressed"), "true")
+            self.assertEqual(tabs.nth(1 - index).get_attribute("aria-pressed"), "false")
             self.assertEqual(page.input_value("#code"), selected["source"])
             self.check_text_bounds("#fileTabsBar, #fileTabsBar .file-tab, #sourceHint")
-        self.harness._assert_no_horizontal_overflow(page, "mobile project")
+            expect(page.locator("#fileTabsBar")).to_be_in_viewport(ratio=1)
+        self.harness._assert_no_horizontal_overflow(page, "multi-file project")
         self.assertEqual(self.console + self.exceptions, [])
+        page.context.close()
 
-    def check_visible_patch(self, patch):
+    def check_visible_patch(self, patch, *, capture_signer=False):
         panel = self.page.locator("#findingsList .diff-panel:visible").first
-        self.assertEqual(panel.locator(".diff-pre").inner_text().rstrip("\n"), patch)
-        self.check_text_bounds("#findingsList .diff-pre:visible, #findingsList .diff-col pre:visible")
+        self.check_text_bounds("#findingsList .diff-pre:visible, #findingsList .diff-col pre:visible, "
+                               "#findingsList .diff-head:visible")
+        self.assertEqual(panel.locator(".diff-pre").inner_text(), patch)
+        # A panel screenshot can hide clipping by a scrollable ancestor.
+        panel.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+        expect(panel).to_be_in_viewport(ratio=1)
+        if capture_signer:
+            self.check_frame("sol002-signer-align", info="Withdraw.vault: has_one + Signer", full=False)
         panel.get_by_role("button", name="Copy Unified Diff").click()
         panel.get_by_text("Copied!", exact=True).wait_for()
         self.assertEqual(self.page.evaluate("navigator.clipboard.readText()"), patch)

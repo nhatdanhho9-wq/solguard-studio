@@ -35,11 +35,35 @@
     }
   ],
   "screenshots": {
-    "vscode-ready-1440x900.png": "6c042569bf55030790c80951a9d7811bb2f2eedc2882726671618b6b17d655d9",
+    "vscode-ready-1440x900.png": "d48a4e40d8822a44c41df49e2cf56b7a9a04006d8002759689a57719223bee57",
     "vscode-installed-1440x900.png": "0cb94895268d5e47b42908e38c12380e945643ef1f092c3a140786a9a3182c27",
-    "vscode-hover-1440x900.png": "6bd1690759c75835d9ef08fe547d9ced36873d790f05e7d3f0da3c09c5622197",
+    "vscode-hover-1440x900.png": "7729e6753952c45833fdc4881611f57e215b410c788205a8647e36142aa64e56",
     "vscode-quick-fix-1440x900.png": "d9ff878a5d7dfd0c48849d2a142ffe801f6b54e56186a8642562bceed33b6199",
     "vscode-fixed-1440x900.png": "e30ebaffe87558e443cf1678b22c30a65a64ceca41d7b73118f90c387a3d1be3"
+  },
+  "preview_diff": {
+    "utc": "2027-01-02T02:16:45+00:00",
+    "rule_id": "SOL-003",
+    "file": "vulnerable_vault.rs",
+    "line": 14,
+    "status": "verified",
+    "removed_line": "-        vault.balance = vault.balance - amount;",
+    "added_line": "+        vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
+    "screenshots": {
+      "vscode-preview-1440x900.png": "bb74eae4593bc64ce5d6876643abe65d67c736ed357ded8d2a2d54ebc2546847"
+    }
+  },
+  "gpu_triage": {
+    "utc": "2027-01-02T02:16:45+00:00",
+    "rule_id": "SOL-003",
+    "endpoint": "http://127.0.0.1:8100",
+    "status": "offline",
+    "verified": false,
+    "error": "connect ECONNREFUSED 127.0.0.1:8100",
+    "note": "Offline fail-closed notification only; live RTX 3060 GPU verdict remains UNVERIFIED until REQUIRE_LIVE_GPU_TRIAGE=1 passes.",
+    "screenshots": {
+      "vscode-gpu-offline-1440x900.png": "220244a60eb527b0053e37eea9ed9cce3a6d310b72f03728ba686be7f06899d6"
+    }
   },
   "close_vault": {
     "screenshots": {

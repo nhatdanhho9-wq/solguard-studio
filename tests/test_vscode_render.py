@@ -78,6 +78,9 @@ class InstalledVSIX(unittest.TestCase):
                 raise RuntimeError(message)
             raise unittest.SkipTest(message)
         check_release()
+        # A stale live screenshot must never accompany a fresh offline result.
+        if PROOF and Path(PROOF).exists() and any(Path(PROOF).iterdir()):
+            raise RuntimeError("SOLGUARD_VSCODE_PROOF must be an empty directory")
         cli = Path(cli).resolve()
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
@@ -123,6 +126,9 @@ class InstalledVSIX(unittest.TestCase):
         cls.status = page.locator('.statusbar-item[id="solguard-studio.solguard-vscode"]')
         expect(cls.status).to_have_text("SolGuard: Ready", timeout=30000)
         expect(cls.status).to_be_in_viewport(ratio=1)
+        problems = page.locator('.statusbar-item[id="status.problems"]')
+        expect(problems).to_have_text("0 0")
+        expect(problems).to_be_in_viewport(ratio=1)
         expect(page.locator(".tab:visible, .view-lines:visible")).to_have_count(0)
         entry = page.locator(".explorer-viewlet").get_by_text(FILE, exact=True)
         expect(entry).to_be_visible()
@@ -152,8 +158,23 @@ class InstalledVSIX(unittest.TestCase):
         self.page.keyboard.press("Control+.")
         self.page.get_by_role("option", name=f"SolGuard: {label} [SOL-003]").click()
 
-    def test_hover_and_preview(self):
+    def assert_text_fits(self, target, container, label):
+        # A Monaco line can fit the viewport while its last token is clipped.
+        # Measure the rendered glyphs against the actual scrolling container.
+        expect(target).to_be_in_viewport(ratio=1)
+        self.assertTrue(target.evaluate("""(el, selector) => {
+            const bounds = el.closest(selector).getBoundingClientRect()
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const rects = Array.from(range.getClientRects())
+            return rects.length > 0 && rects.every(r =>
+                r.left >= bounds.left && r.right <= bounds.right &&
+                r.top >= bounds.top && r.bottom <= bounds.bottom)
+        }""", container), f"{label} is clipped")
+
+    def test_hover(self):
         page = self.page
+        self.addCleanup(page.keyboard.press, "Escape")
         amount = self.line.get_by_text("amount", exact=True)
         amount.hover()
         widget = page.locator(".monaco-resizable-hover:visible")
@@ -170,30 +191,25 @@ class InstalledVSIX(unittest.TestCase):
         expect(marker).to_contain_text(FIX)
         expect(widget).to_be_in_viewport(ratio=1)
         expect(widget).to_contain_text("Attack Path:")
-        # textContent also includes clipped suffixes. Measure the actual diagnostic
-        # fragments, independently of the second copy inside the Markdown diff.
-        self.assertTrue(marker.evaluate("""el => {
-            const bounds = el.closest('.monaco-hover-content').getBoundingClientRect()
-            const range = document.createRange()
-            range.selectNodeContents(el)
-            const rects = Array.from(range.getClientRects())
-            return rects.length > 0 && rects.every(r =>
-                r.left >= bounds.left && r.right <= bounds.right &&
-                r.top >= bounds.top && r.bottom <= bounds.bottom)
-        }"""), "SOL-003 hover diagnostic is clipped")
+        # Check the diagnostic independently of the Markdown copy of the fix.
+        self.assert_text_fits(marker, ".monaco-hover-content", "SOL-003 hover diagnostic")
         self.capture("hover")
-        page.keyboard.press("Escape")
+
+    def test_preview_unified_diff(self):
         self.action("Preview Unified Diff")
-        preview = page.locator(".view-lines:visible")
+        preview = self.page.locator(".view-lines:visible")
         expect(preview).to_contain_text("SolGuard Unified Rust Patch Preview — SOL-003 (HIGH)")
         lines = preview.inner_text().replace("\xa0", " ").splitlines()
         self.assertIn(f"# File: {FILE}:14", lines)
         self.assertIn("-        vault.balance = vault.balance - amount;", lines)
         self.assertIn(f"+        vault.balance = vault.balance{FIX};", lines)
-        expect(preview.locator(".view-line").filter(has_text=FIX)).to_be_in_viewport(ratio=1)
+        for token in ("vault.balance - amount;", FIX):
+            line = preview.locator(".view-line").filter(has_text=token)
+            self.assert_text_fits(line, ".editor-scrollable", "SOL-003 preview")
+        expect(self.page.locator(".notification-toast:visible")).to_have_count(0, timeout=15000)
         self.capture("preview")
 
-    def test_local_gpu_triage(self):
+    def test_triage_local_gpu(self):
         health = get_triage_health()
         self.action("Local GPU AI Triage")
         warning = self.page.locator(".notification-toast").filter(has_text="SolGuard Local GPU Triage unavailable")
@@ -216,6 +232,8 @@ class InstalledVSIX(unittest.TestCase):
 
         self.assertIs(health.get("ready"), True)
         self.assertIn("RTX 3060", health["gpu"]["gpu_name"])
+        self.assertIs(health["deterministic_engine_untouched"], True)
+        self.assertEqual(health["cost_usd"], 0)
         text = editor.inner_text().replace("\xa0", " ")
         self.assertRegex(text, r"Verdict:\*\* `(TRUE_POSITIVE|LIKELY_FALSE_POSITIVE|NEEDS_CONTEXT)`")
         self.assertRegex(text, r"Model:\*\* `[^`]+`")
@@ -223,4 +241,7 @@ class InstalledVSIX(unittest.TestCase):
         self.assertRegex(text, r"## Risk Summary\n\S")
         self.assertRegex(text, r"## Recommended Anchor Rust Fix\n```rust\n\S")
         self.assertNotIn("`local-gpu`", text)
+        for token in ("**Verdict:**", "**Latency:**", "## Risk Summary", "## Recommended Anchor Rust Fix"):
+            line = editor.locator(".view-line").filter(has_text=token)
+            self.assert_text_fits(line, ".editor-scrollable", token)
         self.capture("gpu")
