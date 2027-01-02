@@ -1,5 +1,5 @@
 {
-  "measured_at": "2027-01-02T06:15:06Z",
+  "measured_at": "2027-01-02T06:29:16Z",
   "origin": "https://solguard.dtmino.com",
   "method": "curl --compressed",
   "urllib_sha_authoritative": false,
@@ -8,10 +8,10 @@
       "route": "/",
       "status": 200,
       "local_bytes": 117198,
-      "remote_bytes": 110398,
+      "remote_bytes": 117198,
       "local_sha256": "80a3be7ae1385e45801c0beebebd87f44b2658ff532c1e61c411bb4b67b056dc",
-      "remote_sha256": "234089a857ed2708e1ea32b9190bd20ec93d02b16cdc40a09ff73d51c5b4de69",
-      "match": false,
+      "remote_sha256": "80a3be7ae1385e45801c0beebebd87f44b2658ff532c1e61c411bb4b67b056dc",
+      "match": true,
       "beacon_stripped_match": false
     },
     {
@@ -28,24 +28,24 @@
       "route": "/pitch",
       "status": 200,
       "local_bytes": 39787,
-      "remote_bytes": 39657,
+      "remote_bytes": 39787,
       "local_sha256": "922b069edcee31c1db192d9006a80552a26cdb071b65f8314c7cda7b021a985a",
-      "remote_sha256": "0c7dd2ad596fa15408828d0f01061ffa00ed01cb9b7d70a9ce6a1fa762ce86bb",
-      "match": false,
+      "remote_sha256": "922b069edcee31c1db192d9006a80552a26cdb071b65f8314c7cda7b021a985a",
+      "match": true,
       "beacon_stripped_match": false
     },
     {
       "route": "/downloads/solguard-vscode-2.0.0.vsix",
       "status": 200,
       "local_bytes": 74530,
-      "remote_bytes": 67469,
+      "remote_bytes": 74530,
       "local_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
-      "remote_sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c",
-      "match": false,
+      "remote_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
+      "match": true,
       "beacon_stripped_match": false
     }
   ],
-  "all_match": false,
+  "all_match": true,
   "health_status": 200,
   "health": {
     "ok": true,

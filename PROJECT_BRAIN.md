@@ -59,3 +59,5 @@ SOLGUARD_CHECK_DEPLOYED=1 python3 -B -m unittest tests.test_readme_links.TestRea
 HTTPS và GitHub `e3a0d384` đã phục vụ bộ byte 06:15Z. Checkout đang lệch `/`, `/pitch` và VSIX. Sau khi khóa HTML/VSIX, chạy lại `outbox/r003_grok/live_gate.py --write evidence/public-routes-curl.json` rồi `scripts/public_route_claim_gate.py --stamp`. Không ghi `matches_local: true` nếu cổng trả 1.
 
 - **[2027-01-02 Public parity]** `curl --compressed` 06:15:06Z: host và GitHub khớp 4/4, checkout khớp 1/4 (`/inspector`). Claim `evidence/public-routes.json` ghi `matches_local: false`. GPU host `ready=true` RTX 3060.
+
+- **[2027-01-02T06:29:16Z Final P0/P1 Live Sync]** Deployed Round 1 build (`147f342`, closing `#B6..#B14`) to `https://solguard.dtmino.com`, verified `4/4` live HTTPS routes `matches_local: true` via `curl --compressed` transcript (`evidence/public-routes-curl.json`, `public_route_claim_gate.py` `ok: true`), `bash verify.sh` + `SOLGUARD_CHECK_DEPLOYED=1` `rc=0`, and `gpu_triage.ready: true` RTX 3060.
