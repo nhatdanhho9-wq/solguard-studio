@@ -88,6 +88,9 @@ class StudioUX(unittest.TestCase):
                 expect(findings.locator('[id^="gpubtn_"]:visible')).to_have_count(1)
                 findings.get_by_role("button", name="Why offline?").click()
                 expect(page.locator("#offline_aud_0")).to_be_visible()
+                expect(findings.locator(".gpu-help")).to_have_attribute("aria-expanded", "true")
+                expect(findings.locator('[id^="gpubtn_"]:visible')).to_be_disabled()
+                expect(findings.locator(".gpu-disclosure:visible")).to_have_count(0)
                 panes = findings.locator(".diff-sbs:visible").first
                 expect(panes).to_be_visible()
                 for pre in panes.locator("pre").all():
@@ -110,19 +113,60 @@ class StudioUX(unittest.TestCase):
                 page.route("**/api/gpu-health", lambda r: r.fulfill(json={"ready": True, "status": "ready"}))
                 page.click("#tabBtnTests")
                 expect(page.locator("#gpuStatusPill")).to_contain_text("Triage Ready")
+                expect(page.locator("#gpuTelemetryBox")).not_to_contain_text("private local inference")
+                for term in ("full source file", "selected finding", "Studio server", "/api/gpu-triage"):
+                    expect(page.locator("#gpuPrivacy")).to_contain_text(term)
                 page.click("#tabBtnAudit")
                 expect(page.locator("#offline_aud_0")).to_be_hidden()
                 expect(findings.locator(".gpu-help")).to_be_hidden()
                 controls = findings.locator('[id^="gpubtn_"]:visible:enabled')
                 expect(controls).to_have_count(len(titles))
+                notices = findings.locator(".gpu-disclosure:visible")
+                expect(notices).to_have_count(len(titles))
+                for button, notice in zip(controls.all(), notices.all()):
+                    self.assertEqual(button.get_attribute("aria-describedby"), notice.get_attribute("id"))
+                    for term in ("full source file", "finding", "Studio server"):
+                        self.assertIn(term, notice.inner_text())
+                self.assert_fits(page, ".gpu-disclosure:visible")
+                audited = page.locator("#code").input_value()
+                page.locator("#code").press("Control+End")
+                page.keyboard.type("// unpublished edits")
+                self.assertNotEqual(page.locator("#code").input_value(), audited)
                 self.assertEqual(requests, [])
                 controls.nth(1).click()
                 expect(page.locator("#gpu_aud_1")).to_contain_text("Static Result Intact")
                 self.assertEqual(len(requests), 1)
                 self.assertIn(requests[0]["finding"]["rule_id"], titles[1])
-                self.assertEqual(requests[0]["source"], page.locator("#code").input_value())
+                self.assertEqual(requests[0]["source"], audited)
                 self.assertEqual(findings.locator(".finding-title").all_text_contents(), titles)
                 self.assert_fits(page, "#gpu_aud_1, #gpuStatusPill")
+
+    def test_explain_uses_only_the_matching_audited_file_after_switch(self):
+        page = self.open_page(VIEWPORTS[0])
+        requests = []
+        page.route("**/api/gpu-health", lambda r: r.fulfill(json={"ready": True}))
+
+        def record(route):
+            requests.append(route.request.post_data_json)
+            route.fulfill(json={"ok": False, "error": "offline"})
+
+        page.route("**/api/gpu-triage", record)
+        page.click("#tabBtnTests")
+        expect(page.locator("#gpuStatusPill")).to_contain_text("Triage Ready")
+        page.click("#tabBtnAudit")
+        with page.expect_response("**/api/audit-project") as audit:
+            page.click("#btnLoadMultiFile")
+        files = audit.value.request.post_data_json["files"]
+        first = audit.value.json()["findings"][0]
+        expect(page.locator("#findingsList .finding-meta").first).to_contain_text(first["file"])
+        other = next(i for i, f in enumerate(files) if f["filename"] != first["file"])
+        page.locator("#fileTabsBar button").nth(other).click()
+        expect(page.locator("#code")).to_have_value(files[other]["source"])
+        self.assertEqual(requests, [])
+        page.click("#gpubtn_aud_0")
+        expect(page.locator("#gpu_aud_0")).to_contain_text("Static Result Intact")
+        expected = next(f["source"] for f in files if f["filename"] == first["file"])
+        self.assertEqual(requests, [{"finding": first, "source": expected}])
 
     def test_benchmark_counts_and_python_first(self):
         report = json.loads((ROOT / "benchmark/external/external_comparison.json").read_text())

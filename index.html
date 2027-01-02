@@ -329,6 +329,7 @@
   .dl-hunk { color: #9CB4D4; }
 
   /* One explanation per report while the optional service is unavailable. */
+  body.gpu-offline .gpu-disclosure,
   body.gpu-offline .finding ~ .finding [id^="gpubtn_"] { display: none; }
   /* Opt-In GPU Triage Box */
   .gpu-box {
@@ -630,7 +631,7 @@
         <span id="engineMetaHint" class="muted" style="font-family:var(--mono);font-size:11.5px">100% deterministic · zero LLM mutation</span>
       </div>
       <div id="fileTabsBar" class="file-tabs hidden"></div>
-      <div id="sourceHint" class="muted">Scroll down inside the editor for more code ↓</div>
+      <div id="sourceHint" class="muted">Audits send source to the Studio server. Use the offline CLI for private code. Scroll ↓</div>
       <div class="source-editor">
         <div id="lineNumbers" aria-hidden="true"></div>
         <textarea id="code" aria-describedby="sourceHint" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
@@ -653,7 +654,7 @@
         </div>
         <div>
           <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">
-            AST-aware checks with interactive Account-Constraint Graph, 3-step Attack-Path trace, unified Rust fix diffs, and opt-in local RTX 3060 AI triage ($0 API cost).
+            AST-aware checks with interactive Account-Constraint Graph, 3-step Attack-Path trace, unified Rust fix diffs, and opt-in server GPU triage ($0 API cost).
           </div>
           <div class="stat-row" id="sevCounts"></div>
         </div>
@@ -880,12 +881,12 @@ python3 solguard_cli.py scan &#92;
 
       <div class="card">
         <div class="card-head">
-          <h3>Opt-In Local GPU AI Triage</h3>
+          <h3>Opt-In Server GPU Triage</h3>
           <span class="badge b-rust" id="gpuCardBadge">Checking...</span>
         </div>
         <div class="card-body stack" style="gap:10px">
-          <p class="muted" style="margin:0;font-size:13px">
-            Strictly decoupled from deterministic static detection (zero LLM hallucination in findings). Runs <code>Qwen2.5-Coder-3B-Instruct</code> on local NVIDIA RTX 3060 at <strong>$0 API cost</strong>.
+          <p id="gpuPrivacy" class="muted" style="margin:0;font-size:13px">
+            Explain sends the selected finding and the full source file from the audit to the Studio server via <code>/api/gpu-triage</code>. On Live Studio, the server runs <code>Qwen2.5-Coder-3B-Instruct</code> on an RTX 3060. GPU explanations never change static findings.
           </p>
           <div class="cmd-box" id="gpuTelemetryBox">Probing /api/gpu-health ...</div>
           <div class="btn-row">
@@ -1019,7 +1020,7 @@ function updateEngineHeaderPill() {
 function sanitizeGpuReason(raw) {
   const text = String(raw || '').trim();
   if (!text || /errno|connection refused|econnrefused|urlopen|urlerror|connectionrefused|timed out|timeout|socket|127\.0\.0\.1|localhost|failed to fetch|networkerror|unavailable|offline|unreachable/i.test(text)) {
-    return 'local GPU service not started';
+    return 'server GPU unavailable';
   }
   return text.length > 36 ? text.slice(0, 33) + '...' : text;
 }
@@ -1035,8 +1036,8 @@ function updateGpuPill(gpu) {
     }
   });
   const tip = ready
-    ? 'Run opt-in local RTX 3060 explanation ($0 API cost)'
-    : 'Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active';
+    ? 'Request a server GPU explanation ($0 API cost)'
+    : 'GPU triage is offline. Static analysis stays active.';
   document.querySelectorAll('[id^="gpubtn_"]').forEach(btn => {
     btn.disabled = !ready;
     btn.title = tip;
@@ -1079,7 +1080,7 @@ async function refreshGpuHealth(force) {
           `device   : ${g.gpu_name || 'NVIDIA RTX 3060'}`,
           `model    : ${d.model || 'Qwen/Qwen2.5-Coder-3B-Instruct'}`,
           `vram     : ${used} / ${tot} MB (${free} MB free)`,
-          `api_cost : $0.00 (100% private local inference)`,
+          `api_cost : $0.00 (server GPU)`,
         ].join('\n');
       } else {
         const reason = sanitizeGpuReason(d.error);
@@ -1096,7 +1097,7 @@ async function refreshGpuHealth(force) {
     if (box) {
       box.textContent = [
         `status : offline (optional)`,
-        `detail : local telemetry check unavailable`,
+        `detail : server telemetry unavailable`,
         `static : 100% active (zero impact)`,
       ].join('\n');
     }
@@ -1489,10 +1490,11 @@ function renderFindingsInto(containerId, report, scopePrefix) {
         </div>
         <p>${inlineCode(f.root_cause)}</p>
         <div class="fix-box">Fix: ${inlineCode(f.fix)}</div>
+        <div id="gpuNotice_${uid}" class="gpu-disclosure muted" style="margin-top:10px;font-size:12px">Explain sends this finding and the full source file from the audit${scopePrefix === 'gh' ? ' (when available)' : ''} to the Studio server for GPU analysis.</div>
         <div class="finding-actions">
           ${ap ? `<button type="button" class="btn sm" onclick="toggleNode('ap_${uid}')">Attack Path</button>` : ''}
           ${(diffText || afterLines) ? `<button type="button" class="btn sm" onclick="toggleNode('diff_${uid}')">Rust Fix Diff</button>` : ''}
-          <button type="button" class="btn accent sm" id="gpubtn_${uid}" ${GPU_HEALTH.ready === true ? "" : "disabled"} title="${GPU_HEALTH.ready === true ? "Run opt-in local RTX 3060 explanation ($0 API cost)" : "Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active"}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with Local RTX 3060 ($0 · Opt-In)</button>
+          <button type="button" class="btn accent sm" id="gpubtn_${uid}" aria-describedby="gpuNotice_${uid}" ${GPU_HEALTH.ready === true ? "" : "disabled"} title="${GPU_HEALTH.ready === true ? "Request a server GPU explanation ($0 API cost)" : "GPU triage is offline. Static analysis stays active."}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with server GPU ($0 · Opt-In)</button>
           ${idx === 0 ? `<button type="button" class="btn sm gpu-help ${GPU_HEALTH.ready === true ? 'hidden' : ''}" aria-controls="offline_${uid}" aria-expanded="false" onclick="showOfflineHelp(this)">Why offline?</button>` : ''}
         </div>
         ${idx === 0 ? `<div class="gpu-box hidden" id="offline_${uid}" role="status">GPU triage is offline. No code was sent for inference. The static report is complete. Check GPU telemetry in tab 5 to retry.</div>` : ''}
@@ -1558,16 +1560,10 @@ async function runGpuTriage(scopePrefix, idx, uid) {
   const box = document.getElementById('gpu_' + uid);
   const btn = document.getElementById('gpubtn_' + uid);
 
-  let source = '';
-  if (scopePrefix === 'gh') {
-    source = (report.file_sources && report.file_sources[finding.file]) || '';
-  } else {
-    const match = PROJECT_FILES.find(f => f.filename === finding.file);
-    source = match ? match.source : document.getElementById('code').value;
-  }
+  const source = report.file_sources?.[finding.file] || '';
 
   box.classList.remove('hidden');
-  box.innerHTML = `<div class="gpu-box-head"><span>Opt-In Local RTX 3060 GPU Triage (Qwen2.5-Coder-3B · $0 API cost)</span><span>Running inference...</span></div><p class="muted">Deterministic finding stays untouched. Requesting plain-English exploit &amp; fix verification...</p>`;
+  box.innerHTML = `<div class="gpu-box-head"><span>Opt-In Server RTX 3060 GPU Triage (Qwen2.5-Coder-3B · $0 API cost)</span><span>Running inference...</span></div><p class="muted">Deterministic finding stays untouched. Requesting plain-English exploit &amp; fix verification...</p>`;
   if (btn) btn.disabled = true;
 
   try {
@@ -1579,7 +1575,7 @@ async function runGpuTriage(scopePrefix, idx, uid) {
     const d = await r.json();
     if (!d.ok) {
       const reason = sanitizeGpuReason(d.error);
-      box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Local RTX 3060 triage is offline (${escapeHtml(reason)}). Deterministic static findings remain 100% active.</p>`;
+      box.innerHTML = `<div class="gpu-box-head"><span>Server GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Server GPU triage is offline (${escapeHtml(reason)}). Deterministic static findings remain 100% active.</p>`;
       return;
     }
     const t = d.triage || d;
@@ -1599,7 +1595,7 @@ async function runGpuTriage(scopePrefix, idx, uid) {
       ${fixNote ? `<p><strong>Fix Guidance:</strong> ${inlineCode(fixNote)}</p>` : ''}
     `;
   } catch (_) {
-    box.innerHTML = `<div class="gpu-box-head"><span>Local GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Could not reach the optional local GPU triage service. Deterministic static findings remain 100% active.</p>`;
+    box.innerHTML = `<div class="gpu-box-head"><span>Server GPU Triage Unavailable</span><span>Static Result Intact</span></div><p>Could not reach the optional GPU triage service. Deterministic static findings remain 100% active.</p>`;
   } finally {
     if (btn) btn.disabled = GPU_HEALTH.ready !== true;
   }
@@ -1609,6 +1605,8 @@ async function runAudit() {
   syncCurrentFileSource();
   const exportEl = document.getElementById('exportStatus');
   if (exportEl) exportEl.classList.add('hidden');
+  // Bind Explain to the audited text, never to unpublished edits in the editor.
+  const auditedSources = Object.fromEntries(PROJECT_FILES.map(f => [f.filename, f.source]));
   let r;
   if (PROJECT_FILES.length > 1) {
     r = await fetch('/api/audit-project', {
@@ -1626,7 +1624,7 @@ async function runAudit() {
     });
   }
   const d = await r.json();
-  LAST_AUDIT_REPORT = d;
+  LAST_AUDIT_REPORT = { ...d, file_sources: auditedSources };
 
   const sEl = document.getElementById('scoreNum');
   sEl.textContent = d.security_score;

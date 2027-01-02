@@ -2,9 +2,12 @@
 """Tests for SolGuard Studio v2.0 Opt-In Local GPU AI Triage Client + Live RTX 3060 Service."""
 from __future__ import annotations
 
+import json
 import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import tempfile
+from threading import Thread
 import unittest
 
 from auditor import SAMPLE_VULNERABLE_VAULT, audit_anchor_source
@@ -12,6 +15,37 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health, triage_finding
 
 
 class TestGpuTriage(unittest.TestCase):
+    def test_gpu_service_receives_only_finding_fields_and_nearby_lines(self) -> None:
+        """The browser submits a file to Studio. The GPU request has a narrower scope."""
+        requests = []
+
+        class Capture(BaseHTTPRequestHandler):
+            def do_POST(self):
+                requests.append((self.path, self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(503)
+                self.end_headers()
+
+        source = "\n".join(f"line_{i:03}" for i in range(1, 52))
+        finding = {"rule_id": "SOL-003", "line": 26, "snippet": "line_026", "extra": "unrelated_field"}
+        with HTTPServer(("127.0.0.1", 0), Capture) as receiver:
+            receiver.timeout = 3
+            worker = Thread(target=receiver.handle_request)
+            worker.start()
+            result = triage_finding(finding, source, base_url=f"http://127.0.0.1:{receiver.server_port}", timeout=3)
+            worker.join(4)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status_code"], 503)
+        self.assertEqual(len(requests), 1)
+        path, raw = requests[0]
+        self.assertEqual(path, "/triage")
+        payload = json.loads(raw)
+        self.assertEqual(payload["rule_id"], finding["rule_id"])
+        self.assertEqual(payload["source_context"].splitlines(),
+                         [f"{i:4d} | line_{i:03}" for i in range(14, 39)])
+        self.assertNotIn("source", payload)
+        for private in (b"line_013", b"line_039", b"unrelated_field"):
+            self.assertNotIn(private, raw)
+
     def test_browser_proof_requires_a_live_verdict(self) -> None:
         from scripts.verify_studio_v2 import verify_gpu_proof
         from test_ui_playwright import TestSolGuardPlaywrightUI as studio

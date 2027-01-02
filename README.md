@@ -2,15 +2,19 @@
 
 ## 30-second judge path · Demo Day & Race Update #4
 
-**[Live Studio](https://solguard.dtmino.com)** · **[Pitch Deck](https://solguard.dtmino.com/pitch)** · **[Download VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true)** · [Slides](demo_submission/PITCH.md) · [Screenshots](evidence/README.md) · [Hosted VSIX](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix)
+**[Live Studio](https://solguard.dtmino.com)** · **[Pitch Deck](https://solguard.dtmino.com/pitch)** · **[Download VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true)** · [Run 92 cases](#reproduce-the-92-cases-locally) · [Screenshots](evidence/README.md)
 
-SolGuard helps Solana Anchor teams catch security mistakes before merging a pull request. Its deterministic Rust `syn 2.0` and Python engines run 13 rules offline. Both scored **98.8% F1** on [92 labeled cases](benchmark/RESULTS.md) with one false positive. Rust ran **37.9×** faster in a separate [eight-protocol study](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
+SolGuard helps Solana Anchor teams catch security mistakes before merging a pull request. Its deterministic Rust `syn 2.0` and Python engines run 13 rules. Both scored **98.8% F1** on [92 labeled cases](benchmark/RESULTS.md) with one false positive. Rust ran **37.9×** faster in a separate [eight-protocol study](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
 
 **Three minutes in the browser**
+
+Use the built-in samples. Live Studio sends code to the server for static scans. Clicking [Explain](#optional-gpu-triage) sends the full source file and selected finding to that server for GPU analysis. For private code, use the [offline CLI](#install-free-quickstart).
 
 1. In **Live Studio**, switch from **Vulnerable Vault** (12 findings) to **Hardened Vault** (0). Switch back to inspect a suggested fix.
 2. In **Head-to-Head Benchmarks**, select **Sealevel Attacks Suite** (35 cases, **96.3% F1** vs. Auditware Radar at 92.9%), then **In-Scope Idiomatic** (81 cases, **100% F1**). These groups overlap. **All 92 Cases** shows the combined result.
 3. Open **Pitch Deck** to see who SolGuard serves, how teams can adopt it and what the founder has shipped.
+
+The screenshots use the VSIX linked above. [Check the release hashes](#public-host) before using the [hosted VSIX](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix). [View static slides](demo_submission/PITCH.md).
 
 ### Reproduce the 92 cases locally
 
@@ -103,7 +107,9 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --format sarif --
 
 ### Optional GPU triage
 
-In Live Studio, open **Vulnerable Vault** and choose **Explain with Local RTX 3060** when the GPU is ready. The [VS Code example](evidence/vscode-gpu-1440x900.png) shows the SOL-003 explanation and suggested Rust edit in separate sections. Triage leaves static findings unchanged.
+In the Static Auditor, clicking **Explain with server GPU** sends the selected finding and the full source file from that audit to the Studio server at `/api/gpu-triage`. The server forwards finding details and nearby lines to the GPU service. Triage runs only on request and leaves static findings unchanged.
+
+Try **Vulnerable Vault** when the RTX 3060 is ready. The [VS Code example](evidence/vscode-gpu-1440x900.png) shows the SOL-003 explanation and suggested Rust edit in separate sections.
 
 For CLI use, run a separate local GPU service with `Qwen/Qwen2.5-Coder-3B-Instruct` on CUDA. Check that `/health` reports `ready: true` before running the second command.
 
@@ -189,7 +195,7 @@ For the build shown in the screenshots, run the local server and use the [VSIX i
 
 The [public route capture](evidence/public-routes.json) on 2 January 2027 matched [GitHub revision 9cefa4e](https://github.com/nhatdanhho9-wq/solguard-studio/tree/9cefa4eff270b51ad37b590a12ee66d1adcfeada). The Inspector matched this checkout. Three files differed (`matches_local: false`) at capture time. Their public SHA-256 prefixes were `f183a9989375` for Studio, `b1a1f8d3bcd8` for the deck and `abe9888f73ff` for the VSIX.
 
-Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. Static scans work offline.
+Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
 The 67,469-byte VSIX in this checkout has SHA-256 `66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 

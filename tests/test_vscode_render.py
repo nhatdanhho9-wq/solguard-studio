@@ -332,16 +332,26 @@ class InstalledVSIX(unittest.TestCase):
         self.page.get_by_role("option", name=f"SolGuard: {label} [SOL-003]").click()
 
     def assert_text_fits(self, target, container, label):
-        expect(target).to_be_in_viewport(ratio=1)
-        self.assertTrue(target.evaluate("""(el, selector) => {
-            const bounds = el.closest(selector).getBoundingClientRect()
+        # Monaco can replace a line between the viewport check and measurement.
+        # Re-resolve only a detached line. Clipped or misplaced text still fails.
+        measure = """(el, selector) => {
+            if (!el.isConnected) return null
+            const bounds = el.closest(selector)?.getBoundingClientRect()
+            if (!bounds) return false
             const range = document.createRange()
             range.selectNodeContents(el)
             const rects = Array.from(range.getClientRects())
             return rects.length > 0 && rects.every(r =>
                 r.left >= bounds.left && r.right <= bounds.right &&
                 r.top >= bounds.top && r.bottom <= bounds.bottom)
-        }""", container), f"{label} is clipped")
+        }"""
+        for _ in range(3):
+            expect(target).to_be_in_viewport(ratio=1)
+            fits = target.evaluate(measure, container)
+            if fits is not None:
+                self.assertTrue(fits, f"{label} is clipped or outside {container}")
+                return
+        self.fail(f"{label} kept detaching during measurement")
 
     def test_hover(self):
         page = self.page

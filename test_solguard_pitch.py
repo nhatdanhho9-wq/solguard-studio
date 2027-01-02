@@ -78,18 +78,24 @@ class TestPitch(unittest.TestCase):
         self.assertCountEqual(
             [row["file"] for row in report["captures"]],
             [f"{name}-{size}.png" for size in ("1440x900", "390x844")
-             for name in ("home", "inspector", "standalone-inspector",
+             for name in ("home", "gpu-offline-help", "inspector", "standalone-inspector",
                           *(f"pitch-{slide}" for slide in (*SLIDES, "all")))],
         )
         self.assertEqual(report["source_sha256"], source_hashes(),
                          "Refresh Studio and Inspector screenshots with SOLGUARD_PITCH_PROOF=evidence.")
+        seen_hashes = {}
         for row in report["captures"]:
             self.assertEqual(row["internal_px"], 0)
             self.assertEqual(row["clipped"], [])
             self.assertTrue(row["javascript"])
             self.assertFalse(row["errors"])
             self.assertEqual(row["overflow_px"], 0)
-            self.assertEqual(row["sha256"], hashlib.sha256((proof / row["file"]).read_bytes()).hexdigest())
+            raw = (proof / row["file"]).read_bytes()
+            self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB`\x82"), row["file"])
+            digest = hashlib.sha256(raw).hexdigest()
+            self.assertEqual(row["sha256"], digest)
+            self.assertNotIn(digest, seen_hashes, f"Duplicate PNG bytes: {row['file']} == {seen_hashes.get(digest)}")
+            seen_hashes[digest] = row["file"]
         for size in ("1440x900", "390x844"):
             for name in (*SLIDES, "all"):
                 filename = f"pitch-{name}-{size}.png"
@@ -138,10 +144,53 @@ class TestPitch(unittest.TestCase):
             if name == "pitch-overview":
                 (Path(self.output) / f"pitch-{self.size}.png").write_bytes(png)
         self.assertEqual(self.errors, [])
-        self.records.append(dict(file=filename, sha256=hashlib.sha256(png).hexdigest() if self.output else None,
+        self.records.append(dict(file=filename, state=name, viewport=self.size,
+                                 sha256=hashlib.sha256(png).hexdigest() if self.output else None,
                                  route=page.url[len(self.base):],
                                  server=self.server, javascript=True,
                                  errors=list(self.errors), **metrics))
+
+    def capture_gpu_offline_help(self, browser, width, height):
+        offline_page = browser.new_page(viewport=dict(width=width, height=height))
+        offline_page.set_default_timeout(20000)
+        saved_errors = self.errors
+        self.errors = []
+        offline_page.on("pageerror", lambda e: self.errors.append(str(e)))
+        offline_page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
+        try:
+            def force_offline(route):
+                upstream = route.fetch()
+                payload = upstream.json()
+                payload["gpu_triage"] = {"ready": False, "status": "offline"}
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps(payload),
+                )
+
+            offline_page.route("**/api/health", force_offline)
+            response = offline_page.goto(self.base + "/", wait_until="networkidle")
+            self.assertEqual(response.status, 200)
+            offline_page.wait_for_selector("#findingsList .finding")
+            offline_page.wait_for_selector("#accountGraphCards .graph-field")
+            self.assertIn("Offline", offline_page.inner_text("#gpuStatusPill"))
+            self.assertEqual(offline_page.locator('#findingsList [id^="gpubtn_"]:visible').count(), 1)
+            self.assertTrue(offline_page.locator('#findingsList [id^="gpubtn_"]:visible').first.is_disabled())
+            self.assertEqual(offline_page.locator("#findingsList .gpu-disclosure:visible").count(), 0)
+            help_btn = offline_page.locator("#findingsList .gpu-help:visible")
+            self.assertEqual(help_btn.count(), 1)
+            help_btn.first.click()
+            self.assertEqual(help_btn.first.get_attribute("aria-expanded"), "true")
+            self.assertTrue(offline_page.locator("#offline_aud_0").is_visible())
+            offline_text = offline_page.inner_text("#offline_aud_0")
+            self.assertIn("offline", offline_text.lower())
+            self.assertIn("No code was sent", offline_text)
+            self.assertIn("static report is complete", offline_text)
+            offline_page.evaluate("scrollTo({top:0, left:0, behavior:'instant'})")
+            self.capture(offline_page, "gpu-offline-help", full=True)
+        finally:
+            self.errors = saved_errors
+            offline_page.close()
 
     def test_layout(self):
         self.output = os.environ.get("SOLGUARD_PITCH_PROOF")
@@ -180,6 +229,8 @@ class TestPitch(unittest.TestCase):
                                                  "/" if index else "https://solguard.dtmino.com/")
                             self.capture(page, ("standalone-inspector" if not index else "inspector")
                                          if path != "/" else "home", full=True)
+                            if path == "/" and index:
+                                self.capture_gpu_offline_help(browser, width, height)
                             link = page.locator("#pitchDeckLink")
                             self.assertTrue(link.is_visible())
                             self.assertEqual(link.get_attribute("href"), "/pitch")

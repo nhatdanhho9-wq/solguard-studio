@@ -71,11 +71,29 @@ class TestReadmeLinks(unittest.TestCase):
     def test_judge_links_precede_setup(self) -> None:
         intro = self.head.split("```bash", 1)[0]
         links = _LINK.findall(intro)
-        for target in (ORIGIN, ORIGIN + "/pitch", ORIGIN + "/downloads/solguard-vscode-2.0.0.vsix"):
+        for target in (ORIGIN, ORIGIN + "/pitch", ORIGIN + "/downloads/solguard-vscode-2.0.0.vsix",
+                       "#reproduce-the-92-cases-locally"):
             self.assertIn(target, links)
+        self.assertLess(links.index("vscode-extension/solguard-vscode-2.0.0.vsix?raw=true"),
+                        links.index(ORIGIN + "/downloads/solguard-vscode-2.0.0.vsix"))
         first_block = self.head.split("```bash", 1)[1].split("```", 1)[0]
         self.assertIn("python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown", first_block)
         self.assertNotRegex(first_block, r"\b(?:cargo|pip|playwright|node|venv|verify\.sh)\b")
+
+    def test_hosted_scans_and_gpu_transfer_are_disclosed(self) -> None:
+        intro = self.head.split("\n1. ", 1)[0]
+        self.assertIn("Live Studio sends code to the server", intro)
+        self.assertIn("[Explain](#optional-gpu-triage)", intro)
+        self.assertIn("full source file", intro)
+        self.assertIn("offline CLI", intro)
+        gpu = self.readme.split("### Optional GPU triage", 1)[1].split("For CLI use", 1)[0]
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        for term in ("Explain with server GPU", "full source file", "selected finding",
+                     "/api/gpu-triage", "Studio server"):
+            self.assertIn(term, page)
+            self.assertIn(term, gpu)
+        self.assertIn("GPU service", gpu)
+        self.assertNotRegex(self.readme, r"(?i)100% private local inference|Explain with Local RTX")
 
     def test_inspector_has_its_own_entry_point(self) -> None:
         self.assertNotIn("Tab 4 & `/inspector`", self.readme)
@@ -119,6 +137,9 @@ class TestReadmeLinks(unittest.TestCase):
         snapshot = json.loads((EVIDENCE.parent / "public-routes.json").read_text(encoding="utf-8"))
         self.assertEqual(snapshot["origin"], ORIGIN)
         self.assertCountEqual([row["route"] for row in snapshot["responses"]], ASSETS.keys())
+        same_release = all(row["matches_local"] for row in snapshot["responses"])
+        self.assertEqual("matches_local: true" in self.readme, same_release)
+        self.assertEqual("matches_local: false" in self.readme, not same_release)
         for row in snapshot["responses"]:
             route = row["route"]
             with self.subTest(route=route):
@@ -134,7 +155,6 @@ class TestReadmeLinks(unittest.TestCase):
                 if row["matches_local"]:
                     self.assertEqual(row["bytes"], len(data))
                 else:
-                    self.assertIn("matches_local: false", self.readme)
                     self.assertIn(row["sha256"][:12], self.readme, "Document the measured public revision")
 
     if os.getenv("SOLGUARD_CHECK_DEPLOYED") == "1":
@@ -160,6 +180,12 @@ class TestReadmeLinks(unittest.TestCase):
 
     def test_relative_links_resolve(self) -> None:
         for base, text in ((ROOT, self.readme), (EVIDENCE.parent, self.evidence)):
+            headings = re.findall(r"^#{1,6} (.+)$", text, re.M)
+            anchors = {"#" + re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+                       for title in headings}
+            for target in _LINK.findall(text):
+                if target.startswith("#"):
+                    self.assertIn(target, anchors, f"missing section {target} in {base}/README.md")
             for target in _targets(text):
                 path = (base / target).resolve()
                 self.assertTrue(path.is_file() or path.is_dir(), f"missing {target} from {base}")

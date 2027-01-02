@@ -1,5 +1,5 @@
 {
-  "utc": "2027-01-02T04:37:46.337867+00:00",
+  "utc": "2027-01-02T05:17:15.317350+00:00",
   "origin": "https://solguard.dtmino.com",
   "ready": true,
   "device": "NVIDIA GeForce RTX 3060",
@@ -10,25 +10,25 @@
     {
       "rule": "SOL-002",
       "verdict": "TRUE_POSITIVE",
-      "latency_ms": 6154.8,
+      "latency_ms": 5980.5,
       "device": "NVIDIA GeForce RTX 3060",
       "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
-      "response_sha256": "676ecd6ec8733af9fcea6008bd1f71c502e7ca2c58c41db99ba9b9a9ae62bdb5",
+      "response_sha256": "08c9b624c03f1f102e81502bdeacfc071ce8deec3689cea42392d3025139e96d",
       "overflow_px": 0,
       "file": "gpu-verdict-1440x900.png",
-      "sha256": "a912dc1a31b0ddd954791bb18755af4d9e5b19e9333ccb2551d4af8d9198c3f5",
+      "sha256": "2489802b5574d8c0c0681b6f0de59da46a768f3c8452a3465a1d6f364d33d31d",
       "errors": []
     },
     {
       "rule": "SOL-002",
       "verdict": "TRUE_POSITIVE",
-      "latency_ms": 6194.0,
+      "latency_ms": 5954.4,
       "device": "NVIDIA GeForce RTX 3060",
       "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
-      "response_sha256": "0a51819a45ea7f623b7782ddb28e239547d30a2eea9dcdd56b0623f9c973615b",
+      "response_sha256": "7b7d60401f024032092bddc5e8104ef46d4b82dcf63ad737f2901852f4dbbf79",
       "overflow_px": 0,
       "file": "gpu-verdict-390x844.png",
-      "sha256": "d754afa12052da34534507dca5d92aed5647d2de98675247bbc7a74807f208c4",
+      "sha256": "d39e7c5938083c374b706da48ce27878429a237a94e9a2a8c3c0315183206c90",
       "errors": []
     }
   ]

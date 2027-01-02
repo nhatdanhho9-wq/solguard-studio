@@ -225,6 +225,20 @@ class TestEvidenceHygiene(unittest.TestCase):
             (ROOT / "evidence" / "studio-gpu-proof.json").is_file(),
             "evidence/studio-gpu-proof.json must exist with live RTX 3060 desktop & mobile proof",
         )
+        viewport = json.loads((ROOT / "evidence" / "viewport-report.json").read_text(encoding="utf-8"))
+        by_file = {row["file"]: row for row in viewport.get("captures", [])}
+        evidence_readme = (ROOT / "evidence" / "README.md").read_text(encoding="utf-8")
+        for size in ("1440x900", "390x844"):
+            offline_name = f"gpu-offline-help-{size}.png"
+            home_name = f"home-{size}.png"
+            self.assertIn(offline_name, by_file, f"Missing required state capture {offline_name}")
+            self.assertEqual(by_file[offline_name].get("state"), "gpu-offline-help")
+            self.assertNotEqual(
+                by_file[offline_name]["sha256"],
+                by_file[home_name]["sha256"],
+                f"{offline_name} must be visually distinct from {home_name}",
+            )
+            self.assertIn(f"]({offline_name})", evidence_readme)
 
     def test_audit_catches_orphans_stale_aliases_grok2_and_source_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
