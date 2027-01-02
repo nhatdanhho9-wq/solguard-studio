@@ -7,7 +7,7 @@ import re
 import tomllib
 from typing import Any, Dict, List, Optional, Tuple
 
-from rust_ast import _line_starts, parse_source, scan_project_dir, strip_comments_and_strings
+from rust_ast import _line_starts, collect_project_sources, parse_source, strip_comments_and_strings
 
 SAMPLE_VULNERABLE_VAULT = r"""use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::invoke;
@@ -1513,24 +1513,35 @@ def _files_with_release_overflow_checks(
     return names
 
 
-def _normalize_files(files_or_dir: Any) -> Dict[str, str]:
+def _normalize_files(files_or_dir: Any, warnings: List[str]) -> Dict[str, str]:
     if isinstance(files_or_dir, (str, os.PathLike)):
-        return scan_project_dir(os.fspath(files_or_dir))
+        files, gaps = collect_project_sources(os.fspath(files_or_dir))
+        warnings.extend(gaps)
+        return files
     files: Dict[str, str] = {}
+
+    def add(name: str, source: str) -> None:
+        if name in files:
+            warnings.append(f"{name} — duplicate source path.")
+        files[name] = source
+
     if isinstance(files_or_dir, dict):
         for k, v in files_or_dir.items():
-            files[str(k)] = str(v)
-        return files
-    if isinstance(files_or_dir, (list, tuple)):
+            add(str(k), str(v))
+    elif isinstance(files_or_dir, (list, tuple)):
         for item in files_or_dir:
             if isinstance(item, dict):
                 name = str(item.get("filename") or item.get("path") or item.get("name") or "lib.rs")
-                files[name] = str(item.get("source") if item.get("source") is not None else item.get("content", ""))
+                add(name, str(item.get("source") if item.get("source") is not None else item.get("content", "")))
             elif isinstance(item, (tuple, list)) and len(item) >= 2:
-                files[str(item[0])] = str(item[1])
+                add(str(item[0]), str(item[1]))
             elif isinstance(item, (str, os.PathLike)):
-                for rel, src in scan_project_dir(os.fspath(item)).items():
-                    files[rel] = src
+                sources, gaps = collect_project_sources(os.fspath(item))
+                warnings.extend(gaps)
+                for rel, src in sources.items():
+                    add(rel, src)
+            else:
+                warnings.append("Unrecognized source entry.")
     return files
 
 
@@ -1558,10 +1569,24 @@ def _finalize(findings: List[Dict[str, Any]], files: Dict[str, str], lines_scann
     }
 
 
+def apply_review_status(report: Dict[str, Any], warnings: Optional[List[str]] = None) -> None:
+    """Withhold grades on partial scans, including JSON consumed outside Studio."""
+    if warnings:
+        report.setdefault("scope_warnings", []).extend(warnings)
+    repo = report.get("repo", {})
+    if (not report.get("files_scanned") or report.get("parse_warnings")
+            or report.get("scope_warnings") or report.get("sol003_suppressed")
+            or repo.get("scope_warnings") or repo.get("truncated")):
+        report.update(grade="REVIEW", security_score=None)
+
+
 def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None) -> Dict[str, Any]:
-    files = _normalize_files(files_or_dir)
+    warnings: List[str] = []
+    files = _normalize_files(files_or_dir, warnings)
     if not files:
-        return _finalize([], {}, 0, "<empty>")
+        report = _finalize([], {}, 0, "<empty>")
+        apply_review_status(report, warnings)
+        return report
 
     ctx: Dict[str, Any] = {
         "seen_seeds": {},
@@ -1605,6 +1630,7 @@ def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None
         report["sol003_suppressed"] = len(suppressed)
         if suppressed:
             report["sol003_suppressed_locations"] = suppressed
+    apply_review_status(report, warnings)
     return report
 
 

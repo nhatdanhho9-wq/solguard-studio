@@ -34,6 +34,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SolGuardHoverProvider = void 0;
+const path = __importStar(require("path"));
 const vscode = __importStar(require("vscode"));
 const codeActions_1 = require("./codeActions");
 class SolGuardHoverProvider {
@@ -44,14 +45,16 @@ class SolGuardHoverProvider {
         this.stateStore = stateStore;
     }
     provideHover(document, position) {
-        const findings = this.store.get(document.uri.fsPath) || [];
+        const rawPath = document.uri.fsPath;
+        const normPath = path.normalize(path.resolve(rawPath));
+        const findings = this.store.get(normPath) || this.store.get(rawPath) || [];
         const matching = findings.filter((f) => Math.max(0, f.line - 1) === position.line);
         if (!matching.length) {
             return undefined;
         }
-        const snapshot = this.stateStore?.get(document.uri.fsPath);
-        const docStale = (0, codeActions_1.isSnapshotStale)(document, snapshot);
-        const patchStale = matching.some((f) => f.patch && !(0, codeActions_1.evaluatePatchFreshness)(document, f.patch, snapshot).fresh);
+        const snapshot = this.stateStore?.get(normPath) || this.stateStore?.get(rawPath);
+        const docStale = (0, codeActions_1.isSnapshotStale)(document, snapshot, matching[0]?.scan_seq);
+        const patchStale = matching.some((f) => f.patch && !(0, codeActions_1.evaluatePatchFreshness)(document, f.patch, snapshot, f.scan_seq).fresh);
         const md = new vscode.MarkdownString();
         md.isTrusted = true;
         if (docStale.stale || patchStale) {

@@ -172,6 +172,81 @@ def _validate_unsaved_edit(
     )
 
 
+def _validate_file_review(
+    case: unittest.TestCase,
+    review: dict,
+    expected_vsix_sha: str,
+    evidence_dir: Path = EVIDENCE,
+) -> None:
+    case.assertIsInstance(review, dict, "Missing file_review proof block")
+    case.assertEqual(review.get("status"), "verified")
+    case.assertEqual(review.get("file"), "review_scope.rs")
+    case.assertIs(review.get("problems_warning_visible"), True)
+    case.assertIs(review.get("clean_or_100_absent"), True)
+    case.assertEqual(review.get("vsix_sha256"), expected_vsix_sha)
+    utc = review.get("utc")
+    case.assertIsInstance(utc, str)
+    case.assertTrue(bool(utc.strip()))
+    status_bar = review.get("status_bar_text")
+    case.assertIsInstance(status_bar, str)
+    case.assertIn("SolGuard: Review", status_bar)
+    case.assertNotIn("Clean", status_bar)
+    case.assertNotIn("100/100", status_bar)
+    diag = review.get("diagnostic_text")
+    case.assertIsInstance(diag, str)
+    case.assertIn("[REVIEW]", diag)
+    case.assertTrue("SOL-REVIEW" in diag or "SOL-PARSE" in diag, f"Missing review diagnostic code: {diag!r}")
+    case.assertEqual(
+        set(review.get("screenshots") or {}),
+        {"vscode-file-review-1440x900.png"},
+        "file_review must capture vscode-file-review-1440x900.png",
+    )
+    _assert_png_1440x900(
+        case,
+        "vscode-file-review-1440x900.png",
+        review["screenshots"]["vscode-file-review-1440x900.png"],
+        evidence_dir=evidence_dir,
+    )
+
+
+def _validate_workspace_review(
+    case: unittest.TestCase,
+    ws_review: dict,
+    expected_vsix_sha: str,
+    evidence_dir: Path = EVIDENCE,
+) -> None:
+    case.assertIsInstance(ws_review, dict, "Missing workspace_review proof block")
+    case.assertEqual(ws_review.get("status"), "verified")
+    case.assertEqual(ws_review.get("file"), "review_scope.rs")
+    case.assertIs(ws_review.get("notification_visible"), True)
+    case.assertIs(ws_review.get("problems_warning_visible"), True)
+    case.assertIs(ws_review.get("clean_or_100_absent"), True)
+    case.assertEqual(ws_review.get("vsix_sha256"), expected_vsix_sha)
+    utc = ws_review.get("utc")
+    case.assertIsInstance(utc, str)
+    case.assertTrue(bool(utc.strip()))
+    status_bar = ws_review.get("status_bar_text")
+    case.assertIsInstance(status_bar, str)
+    case.assertIn("SolGuard Workspace: Review", status_bar)
+    case.assertNotIn("Clean", status_bar)
+    case.assertNotIn("100/100", status_bar)
+    toast = ws_review.get("notification_text")
+    case.assertIsInstance(toast, str)
+    case.assertIn("SolGuard Workspace REVIEW", toast)
+    case.assertNotIn("100/100", toast)
+    case.assertEqual(
+        set(ws_review.get("screenshots") or {}),
+        {"vscode-workspace-review-1440x900.png"},
+        "workspace_review must capture vscode-workspace-review-1440x900.png",
+    )
+    _assert_png_1440x900(
+        case,
+        "vscode-workspace-review-1440x900.png",
+        ws_review["screenshots"]["vscode-workspace-review-1440x900.png"],
+        evidence_dir=evidence_dir,
+    )
+
+
 class VSCodeProof(unittest.TestCase):
     def test_saved_edit_matches_the_compiled_vault(self):
         source = SAMPLE_VULNERABLE_VAULT
@@ -237,12 +312,16 @@ class VSCodeProof(unittest.TestCase):
         vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
         _validate_gpu_triage(self, proof["gpu_triage"], vsix_sha)
         _validate_unsaved_edit(self, proof.get("unsaved_edit") or {}, vsix_sha)
+        _validate_file_review(self, proof.get("file_review") or {}, vsix_sha)
+        _validate_workspace_review(self, proof.get("workspace_review") or {}, vsix_sha)
 
         tracked = (
             set(proof["screenshots"])
             | set(preview["screenshots"])
             | set(proof["gpu_triage"]["screenshots"])
             | set((proof.get("unsaved_edit") or {}).get("screenshots") or {})
+            | set((proof.get("file_review") or {}).get("screenshots") or {})
+            | set((proof.get("workspace_review") or {}).get("screenshots") or {})
             | set(proof["close_vault"]["screenshots"])
         )
         on_disk = {p.name for p in EVIDENCE.glob("vscode-*.png")}
@@ -384,6 +463,76 @@ class VSCodeProof(unittest.TestCase):
             (ev / "vscode-quick-fix-unsaved-1440x900.png").unlink()
             with self.assertRaises(AssertionError):
                 _validate_unsaved_edit(self, base, vsix_sha, evidence_dir=ev)
+
+    def test_review_proof_schemas_reject_missing_forged_or_clean_entries(self):
+        vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
+        file_png = PNG_SIGNATURE + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 1440, 900) + b"\x03" * 16
+        ws_png = PNG_SIGNATURE + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 1440, 900) + b"\x04" * 16
+        file_digest = sha256(file_png).hexdigest()
+        ws_digest = sha256(ws_png).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = Path(tmp)
+            (ev / "vscode-file-review-1440x900.png").write_bytes(file_png)
+            (ev / "vscode-workspace-review-1440x900.png").write_bytes(ws_png)
+            base_file = {
+                "utc": "2027-01-02T08:33:10+00:00",
+                "file": "review_scope.rs",
+                "status": "verified",
+                "status_bar_text": "SolGuard: Review · scope unconfirmed",
+                "diagnostic_text": "[REVIEW] review_scope.rs — Rust scope could not be confirmed SolGuard(SOL-REVIEW)",
+                "problems_warning_visible": True,
+                "clean_or_100_absent": True,
+                "vsix_sha256": vsix_sha,
+                "screenshots": {"vscode-file-review-1440x900.png": file_digest},
+            }
+            base_ws = {
+                "utc": "2027-01-02T08:33:12+00:00",
+                "file": "review_scope.rs",
+                "status": "verified",
+                "status_bar_text": "SolGuard Workspace: Review (12 issue(s) · scope unconfirmed)",
+                "notification_visible": True,
+                "notification_text": "SolGuard Workspace REVIEW (2 Rust file(s), 12 finding(s)): REVIEW — review_scope.rs",
+                "problems_warning_visible": True,
+                "clean_or_100_absent": True,
+                "vsix_sha256": vsix_sha,
+                "screenshots": {"vscode-workspace-review-1440x900.png": ws_digest},
+            }
+            _validate_file_review(self, base_file, vsix_sha, evidence_dir=ev)
+            _validate_workspace_review(self, base_ws, vsix_sha, evidence_dir=ev)
+
+            for label, patch_fields in (
+                ("missing_png_key", {"screenshots": {}}),
+                ("clean_status_bar", {"status_bar_text": "SolGuard: 100/100 (A+) · Clean"}),
+                ("review_plus_100", {"status_bar_text": "SolGuard: Review · 100/100"}),
+                ("missing_problems_warning", {"problems_warning_visible": False}),
+                ("missing_review_tag", {"diagnostic_text": "SOL-REVIEW without prefix"}),
+                ("missing_diag_code", {"diagnostic_text": "[REVIEW] missing code"}),
+                ("wrong_vsix_sha", {"vsix_sha256": "0" * 64}),
+                ("wrong_png_sha", {"screenshots": {"vscode-file-review-1440x900.png": "e" * 64}}),
+            ):
+                with self.subTest(section="file_review", case=label):
+                    with self.assertRaises(AssertionError):
+                        _validate_file_review(self, dict(base_file, **patch_fields), vsix_sha, evidence_dir=ev)
+
+            for label, patch_fields in (
+                ("missing_png_key", {"screenshots": {}}),
+                ("clean_workspace_status", {"status_bar_text": "SolGuard Workspace: 100/100 (Clean)"}),
+                ("notification_hidden", {"notification_visible": False}),
+                ("wrong_toast_text", {"notification_text": "SolGuard scanned 2 Rust files: score 100/100"}),
+                ("missing_problems_warning", {"problems_warning_visible": False}),
+                ("wrong_vsix_sha", {"vsix_sha256": "0" * 64}),
+                ("wrong_png_sha", {"screenshots": {"vscode-workspace-review-1440x900.png": "f" * 64}}),
+            ):
+                with self.subTest(section="workspace_review", case=label):
+                    with self.assertRaises(AssertionError):
+                        _validate_workspace_review(self, dict(base_ws, **patch_fields), vsix_sha, evidence_dir=ev)
+
+            (ev / "vscode-file-review-1440x900.png").unlink()
+            with self.assertRaises(AssertionError):
+                _validate_file_review(self, base_file, vsix_sha, evidence_dir=ev)
+            (ev / "vscode-workspace-review-1440x900.png").unlink()
+            with self.assertRaises(AssertionError):
+                _validate_workspace_review(self, base_ws, vsix_sha, evidence_dir=ev)
 
     def test_saved_close_vault_is_an_independent_edit(self):
         source = SAMPLE_VULNERABLE_VAULT

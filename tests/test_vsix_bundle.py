@@ -335,6 +335,234 @@ const wsDir = process.argv[4];
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertIn("vsix-review-and-sources-ok", res.stdout)
 
+    def test_vsix_multiroot_unreadable_and_gpu_session_binding(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="solguard-vsix-b2b4b5-") as temp:
+            staging = pathlib.Path(temp)
+            with zipfile.ZipFile(VSIX) as archive:
+                archive.extractall(staging)
+            extension_dir = staging / "extension"
+            ws_clean = staging / "ws"
+            ws_prefix = staging / "ws-extra"
+            ws_vuln = staging / "folder-b"
+            ws_unreadable = staging / "folder-unreadable"
+            for d in (ws_clean, ws_prefix, ws_vuln, ws_unreadable):
+                d.mkdir(parents=True)
+            safe_src = (
+                "use anchor_lang::prelude::*;\n"
+                "#[program]\n"
+                "pub mod safe_m {\n"
+                "    use super::*;\n"
+                "    pub fn ok_fn(ctx: Context<OkCtx>) -> Result<()> { Ok(()) }\n"
+                "}\n"
+                "#[derive(Accounts)]\n"
+                "pub struct OkCtx<'info> { pub authority: Signer<'info> }\n"
+            )
+            vuln_src = (
+                "use anchor_lang::prelude::*;\n"
+                "#[program]\n"
+                "pub mod v {\n"
+                "    use super::*;\n"
+                "    pub fn w(ctx: Context<W>, a: u64) -> Result<()> {\n"
+                "        ctx.accounts.vault.balance = ctx.accounts.vault.balance - a;\n"
+                "        Ok(())\n"
+                "    }\n"
+                "}\n"
+                "#[derive(Accounts)]\n"
+                "pub struct W<'info> {\n"
+                "    #[account(mut)]\n"
+                "    pub vault: Account<'info, V>,\n"
+                "    pub authority: AccountInfo<'info>,\n"
+                "}\n"
+                "#[account]\n"
+                "pub struct V { pub authority: Pubkey, pub balance: u64 }\n"
+            )
+            (ws_clean / "safe.rs").write_text(safe_src, encoding="utf-8")
+            (ws_prefix / "sibling.rs").write_text(vuln_src, encoding="utf-8")
+            (ws_vuln / "vault.rs").write_text(vuln_src, encoding="utf-8")
+            (ws_unreadable / "safe.rs").write_text(safe_src, encoding="utf-8")
+            locked_file = ws_unreadable / "locked.rs"
+            locked_file.write_text(vuln_src, encoding="utf-8")
+            locked_dir = ws_unreadable / "locked_dir"
+            locked_dir.mkdir()
+            (locked_dir / "inner.rs").write_text(vuln_src, encoding="utf-8")
+            locked_file.chmod(0o000)
+            locked_dir.chmod(0o000)
+
+            script = r"""
+const fs = require('fs');
+const http = require('http');
+const Module = require('module');
+const path = require('path');
+
+class Position { constructor(line, character) { this.line = line; this.character = character; } }
+class Range {
+  constructor(a, b, c, d) {
+    if (a instanceof Position) { this.start = a; this.end = b; }
+    else { this.start = new Position(a, b); this.end = new Position(c, d); }
+  }
+}
+class Uri { constructor(p, s = 'file') { this.fsPath = p; this.path = p; this.scheme = s; } static file(p) { return new Uri(p); } static parse(v) { return new Uri(v, 'https'); } }
+class Diagnostic { constructor(r, m, s = 0) { this.range = r; this.message = m; this.severity = s; } }
+class WorkspaceEdit { constructor() { this.edits = []; } replace(u, r, t) { this.edits.push({ u, r, t }); } }
+class CodeAction { constructor(t, k) { this.title = t; this.kind = k; } }
+class MarkdownString { constructor(v = '') { this.value = v; } appendMarkdown(v) { this.value += v; return this; } appendCodeblock(v) { this.value += v; return this; } }
+class Hover { constructor(c, r) { this.contents = c; this.range = r; } }
+
+function makeDoc(filePath, text, version = 1) {
+  const lines = text.split(/\r?\n/);
+  return {
+    uri: Uri.file(filePath), fileName: filePath, languageId: 'rust', version, isDirty: false,
+    lineCount: lines.length,
+    lineAt: (i) => ({ lineNumber: i, text: lines[i] || '', range: new Range(i, 0, i, (lines[i] || '').length) }),
+    getText: () => text,
+  };
+}
+
+const diagnosticMap = new Map();
+const commands = new Map();
+const providers = {};
+const statusBars = [];
+let gpuUrl = 'http://127.0.0.1:8100';
+let wsFolders = [];
+const vscodeMock = {
+  DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+  StatusBarAlignment: { Left: 1 },
+  ViewColumn: { Active: -1 },
+  ConfigurationTarget: { Global: 1 },
+  CodeActionKind: { QuickFix: { value: 'quickfix' } },
+  Position, Range, Uri, Diagnostic, WorkspaceEdit, CodeAction, MarkdownString, Hover,
+  languages: {
+    createDiagnosticCollection: () => ({ set: (u, d) => diagnosticMap.set(u.fsPath, d || []), delete: (u) => diagnosticMap.delete(u.fsPath), clear: () => diagnosticMap.clear(), dispose() {} }),
+    registerCodeActionsProvider: (_s, p) => { providers.ca = p; return { dispose() {} }; },
+    registerHoverProvider: (_s, p) => { providers.h = p; return { dispose() {} }; },
+  },
+  commands: { registerCommand: (c, cb) => { commands.set(c, cb); return { dispose() {} }; } },
+  window: {
+    activeTextEditor: undefined,
+    createStatusBarItem: () => { const s = { text: '', show() {}, dispose() {} }; statusBars.push(s); return s; },
+    createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
+    showInformationMessage: async () => {},
+    showWarningMessage: async (_m, ...rest) => { const items = typeof rest[0] === 'object' ? rest.slice(1) : rest; return items[0]; },
+    showErrorMessage: async () => {},
+    createWebviewPanel: () => ({ webview: { html: '' } }),
+  },
+  workspace: {
+    textDocuments: [],
+    get workspaceFolders() { return wsFolders; },
+    getConfiguration: () => ({ get: (k, d) => k === 'cliDir' ? '' : k === 'auditOnSave' ? false : k === 'engine' ? 'python' : k === 'gpuTriageUrl' ? gpuUrl : d }),
+    onDidOpenTextDocument: () => ({ dispose() {} }),
+    onDidSaveTextDocument: () => ({ dispose() {} }),
+    onDidCloseTextDocument: () => ({ dispose() {} }),
+  },
+};
+const origLoad = Module._load;
+Module._load = function (req) { return req === 'vscode' ? vscodeMock : origLoad.apply(this, arguments); };
+
+const extDir = process.argv[1];
+const wsClean = process.argv[2];
+const wsPrefix = process.argv[3];
+const wsVuln = process.argv[4];
+const wsUnreadable = process.argv[5];
+const ext = require(path.join(extDir, 'out', 'extension.js'));
+
+(async () => {
+  const api = ext.activate({ subscriptions: [], extensionPath: extDir });
+
+  // #B2: unreadable file & unreadable dir force REVIEW in packaged VSIX
+  wsFolders = [{ uri: Uri.file(wsUnreadable), name: 'folder-unreadable' }];
+  const unRep = await api.auditWorkspace();
+  if (!unRep || unRep.grade !== 'REVIEW' || unRep.security_score !== null) {
+    throw new Error('Expected REVIEW on unreadable workspace: ' + JSON.stringify(unRep));
+  }
+  if (!statusBars[0].text.includes('Review') || statusBars[0].text.includes('Clean')) {
+    throw new Error('Unexpected status bar for unreadable workspace: ' + statusBars[0].text);
+  }
+  const lockedFileDiags = diagnosticMap.get(path.join(wsUnreadable, 'locked.rs')) || [];
+  const lockedDirDiags = diagnosticMap.get(path.join(wsUnreadable, 'locked_dir')) || [];
+  if (!lockedFileDiags.some(d => d.code === 'SOL-REVIEW') || !lockedDirDiags.some(d => d.code === 'SOL-REVIEW')) {
+    throw new Error('Missing [REVIEW] diagnostics for unreadable file/dir');
+  }
+
+  // #B4: multi-root scan & scoped clearing preserve unscanned sibling & prefix-similar folders
+  const vulnFile = path.join(wsVuln, 'vault.rs');
+  const siblingFile = path.join(wsPrefix, 'sibling.rs');
+  const vulnText = fs.readFileSync(vulnFile, 'utf-8');
+  await api.auditDocument(makeDoc(vulnFile, vulnText, 1));
+  await api.auditDocument(makeDoc(siblingFile, vulnText, 1));
+  const beforeB = (diagnosticMap.get(vulnFile) || []).length;
+  const beforeSib = (diagnosticMap.get(siblingFile) || []).length;
+  wsFolders = [{ uri: Uri.file(wsClean), name: 'ws' }];
+  await api.auditWorkspace();
+  if ((diagnosticMap.get(vulnFile) || []).length !== beforeB) {
+    throw new Error('Clean folder scan wiped unscanned folder-b diagnostics');
+  }
+  if ((diagnosticMap.get(siblingFile) || []).length !== beforeSib) {
+    throw new Error('Clean ws scan wiped prefix-similar ws-extra diagnostics');
+  }
+  wsFolders = [{ uri: Uri.file(wsClean), name: 'ws' }, { uri: Uri.file(wsVuln), name: 'folder-b' }];
+  const mrRep = await api.auditWorkspace();
+  if (!mrRep || mrRep.total_findings < 3 || (diagnosticMap.get(vulnFile) || []).length < 3) {
+    throw new Error('Multi-root scan missed folder-b findings: ' + JSON.stringify(mrRep));
+  }
+
+  // #B5: GPU CodeAction carries scanSeq and rejects stale invocation after re-audit
+  let reqCount = 0;
+  const srv = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      reqCount += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, triage_verdict: 'TRUE_POSITIVE', confidence: 0.9, model: 'Qwen/Test', latency_ms: 12, cost_usd: 0, deterministic_engine_untouched: true, risk_summary: 'r', recommended_rust_fix: 'f' }));
+    });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  try {
+    gpuUrl = `http://127.0.0.1:${srv.address().port}/api/gpu-triage`;
+    const doc1 = makeDoc(vulnFile, vulnText, 1);
+    vscodeMock.workspace.textDocuments = [doc1];
+    vscodeMock.window.activeTextEditor = { document: doc1 };
+    await api.auditDocument(doc1);
+    const snap1 = api.auditStateStore.get(vulnFile);
+    const sol003 = (api.findingsStore.get(vulnFile) || []).find(f => f.rule_id === 'SOL-003');
+    const actions = providers.ca.provideCodeActions(doc1, new Range(sol003.line - 1, 0, sol003.line - 1, 40), { diagnostics: diagnosticMap.get(vulnFile) || [] });
+    const ai = actions.find(a => a.command && a.command.command === 'solguard.aiTriageFinding');
+    if (!ai || ai.command.arguments[2] !== snap1.scanSeq) {
+      throw new Error('GPU CodeAction missing scanSeq arg: ' + JSON.stringify(ai && ai.command));
+    }
+    const doc2 = makeDoc(vulnFile, vulnText.replace('pub struct V', '// NEW_SESSION\npub struct V'), 2);
+    await api.auditDocument(doc2);
+    await commands.get('solguard.aiTriageFinding')(...ai.command.arguments);
+    if (reqCount !== 0) {
+      throw new Error('Stale GPU CodeAction sent HTTP request across sessions');
+    }
+  } finally {
+    await new Promise(r => srv.close(r));
+  }
+  console.log('vsix-b2b4b5-ok');
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+            try:
+                res = subprocess.run(
+                    [
+                        "node",
+                        "-e",
+                        script,
+                        str(extension_dir),
+                        str(ws_clean),
+                        str(ws_prefix),
+                        str(ws_vuln),
+                        str(ws_unreadable),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("vsix-b2b4b5-ok", res.stdout)
+            finally:
+                locked_file.chmod(0o644)
+                locked_dir.chmod(0o755)
+
 
 if __name__ == "__main__":
     unittest.main()

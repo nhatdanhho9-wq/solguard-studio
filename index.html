@@ -400,6 +400,7 @@
   #panel-tests summary { cursor: pointer; color: var(--sol); font-size: 13px; }
   #panel-tests details p { font-size: 13px; overflow-wrap: anywhere; }
   #panel-tests details code { display: block; margin-top: 6px; user-select: all; overflow-wrap: anywhere; }
+  #panel-tests details code span, #panel-tests details samp { white-space: nowrap; }
   #panel-tests details .copy-command, #panel-tests p .copy-command { margin-top: 6px; }
 
   /* Summary KV grid */
@@ -895,7 +896,7 @@ python3 solguard_cli.py scan &#92;
           <details>
             <summary>Export SARIF for code scanning</summary>
             <p>This writes the results to solguard.sarif.
-              <code>python3 solguard_cli.py scan benchmark/cases --format sarif --output solguard.sarif</code></p>
+              <code>python3 solguard_cli.py scan benchmark/cases <span>--format</span> sarif <span>--output</span> solguard.sarif</code></p>
           </details>
           <details id="optionalHook">
             <summary>Optional · Install pre-commit hook</summary>
@@ -904,8 +905,10 @@ python3 solguard_cli.py scan &#92;
           </details>
           <details>
             <summary>GitHub PR bot · Preview locally</summary>
-            <p>Preview suggestions against a local base ref without posting a review.
-              <code>python3 pr_comment_bot.py --base-ref HEAD~1 --dry-run</code></p>
+            <p>Run from a clean checkout to compare the latest commit with its parent. No review is posted.
+              For a depth-one clone, first run <samp>git fetch --deepen=1 origin</samp>.
+              If the project has only one commit, wait for a second commit.
+              <code>python3 pr_comment_bot.py <span>--base-ref</span> HEAD~1 <span>--dry-run</span></code></p>
           </details>
         </div>
       </div>
@@ -1682,7 +1685,7 @@ function isRustReport(report) {
 
 function auditWarnings(report) {
   const warnings = [];
-  if (report.repo?.truncated) {
+  if (report.repo?.truncated || report.repo?.scope_warnings?.length) {
     const reason = report.repo.scope_warnings?.join(' ') || 'Some repository files were skipped.';
     warnings.push('Partial audit. ' + reason + ' Scan the full checkout locally.');
   }
@@ -1710,12 +1713,17 @@ async function readAudit(response) {
       !report.findings.every(f => f?.rule_id && levels.includes(f.severity)) ||
       !levels.every(level => report.counts?.[level] === report.findings.filter(f => f.severity === level).length) ||
       !Array.isArray(report.files_scanned) || !report.files_scanned.length ||
-      !validCount(report.lines_scanned) || !validCount(report.security_score) || report.security_score > 100 ||
+      !validCount(report.lines_scanned) ||
+      (report.grade === 'REVIEW' ? report.security_score !== null :
+        !validCount(report.security_score) || report.security_score > 100) ||
       !validCount(report.sol003_suppressed ?? 0) || !report.grade ||
       typeof report.engine_used !== 'string' || !report.engine_used ||
       (report.parse_warnings !== undefined && (!Array.isArray(report.parse_warnings) || !report.parse_warnings.every(w => typeof w === 'string'))) ||
       (report.scope_warnings !== undefined && (!Array.isArray(report.scope_warnings) || !report.scope_warnings.every(w => typeof w === 'string')))) {
     throw new Error('Incomplete audit response. Run the audit again.');
+  }
+  if (report.grade === 'REVIEW' && !auditWarnings(report)) {
+    throw new Error('Missing review reason. Run the audit again.');
   }
   return report;
 }

@@ -103,11 +103,11 @@ _CURL_FILE = "public-routes-curl.json"
 _SHA_PREFIX = re.compile(r"(?<![0-9a-f])([0-9a-f]{12,64})(?![0-9a-f])")
 _UTC_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 _LIVE_SHA = re.compile(
-    r"live host (?:still )?serves `([0-9a-f]{8,64})`(?: \(([0-9,]+) bytes\))?",
+    r"(?:live host (?:still )?serves|captured VSIX was) `([0-9a-f]{8,64})`(?: \(([0-9,]+) bytes\))?",
     re.IGNORECASE,
 )
 _LIVE_SENTENCE = re.compile(
-    r"The live host (?:still )?serves `[0-9a-f]{8,64}` \([0-9,]+ bytes\)\."
+    r"The (?:live host (?:still )?serves|captured VSIX was) `[0-9a-f]{8,64}` \([0-9,]+ bytes\)\."
 )
 _HISTORICAL = ("SUPERSEDED", "overwritten", "đã ghi đè", "không còn", "body-less", "unbodied")
 
@@ -700,6 +700,27 @@ ASSETS = (
 )
 
 
+def local_release(root: Path, capture: bytes) -> dict:
+    """Compare today's files with archived responses without re-dating either side."""
+    claim = json.loads(capture)
+    if not claim.get("transcript"):
+        raise ValueError("A local comparison requires a body-backed capture")
+    observed = {item["route"]: item for item in claim["responses"]}
+    if set(observed) != set(dict(ASSETS)):
+        raise ValueError("Capture does not cover the release routes")
+    assets = {}
+    for route, rel in ASSETS:
+        blob = (root / rel).read_bytes()
+        sha = hashlib.sha256(blob).hexdigest()
+        row = observed[route]
+        assets[route] = {
+            "path": rel, "local_bytes": len(blob), "local_sha256": sha,
+            "matches_capture": row["http"] == 200 and row["sha256"] == sha and row["bytes"] == len(blob),
+        }
+    return {"ok": True, "mode": "offline", "capture_sha256": hashlib.sha256(capture).hexdigest(),
+            "assets": assets}
+
+
 def _readme_paragraph(claim: dict) -> str:
     rows = claim["responses"]
     utc = claim["utc"]
@@ -710,7 +731,7 @@ def _readme_paragraph(claim: dict) -> str:
         )
         return (
             f"The [public route capture](evidence/public-routes.json) at {utc} "
-            f"used `curl --compressed` ({transcript}). All routes match this checkout "
+            f"used `curl --compressed` ({transcript}). All routes matched the checkout at capture time "
             f"(`matches_local: true`). The response hashes and sizes were {bits}."
         )
     drifted = ", ".join(
@@ -724,8 +745,8 @@ def _readme_paragraph(claim: dict) -> str:
     github = f" GitHub `{commit[:12]}` matches the live host." if commit else ""
     return (
         f"The [public route capture](evidence/public-routes.json) at {utc} "
-        f"used `curl --compressed` ({transcript}). The live host differs from this checkout "
-        f"(`matches_local: false`) on {drifted}. Matching routes include {held}.{github}"
+        f"used `curl --compressed` ({transcript}). The recorded responses differed from the checkout at capture time "
+        f"(`matches_local: false`) on {drifted}. Matching routes included {held}.{github}"
     )
 
 
@@ -836,7 +857,8 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
             f"measured {log['measured_at']}), both remote and "
             "local SHA-256 digests, and live GPU readiness (`gpu_triage.ready: true` on **NVIDIA GeForce RTX 3060** "
             f"/ `Qwen/Qwen2.5-Coder-3B-Instruct`, `$0.00`). Live host bytes in that transcript: {live}. "
-            "Checkout digests are the `local_sha256` fields."
+            "The `local_sha256` fields in that record refer to the checkout at capture time. "
+            "[Offline release hashes](local-release.json) identify the current files and compare them to the archived bodies without contacting the host."
         )
         _replace_paragraph(
             evidence_readme,
@@ -849,7 +871,7 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
 
 def _sync_live_sentence(path: Path, claim: dict) -> None:
     vsix = next(row for row in claim["responses"] if str(row["route"]).endswith(".vsix"))
-    sentence = f"The live host serves `{vsix['sha256'][:12]}` ({vsix['bytes']:,} bytes)."
+    sentence = f"The captured VSIX was `{vsix['sha256'][:12]}` ({vsix['bytes']:,} bytes)."
     text = path.read_text(encoding="utf-8")
     updated, count = _LIVE_SENTENCE.subn(sentence, text, count=1)
     if count != 1:
@@ -865,11 +887,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--asset", action="append", default=[], metavar="/route=file")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--stamp", action="store_true")
+    parser.add_argument("--local-release", action="store_true",
+                        help="Print a separate offline comparison with the archived HTTP bodies")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--readme", type=Path)
     parser.add_argument("--evidence-readme", type=Path)
     parser.add_argument("--github-commit", default="")
     args = parser.parse_args(argv)
+    if args.local_release and (args.stamp or args.self_test or args.asset or len(args.claim) != 1):
+        print(json.dumps({"ok": False, "errors": ["--local-release requires a single read-only --claim"]}))
+        return 1
     if args.self_test:
         self_test()
         print(json.dumps({"ok": True, "self_test": True}))
@@ -899,7 +926,20 @@ def main(argv: list[str] | None = None) -> int:
         log_dirs.append(transcripts)
     doc_names = ("README.md", "evidence/README.md", "PROJECT_BRAIN.md")
     docs = [args.root / name for name in doc_names]
+    if args.local_release:
+        try:
+            capture = args.claim[0].read_bytes()
+        except OSError as exc:
+            print(json.dumps({"ok": False, "errors": [str(exc)]}))
+            return 1
     report = evaluate(args.claim, args.log, log_dirs, assets or None, docs if any(path.is_file() for path in docs) else None)
+    if args.local_release and report["ok"]:
+        try:
+            if args.claim[0].read_bytes() != capture:
+                raise ValueError("Capture changed during verification")
+            report = local_release(args.root, capture)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            report = {"ok": False, "errors": [str(exc)]}
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["ok"] else 1
 

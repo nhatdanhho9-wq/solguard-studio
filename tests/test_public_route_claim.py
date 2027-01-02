@@ -70,10 +70,28 @@ class TestPublicRouteClaim(unittest.TestCase):
         self.assertNotIn("The live host still serves `66f88c7edc5c`", evidence)
         self.assertIn("public-routes-curl.json", brain)
         for row in claim["responses"]:
-            blob = (ROOT / ASSETS[row["route"]]).read_bytes()
-            self.assertEqual(row["local_sha256"], hashlib.sha256(blob).hexdigest(), row["route"])
-            self.assertEqual(row["local_bytes"], len(blob), row["route"])
             self.assertEqual(row["matches_local"], row["sha256"] == row["local_sha256"])
+
+    def test_offline_candidate_is_bound_to_files_and_archived_capture(self) -> None:
+        path = ROOT / "evidence/public-routes.json"
+        before = path.read_bytes()
+        result = subprocess.run([sys.executable, GATE, "--claim", path, "--local-release"],
+                                text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        release = json.loads(result.stdout)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(release, json.loads((ROOT / "evidence/local-release.json").read_bytes()))
+        self.assertEqual(release["capture_sha256"], hashlib.sha256(before).hexdigest())
+        self.assertEqual(set(release["assets"]), set(ASSETS))
+        for row in json.loads(before)["responses"]:
+            route = row["route"]
+            blob = (ROOT / ASSETS[route]).read_bytes()
+            digest = hashlib.sha256(blob).hexdigest()
+            asset = release["assets"][route]
+            self.assertEqual(asset["local_sha256"], digest, route)
+            self.assertEqual(asset["local_bytes"], len(blob), route)
+            self.assertIs(asset["matches_capture"], row["sha256"] == digest, route)
+            self.assertNotIn("matches_local", asset)
 
     def test_changed_checkout_cannot_reuse_a_prior_capture_timestamp(self) -> None:
         from scripts.public_route_claim_gate import evaluate, stamp_claim
@@ -104,6 +122,19 @@ class TestPublicRouteClaim(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stamp_claim(ROOT, log, path, None, None, "")
             self.assertEqual(path.read_bytes(), before)
+
+    def test_archived_vsix_label_is_checked_and_can_be_refreshed(self) -> None:
+        from scripts.public_route_claim_gate import _sync_live_sentence, evaluate
+        path = ROOT / "evidence/public-routes.json"
+        capture = json.loads(path.read_text())
+        log = path.parent / capture["transcript"]
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "README.md"
+            doc.write_text("The captured VSIX was `000000000000` (12 bytes).\n")
+            self.assertFalse(evaluate([path], [log], docs=[doc])["ok"])
+            _sync_live_sentence(doc, capture)
+            self.assertIn("The captured VSIX was", doc.read_text())
+            self.assertTrue(evaluate([path], [log], docs=[doc])["ok"])
 
     def test_arsenal_script_matches_checkout_copy(self) -> None:
         arsenal = os.environ.get("EVO_ARSENAL")

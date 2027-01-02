@@ -36,11 +36,26 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SolGuardCodeActionProvider = void 0;
 exports.isSnapshotStale = isSnapshotStale;
 exports.evaluatePatchFreshness = evaluatePatchFreshness;
+const path = __importStar(require("path"));
 const vscode = __importStar(require("vscode"));
 const scanner_1 = require("./scanner");
-function isSnapshotStale(document, snapshot) {
+function isSnapshotStale(document, snapshot, findingScanSeq) {
     if (!snapshot) {
+        if (findingScanSeq !== undefined) {
+            return {
+                stale: true,
+                reason: "Audit snapshot is no longer available for this finding. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+            };
+        }
         return { stale: false };
+    }
+    if (findingScanSeq !== undefined &&
+        snapshot.scanSeq !== undefined &&
+        findingScanSeq !== snapshot.scanSeq) {
+        return {
+            stale: true,
+            reason: "Finding belongs to an older SolGuard audit session. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+        };
     }
     if (snapshot.version !== undefined &&
         document.version !== undefined &&
@@ -58,8 +73,8 @@ function isSnapshotStale(document, snapshot) {
     }
     return { stale: false };
 }
-function evaluatePatchFreshness(document, patch, snapshot) {
-    const docState = isSnapshotStale(document, snapshot);
+function evaluatePatchFreshness(document, patch, snapshot, findingScanSeq) {
+    const docState = isSnapshotStale(document, snapshot, findingScanSeq);
     const startLine0 = patch.start_line - 1;
     const endLine0 = patch.end_line - 1;
     const expectedCount = endLine0 - startLine0 + 1;
@@ -119,11 +134,13 @@ class SolGuardCodeActionProvider {
         this.getGpuTriageUrl = getGpuTriageUrl;
     }
     provideCodeActions(document, range, context) {
-        const findings = this.store.get(document.uri.fsPath) || [];
+        const rawPath = document.uri.fsPath;
+        const normPath = path.normalize(path.resolve(rawPath));
+        const findings = this.store.get(normPath) || this.store.get(rawPath) || [];
         if (!findings.length) {
             return [];
         }
-        const snapshot = this.stateStore?.get(document.uri.fsPath);
+        const snapshot = this.stateStore?.get(normPath) || this.stateStore?.get(rawPath);
         const configuredGpuUrl = this.getGpuTriageUrl
             ? this.getGpuTriageUrl()
             : vscode.workspace?.getConfiguration?.("solguard")?.get("gpuTriageUrl", "http://127.0.0.1:8100") ??
@@ -148,7 +165,7 @@ class SolGuardCodeActionProvider {
             });
             const patch = finding.patch;
             if (patch && patch.patched_lines.length > 0) {
-                const freshness = evaluatePatchFreshness(document, patch, snapshot);
+                const freshness = evaluatePatchFreshness(document, patch, snapshot, finding.scan_seq);
                 if (freshness.fresh) {
                     const startLine0 = patch.start_line - 1;
                     const endLine0 = patch.end_line - 1;
@@ -180,11 +197,14 @@ class SolGuardCodeActionProvider {
                 };
                 actions.push(diffAction);
             }
+            const actionScanSeq = typeof finding.scan_seq === "number" ? finding.scan_seq : snapshot?.scanSeq;
             const aiAction = new vscode.CodeAction(`SolGuard: ${gpuTarget.actionLabel} [${finding.rule_id}] → ${gpuTarget.hostLabel} (${gpuTarget.scopeShort})`, vscode.CodeActionKind.QuickFix);
             aiAction.command = {
                 title: gpuTarget.actionLabel,
                 command: "solguard.aiTriageFinding",
-                arguments: [finding, document.uri.fsPath],
+                arguments: actionScanSeq !== undefined
+                    ? [finding, document.uri.fsPath, actionScanSeq]
+                    : [finding, document.uri.fsPath],
             };
             actions.push(aiAction);
         }

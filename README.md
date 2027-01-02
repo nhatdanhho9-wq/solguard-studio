@@ -14,14 +14,14 @@ Use the built-in samples. Live Studio sends code to the server for static scans.
 2. In **Head-to-Head Benchmarks**, select **Sealevel Attacks Suite** (35 cases, **96.3% F1** vs. Auditware Radar at 92.9%), then **In-Scope Idiomatic** (81 cases, **100% F1**). These groups overlap. **All 92 Cases** shows the combined result.
 3. Open **Pitch Deck** to see who SolGuard serves, how teams can adopt it and what the founder has shipped.
 
-The screenshots use the VSIX linked above. [Check the release hashes](#public-host) before using the [hosted VSIX](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix). [View static slides](demo_submission/PITCH.md).
+For this build, use the checkout VSIX linked above. [Check the release hashes](#public-host) before using the [hosted VSIX](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix). [View static slides](demo_submission/PITCH.md).
 
 ### Reproduce the 92 cases locally
 
 With Git and Python 3.11+, run the Python standard library benchmark from a fresh clone.
 
 ```bash
-git clone --depth 1 https://github.com/nhatdanhho9-wq/solguard-studio.git
+git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
 cd solguard-studio
 python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown
 ```
@@ -31,7 +31,7 @@ Look for **42 true positives, 1 false positive, 0 missed cases and 49 true negat
 <details>
 <summary>Optional full verification and local server</summary>
 
-For the full check, install Node.js and Rust with Cargo. Playwright uses bundled Chromium or a system browser such as `google-chrome`. If neither is installed, run `.venv/bin/playwright install chromium` before `bash verify.sh`. The first run downloads locked Rust dependencies for the scanner and the [Anchor Quick Fix test](evidence/vscode-quick-fix.json). The optional private corpus is skipped when absent. All 92 labeled cases still run.
+For the full check, install Node.js and Rust with Cargo. Playwright uses bundled Chromium or a system browser such as `google-chrome`. If neither is installed, run `.venv/bin/playwright install chromium` before `bash verify.sh`. On a cold Cargo cache, the first run downloads locked Rust dependencies for the scanner and the [Anchor Quick Fix test](evidence/vscode-quick-fix.json). The optional private corpus is skipped when absent. All 92 labeled cases still run. The desktop render test needs VS Code and a display. Live GPU tests require a running service. The test log lists any skips.
 
 ```bash
 python3 -m venv .venv
@@ -47,7 +47,7 @@ python3 server.py --host 127.0.0.1 --port 8080
 
 Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_submission/DEMO_DAY_DECK.html) at `GET /pitch` and serve the verified extension archive directly at `/downloads/solguard-vscode-2.0.0.vsix` (returning HTTP 503 and `release_ready: false` if the archive is stale or corrupted). The Inspector header links to Live Studio and the Pitch Deck.
 
-Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The Authority Inspector is that same release and displays **SolGuard Studio v2.0.1** in its header. The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`).
+Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The Authority Inspector displays **SolGuard Studio v2.0.1**. The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The Rust engine is **v2.0.0** (`rust_engine/Cargo.toml`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`).
 
 </details>
 
@@ -80,7 +80,7 @@ Install Python 3.11+ and [download the extension from this checkout](vscode-exte
 code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
 ```
 
-Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually. When Rust parsing fails, analysis scope is unconfirmed, or release `overflow-checks = true` suppresses `SOL-003` hits, both single-file and workspace scans flag **Review** instead of clean. File and workspace scans share monotonic scan sessions and captured input snapshots so slower workspace scans never overwrite newer saves or mismatch GPU triage sources. Unsaved edits invalidate stale Quick Fixes until you re-audit ([unsaved-edit Quick Fix menu](evidence/vscode-quick-fix-unsaved-1440x900.png)) so old line offsets cannot overwrite newer edits.
+Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually. When a source cannot be read, Rust parsing fails, analysis scope is unconfirmed, or release `overflow-checks = true` suppresses `SOL-003` hits, both single-file and workspace scans flag **Review** instead of clean. Workspace scans cover all open folders and preserve newer file diagnostics. Reopen the lightbulb menu after a rescan to use the latest GPU triage action. Unsaved edits invalidate stale Quick Fixes until you re-audit ([unsaved-edit Quick Fix menu](evidence/vscode-quick-fix-unsaved-1440x900.png)) so old line offsets cannot overwrite newer edits.
 
 Leave `solguard.engine` at `auto` and `solguard.cliDir` empty. The bundled Python scanner needs no checkout or Cargo build. Set `solguard.pythonPath` if `python3` does not point to Python 3.11+.
 
@@ -95,6 +95,14 @@ The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py` and
 
 ### CI and pre-commit
 
+**Preview the latest commit.** In Tab 5, expand **GitHub PR bot · Preview locally** and click **Copy command**. Run it from the root of the clean checkout above. It prints a JSON review without a token or a GitHub post. Exit 1 means the review would block the change. Exit 2 means the comparison failed.
+
+```bash
+python3 pr_comment_bot.py --base-ref HEAD~1 --dry-run
+```
+
+`HEAD~1` is the parent of the latest commit. For a depth-one clone, run `git fetch --deepen=1 origin` once with access to the remote. A repository with only its initial commit needs a second commit for comparison. The 92-case benchmark works without history.
+
 To export SARIF, run the following command. The bundled examples intentionally trigger exit code 1 because they include high-severity findings.
 
 ```bash
@@ -103,7 +111,7 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --format sarif --
 
 - Run `bash scripts/install-pre-commit.sh` to check staged files before commits in this checkout. Both CLI scans (whenever `--fail-on` is not `none`) and the pre-commit hook require **REVIEW** (exit 1) when workspace `[profile.release] overflow-checks = true` suppresses `SOL-003` hits, because overflow checks still panic at runtime instead of returning cleanly. Use `--fail-on none` (or `SOLGUARD_FAIL_ON=none`) to report without blocking.
 - The [SARIF workflow](.github/workflows/solguard-audit.yml) and [PR workflow](.github/workflows/solguard-pr-review.yml) share `--ci-scope`, scanning all Git-tracked `.rs` files outside `benchmark/cases/` and local scratch/corpus directories while keeping the 92-case benchmark in a separate job.
-- The PR workflow runs `pr_comment_bot.py` on changed lines and compares `Cargo.toml` release profile changes against `--base-ref` (`REQUEST_CHANGES` triggers on blocking issues or suppressions introduced by the diff, including Cargo-only PRs that expose `SOL-003` findings, while listing pre-existing findings separately). A review comment includes an applicable suggestion only when the diff covers the entire edit.
+- The PR workflow compares Rust sources and Cargo release profiles with the merge base. Removing a signer constraint can trigger `REQUEST_CHANGES` even when the diff has no added lines. The review summary lists new issues outside the diff. Inline suggestions require the entire edit to fit on changed lines.
 
 ### Optional GPU triage
 
@@ -191,13 +199,13 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 [Live Studio](https://solguard.dtmino.com) · [Pitch Deck](https://solguard.dtmino.com/pitch) · [Inspector](https://solguard.dtmino.com/inspector) · [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix)
 
-For the build shown in the screenshots, run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
+For this candidate, see the [offline release hashes](evidence/local-release.json), run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
 
-The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z used `curl --compressed` ([transcript](evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json)). The live host differs from this checkout (`matches_local: false`) on `/` `80a3be7ae138` (117,198 bytes), `/downloads/solguard-vscode-2.0.0.vsix` `bb3de2991d4c` (74,530 bytes). Matching routes include `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`.
+The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z used `curl --compressed` ([transcript](evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json)). The recorded responses differed from the checkout at capture time (`matches_local: false`) on `/` `80a3be7ae138` (117,198 bytes), `/downloads/solguard-vscode-2.0.0.vsix` `bb3de2991d4c` (74,530 bytes). Matching routes included `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`.
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 79,606-byte VSIX in this checkout has SHA-256 `c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab`. The live host serves `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 86,788-byte VSIX in this checkout has SHA-256 `299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 

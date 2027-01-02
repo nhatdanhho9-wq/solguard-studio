@@ -56,10 +56,14 @@ fn collect_rs_files(target: &Path) -> Result<Vec<(String, String)>, String> {
     });
     for entry in walker {
         let entry = entry.map_err(|e| format!("Failed walking Rust sources: {}", e))?;
-        if entry.file_type().is_file() {
-            if entry.path().extension().and_then(|s| s.to_str()) == Some("rs") {
-                paths.push(entry.into_path());
+        if entry.file_type().is_symlink() && entry.path().is_dir() {
+            return Err(format!("Skipped linked directory: {}", entry.path().display()));
+        }
+        if !entry.file_type().is_dir() && entry.path().extension().and_then(|s| s.to_str()) == Some("rs") {
+            if !entry.file_type().is_file() {
+                return Err(format!("Cannot scan non-regular Rust source: {}", entry.path().display()));
             }
+            paths.push(entry.into_path());
         }
     }
     paths.sort();

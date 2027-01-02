@@ -14,7 +14,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from auditor import audit_anchor_project
+from auditor import apply_review_status, audit_anchor_project
+from rust_ast import collect_project_sources
 from gpu_triage import DEFAULT_GPU_TRIAGE_URL, triage_report
 from patch_suggester import suggest_patches_for_report
 from rust_engine_bridge import audit_with_rust_engine, find_rust_engine_bin, get_rust_engine_rules
@@ -528,11 +529,14 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         base_dir = (os.path.dirname(target) or ".") if os.path.isfile(target) else target
         try:
-            sources = ci_sources(target) if args.ci_scope else target
+            if args.ci_scope:
+                sources, warnings = ci_sources(target), []
+            else:
+                sources, warnings = collect_project_sources(target)
         except (ValueError, OSError, subprocess.CalledProcessError) as exc:
             print(f"Error selecting CI sources: {exc}", file=sys.stderr)
             return 2
-        source_root = os.path.abspath(base_dir) if args.ci_scope else None
+        source_root = os.path.abspath(base_dir)
         use_rust = args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin() is not None)
         if use_rust:
             if not find_rust_engine_bin():
@@ -545,12 +549,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             report = audit_anchor_project(sources, source_root=source_root)
             report["engine_used"] = "python-stdlib"
             report.setdefault("engine", report["engine_used"])
-        files_map: Dict[str, str] = {}
-        if os.path.isfile(target):
-            try:
-                files_map[os.path.basename(target)] = pathlib.Path(target).read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                pass
+        apply_review_status(report, warnings)
+        # Fix previews and opt-in triage must see exactly what the scanner read.
+        files_map = sources
         if args.fix_preview:
             patches = suggest_patches_for_report(report, files_map=files_map, base_dir=base_dir)
             for finding, patch in zip(report.get("findings", []), patches):
@@ -558,15 +559,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             report["fix_preview_enabled"] = True
             report["patches_generated"] = len(patches)
         if args.ai_triage:
-            for f in report.get("findings", []):
-                rel = str(f.get("file") or report.get("filename") or "")
-                if rel and rel not in files_map:
-                    cand = target if os.path.isfile(target) else os.path.join(base_dir, rel)
-                    if os.path.isfile(cand):
-                        try:
-                            files_map[rel] = pathlib.Path(cand).read_text(encoding="utf-8", errors="replace")
-                        except OSError:
-                            pass
             report["ai_triage"] = triage_report(
                 report,
                 files_map=files_map,

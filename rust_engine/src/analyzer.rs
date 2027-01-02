@@ -1051,8 +1051,8 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
             filename: "<empty>".into(),
             files_scanned: Vec::new(),
             lines_scanned: 0,
-            security_score: 100,
-            grade: "A+".into(),
+            security_score: None,
+            grade: "REVIEW".into(),
             counts,
             total_findings: 0,
             findings: Vec::new(),
@@ -2499,7 +2499,10 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
 
     let penalty: i32 = uniq.iter().map(|f| f.severity.weight()).sum();
     let score = (100 - penalty).max(0);
-    let grade = if score >= 95 {
+    let review = !parse_warnings.is_empty() || !sol003_suppressed_locations.is_empty();
+    let grade = if review {
+        "REVIEW"
+    } else if score >= 95 {
         "A+"
     } else if score >= 85 {
         "A"
@@ -2528,7 +2531,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
         filename: files[0].0.clone(),
         files_scanned: files.iter().map(|(f, _)| f.clone()).collect(),
         lines_scanned: total_lines,
-        security_score: score,
+        security_score: (!review).then_some(score),
         grade,
         counts,
         total_findings: uniq.len(),

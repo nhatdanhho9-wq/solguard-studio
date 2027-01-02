@@ -184,6 +184,33 @@ class TestCIReview(unittest.TestCase):
             self.assertIn("Commit blocked", text)
             self.assertNotIn("PASS", text)
 
+    def test_workflow_blocks_removed_signer_with_no_inline_target(self):
+        workflow = (ROOT / ".github/workflows/solguard-pr-review.yml").read_text()
+        scan, review = [textwrap.dedent(block) for block in re.findall(
+            r"^        run: \|\n((?:          .*\n)+)", workflow, re.M)]
+        for script in ROOT.glob("*.py"):
+            shutil.copyfile(script, self.repo / script.name)
+        guard = "    #[account(signer)]\n"
+        guarded = FIXTURE.read_text().replace(" -= amount;", " = amount;").replace(
+            "    pub authority: Signer<'info>,", guard + "    pub authority: AccountInfo<'info>,")
+        self.source.write_text(guarded)
+        base = self.commit("programs")
+        self.source.write_text(guarded.replace(guard, ""))
+        head = self.commit("programs")
+        self.assertEqual(self.run_cmd("git", "diff", "--numstat", base, head).split()[:2], ["0", "1"])
+        for engine in ("python", "rust-syn"):
+            with self.subTest(engine=engine):
+                env = dict(os.environ, GITHUB_TOKEN="", TARGET_PATH="programs", ENGINE=engine,
+                           FAIL_ON="high", BASE_SHA=base, PR_HEAD_SHA=head, GITHUB_EVENT_NAME="pull_request",
+                           SOLGUARD_AST_BIN=find_rust_engine_bin() or "")
+                self.run_cmd("bash", "-eo", "pipefail", "-c", scan, env=env)
+                payload = json.loads(self.run_cmd("bash", "-eo", "pipefail", "-c", review, rc=1, env=env))
+                self.assertEqual(payload["event"], "REQUEST_CHANGES")
+                self.assertTrue(payload["metadata"]["has_blocking"])
+                self.assertIn("SOL-001", payload["body"])
+                self.assertIn("programs/vault/src/lib.rs:14", payload["body"])
+                self.assertEqual(payload["comments"], [])
+
     def test_actual_workflow_scripts_share_scope_and_review_only_new_lines(self):
         def commands(name):
             workflow = (ROOT / ".github/workflows" / name).read_text()

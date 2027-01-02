@@ -32,9 +32,11 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health
 from vsix_release import VSIX_PATH, read_vsix
 
 
-DIGEST = "c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab"
-VSIX_BYTES = 79606
+DIGEST = "299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350"
+VSIX_BYTES = 86788
 FILE = "vulnerable_vault.rs"
+REVIEW_FILE = "review_scope.rs"
+REVIEW_SOURCE = "// Pending Anchor module — no complete Rust declarations yet\nimplementation;\n"
 FIX = ".checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?"
 EXPECTED_RUST_LINE = f"vault.balance = vault.balance{FIX};"
 PROOF = os.getenv("SOLGUARD_VSCODE_PROOF")
@@ -245,6 +247,7 @@ class InstalledVSIX(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         root = Path(temp.name)
         profile, extensions, workspace = root / "data", root / "extensions", root / "anchor-vault"
+        cls.workspace = workspace
         workspace.mkdir()
         (workspace / "Anchor.toml").write_text('[provider]\ncluster = "Localnet"\n')
         (workspace / FILE).write_text(SAMPLE_VULNERABLE_VAULT)
@@ -527,3 +530,140 @@ class InstalledVSIX(unittest.TestCase):
             # Undo the unsaved comment so workspace returns clean.
             for _ in range(2):
                 page.keyboard.press("Control+z")
+
+    def _ensure_problems_panel_open(self):
+        page = self.page
+        markers = page.locator(".markers-panel:visible")
+        if markers.count() == 0:
+            page.keyboard.press("Control+Shift+m")
+            expect(markers).to_be_visible(timeout=15000)
+        return markers
+
+    def _open_workspace_file(self, filename: str):
+        page = self.page
+        page.keyboard.press("Control+p")
+        quick = page.locator(".quick-input-widget:visible")
+        expect(quick).to_be_visible(timeout=10000)
+        quick.locator("input.input").fill(filename)
+        option = quick.locator(".quick-input-list .monaco-list-row").filter(has_text=filename).first
+        expect(option).to_be_visible(timeout=10000)
+        option.click()
+        expect(page.locator(".tab.active")).to_contain_text(filename, timeout=15000)
+
+    def _collapse_file_in_problems(self, markers, filename: str):
+        header = markers.locator('.monaco-list-row[aria-level="1"][aria-expanded="true"]').filter(
+            has_text=filename
+        )
+        if header.count() > 0:
+            header.first.click()
+
+    def test_z_z1_file_review_shows_problems_and_never_clean(self):
+        """Opening a Rust file with unconfirmed scope forces SolGuard: Review + Problems [REVIEW]."""
+        page = self.page
+        review_path = self.workspace / REVIEW_FILE
+        review_path.write_text(REVIEW_SOURCE, encoding="utf-8")
+        # Clear any lingering notifications from prior tests so the file-review capture stays focused.
+        for btn in page.locator(".notification-toast:visible .codicon-notifications-clear").all():
+            try:
+                btn.click(timeout=1000)
+            except Exception:
+                pass
+        self._open_workspace_file(REVIEW_FILE)
+        expect(self.status).to_contain_text("SolGuard: Review", timeout=30000)
+        expect(self.status).to_be_in_viewport(ratio=1)
+        status_text = self.status.inner_text().strip()
+        self.assertNotIn("Clean", status_text)
+        self.assertNotIn("100/100", status_text)
+
+        markers = self._ensure_problems_panel_open()
+        self._collapse_file_in_problems(markers, FILE)
+        review_row = markers.locator(".monaco-list-row").filter(has_text="[REVIEW]").first
+        expect(review_row).to_be_visible(timeout=15000)
+        expect(review_row).to_be_in_viewport(ratio=1)
+        markers_text = markers.inner_text()
+        self.assertIn("[REVIEW]", markers_text)
+        self.assertIn(REVIEW_FILE, markers_text)
+        diag_text = review_row.inner_text().replace("\xa0", " ").strip()
+        self.assertTrue("SOL-REVIEW" in diag_text or "SOL-PARSE" in diag_text, diag_text)
+
+        review_shots = self.capture("file-review")
+        if PROOF:
+            payload = {
+                "utc": datetime.now(timezone.utc).isoformat(),
+                "file": REVIEW_FILE,
+                "status": "verified",
+                "status_bar_text": status_text,
+                "diagnostic_text": diag_text,
+                "problems_warning_visible": True,
+                "clean_or_100_absent": True,
+                "vsix_sha256": DIGEST,
+                "screenshots": review_shots or {},
+            }
+            with (Path(PROOF) / "vscode-file-review.json").open("x", encoding="utf-8") as output:
+                json.dump(payload, output, indent=2)
+                output.write("\n")
+
+    def test_z_z2_workspace_review_shows_notification_and_problems(self):
+        """Running Audit Workspace Programs with an incomplete Rust file shows Workspace REVIEW toast + Problems."""
+        page = self.page
+        review_path = self.workspace / REVIEW_FILE
+        if not review_path.exists():
+            review_path.write_text(REVIEW_SOURCE, encoding="utf-8")
+        markers = self._ensure_problems_panel_open()
+        self._collapse_file_in_problems(markers, FILE)
+
+        page.keyboard.press("F1")
+        quick = page.locator(".quick-input-widget:visible")
+        expect(quick).to_be_visible(timeout=10000)
+        quick.locator("input.input").fill(">SolGuard: Audit Workspace Programs")
+        cmd = quick.locator(".quick-input-list .monaco-list-row").filter(
+            has_text="SolGuard: Audit Workspace Programs"
+        ).first
+        expect(cmd).to_be_visible(timeout=10000)
+        cmd.click()
+
+        expect(self.status).to_contain_text("SolGuard Workspace: Review", timeout=30000)
+        expect(self.status).to_be_in_viewport(ratio=1)
+        status_text = self.status.inner_text().strip()
+        self.assertNotIn("Clean", status_text)
+        self.assertNotIn("100/100", status_text)
+
+        toast = page.locator(".notification-toast").filter(has_text="SolGuard Workspace REVIEW").first
+        expect(toast).to_be_visible(timeout=30000)
+        message = toast.locator(".notification-list-item-message")
+        if message.evaluate("el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight"):
+            toast.hover()
+            expand_btn = toast.get_by_role("button", name="Expand Notification")
+            if expand_btn.count() > 0:
+                expand_btn.first.click()
+        expect(message).to_be_in_viewport(ratio=1)
+        self.assertTrue(
+            message.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight"),
+            f"Workspace REVIEW notification text clipped: {message.inner_text()!r}",
+        )
+        toast_text = message.inner_text().replace("\xa0", " ").strip()
+        self.assertIn("SolGuard Workspace REVIEW", toast_text)
+        self.assertNotIn("100/100", toast_text)
+
+        self._collapse_file_in_problems(markers, FILE)
+        review_row = markers.locator(".monaco-list-row").filter(has_text="[REVIEW]").first
+        expect(review_row).to_be_visible(timeout=15000)
+        expect(review_row).to_be_in_viewport(ratio=1)
+
+        ws_shots = self.capture("workspace-review")
+        if PROOF:
+            payload = {
+                "utc": datetime.now(timezone.utc).isoformat(),
+                "file": REVIEW_FILE,
+                "status": "verified",
+                "status_bar_text": status_text,
+                "notification_visible": True,
+                "notification_text": toast_text,
+                "problems_warning_visible": True,
+                "clean_or_100_absent": True,
+                "vsix_sha256": DIGEST,
+                "screenshots": ws_shots or {},
+            }
+            with (Path(PROOF) / "vscode-workspace-review.json").open("x", encoding="utf-8") as output:
+                json.dump(payload, output, indent=2)
+                output.write("\n")

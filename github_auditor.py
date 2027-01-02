@@ -18,7 +18,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from auditor import audit_anchor_project
+from auditor import apply_review_status, audit_anchor_project
 from patch_suggester import suggest_patch
 from rust_ast import parse_source
 from rust_engine_bridge import audit_with_rust_engine, find_rust_engine_bin
@@ -507,6 +507,7 @@ def audit_github_repo(
             },
             "file_sources": file_sources,
         })
+        apply_review_status(report)
         return report
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)

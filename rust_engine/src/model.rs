@@ -274,7 +274,7 @@ pub struct AuditReport {
     pub filename: String,
     pub files_scanned: Vec<String>,
     pub lines_scanned: usize,
-    pub security_score: i32,
+    pub security_score: Option<i32>,
     pub grade: String,
     pub counts: BTreeMap<String, usize>,
     pub total_findings: usize,

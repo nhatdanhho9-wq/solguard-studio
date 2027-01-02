@@ -1,12 +1,14 @@
 """Validate audit coverage independently of finding counts."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from auditor import audit_anchor_project, audit_anchor_source, SAMPLE_SECURE_VAULT
+from auditor import audit_anchor_project, audit_anchor_source, SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
 from pr_comment_bot import build_pr_review_payload, parse_unified_diff_lines
 from rust_engine_bridge import find_rust_engine_bin
 from server import _valid_export_report, format_markdown_report
@@ -15,7 +17,13 @@ from solguard_cli import build_sarif, format_text_report, scan_incomplete, shoul
 
 class ScopeReview(unittest.TestCase):
     def test_unsupported_input_does_not_hide_behind_a_valid_file(self):
-        for bad in ("", "hello world", "// fn fake() {}", "/* fn fake() {} */",
+        for bad in ("implementation;", "impl;", "impl Foo;", "impl<T> {}", "impl Foo for {}",
+                    "impl<T> Foo<T>;", "impl {}", "impl2 {}", "impl_name {}", "implements Foo {}",
+                    "fn ok() {} implementation;", "implementation; fn ok() {}", "pub fn bad();",
+                    "enum Invalid;", "trait Missing;", "const VALUE: u8 = ;", "use foo::;",
+                    "fn ok() {} impl Bar;", "not a fn main() {}", "struct 123;", "impl 23 {}",
+                    'fn ok() {} "str";', "fn ok() {} #[attr]", "type Alias = ;",
+                    "", "hello world", "// fn fake() {}", "/* fn fake() {} */",
                     '"fn fake() {}"', 'r#"pub fn fake() {}"#', "#[program]", "pub fn x(",
                     "use this as an example", "fn x() { [) }", "fn x() {} trailing junk",
                     "fn ok() {} /* unfinished", "fn ok() {} fn broken()", "fn main() { let x = ; }"):
@@ -34,12 +42,95 @@ class ScopeReview(unittest.TestCase):
                     self.assertNotIn("PASS", rendered)
 
     def test_rust_structures_and_escaped_delimiters(self):
-        for good in (SAMPLE_SECURE_VAULT, "fn safe() {}", "pub(crate) mod state;",
+        for good in (SAMPLE_SECURE_VAULT, "impl Vault {}", "impl<T> Vault<T> {}",
+                     "impl<'a, T> From<&'a T> for State<T> where T: Copy { fn from(x: &'a T) -> Self { todo!() } }",
+                     "unsafe impl Send for Foo {}", "impl crate::State { fn new() {} }",
+                     "use crate::{a, b};", "const X: &str = \"value\";", "fn implementation() {}",
+                     "fn safe() {}", "pub(crate) mod state;", "const unsafe fn test() {}",
+                     "type Alias = Vec<u64>;",
                      'pub fn test() { let s = r#"}["#; /* } */ }',
                      "fn sample<'a>(a: &'a str) { let ch = '('; }",
                      "#![allow(dead_code)]\npub struct Key(u64);"):
             with self.subTest(good=good[:50]):
                 self.assertFalse(scan_incomplete(audit_anchor_source(good)))
+
+    def test_json_withholds_scores_for_incomplete_or_suppressed_scans(self):
+        from rust_engine_bridge import audit_with_rust_engine
+        for audit in (audit_anchor_project, audit_with_rust_engine):
+            for files in ({}, {"invalid.rs": "implementation;"}, {"empty.rs": ""}):
+                with self.subTest(engine=audit.__name__, files=files):
+                    report = audit(files)
+                    self.assertEqual(report["grade"], "REVIEW")
+                    self.assertIsNone(report["security_score"])
+                    if files:
+                        self.assertTrue(_valid_export_report(report))
+            with tempfile.TemporaryDirectory() as root:
+                Path(root, "Cargo.toml").write_text("[profile.release]\noverflow-checks = true\n")
+                source = Path("benchmark/cases/solguard_extended/sol003_unchecked_arithmetic__insecure/src/lib.rs")
+                Path(root, "lib.rs").write_bytes(source.read_bytes())
+                report = audit(root)
+                self.assertGreater(report["sol003_suppressed"], 0)
+                self.assertEqual(report["grade"], "REVIEW")
+                self.assertIsNone(report["security_score"])
+                self.assertTrue(_valid_export_report(report))
+        clean = audit_anchor_source("fn main() {}")
+        self.assertFalse(_valid_export_report(dict(clean, security_score=None, grade="REVIEW")))
+
+    def test_read_and_walk_errors_preserve_findings_and_force_review(self):
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "valid.rs").write_text(SAMPLE_VULNERABLE_VAULT)
+            Path(root, "denied.rs").write_text("fn hidden() {}")
+            private = Path(root, "private")
+            private.mkdir()
+            real_open, real_scandir = open, os.scandir
+
+            def read(path, *args, **kwargs):
+                if Path(path).name == "denied.rs":
+                    raise PermissionError(13, "denied", str(path))
+                return real_open(path, *args, **kwargs)
+
+            def walk(path):
+                if Path(path) == private:
+                    raise PermissionError(13, "denied", str(path))
+                return real_scandir(path)
+
+            with patch("builtins.open", read), patch("os.scandir", walk):
+                report = audit_anchor_project(root)
+            self.assertEqual(report["files_scanned"], ["valid.rs"])
+            self.assertGreater(report["total_findings"], 0)
+            warnings = " ".join(report["scope_warnings"])
+            for path in ("denied.rs", "private"):
+                self.assertIn(path, warnings)
+            self.assertTrue(should_fail(report, "critical"))
+            self.assertIsNone(report["security_score"])
+            self.assertIn("REVIEW", format_markdown_report(report))
+
+    def test_cli_and_extension_keep_coverage_errors_in_both_engines(self):
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "ok.rs").write_text("fn good() {}")
+            Path(root, "broken.rs").symlink_to(Path(root, "missing"))
+            Path(root, "binary.rs").write_bytes(b"fn good() {} // \xff")
+            for engine in ("python", "rust-syn"):
+                cli = [sys.executable, "solguard_cli.py", "scan", root, "--engine", engine,
+                       "--format", "json", "--fail-on", "high"]
+                extension = ["node", "-e", """
+const {runSolGuardScan} = require('./vscode-extension/out/scanner.js');
+runSolGuardScan(process.argv[1], process.argv[2], process.cwd(), process.argv[3])
+    .then(report => console.log(JSON.stringify(report)));
+""", root, sys.executable, engine]
+                for command, rc in ((cli, 1), (extension, 0)):
+                    with self.subTest(engine=engine, command=command[0]):
+                        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+                        self.assertEqual(result.returncode, rc, result.stderr)
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report["files_scanned"], ["ok.rs"])
+                        self.assertEqual(report["grade"], "REVIEW")
+                        self.assertIsNone(report["security_score"])
+                        warnings = " ".join(report["scope_warnings"])
+                        for path in ("broken.rs", "binary.rs"):
+                            self.assertIn(path, warnings)
+                        self.assertIn("REVIEW", format_text_report(report, root))
+                        self.assertFalse(build_sarif(report, root)["runs"][0]["invocations"][0]["executionSuccessful"])
 
     def test_empty_manifest_without_diff_hunks(self):
         for path in ("Cargo.toml", "programs/other vault/Cargo.toml"):
@@ -57,6 +148,16 @@ class ScopeReview(unittest.TestCase):
         report = audit_anchor_source("fn good() {}")
         for value in ({}, "bad", False, [None]):
             self.assertFalse(_valid_export_report(dict(report, scope_warnings=value)))
+
+    def test_native_scan_does_not_silently_skip_a_broken_symlink(self):
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "valid.rs").write_text("fn good() {}")
+            Path(root, "broken.rs").symlink_to(Path(root, "missing"))
+            result = subprocess.run([find_rust_engine_bin(), "scan", root, "--format", "text"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("broken.rs", result.stderr)
+            self.assertNotIn("PASS", result.stdout)
 
     def test_native_directory_scan_rejects_an_unreadable_source(self):
         with tempfile.TemporaryDirectory() as root:
@@ -107,7 +208,7 @@ class StudioScopeReview(unittest.TestCase):
             context, page, console, errors = studio._new_tracked_page(width, height)
             self.addCleanup(context.close)
             page.goto(studio.base_url, wait_until="networkidle")
-            for engine, source in (("Python", "hello world"), ("Rust", "pub fn bad("),
+            for engine, source in (("Python", "implementation;"), ("Rust", "implementation;"), ("Python", "hello world"), ("Rust", "pub fn bad("),
                                    ("Python", "// fn fake() {}")):
                 with self.subTest(width=width, engine=engine, source=source):
                     page.locator("#engBtn" + engine).click()

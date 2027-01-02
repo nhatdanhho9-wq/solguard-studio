@@ -10,6 +10,7 @@ Supports `--dry-run` (local verification without network/token) and `--post` (Gi
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import pathlib
@@ -25,7 +26,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from auditor import audit_anchor_project
+from auditor import apply_review_status, audit_anchor_project
+from rust_ast import collect_project_sources
 from patch_suggester import suggest_patch
 from solguard_cli import ci_sources, review_warnings, scan_incomplete
 from rust_engine_bridge import audit_with_rust_engine, find_rust_engine_bin
@@ -34,10 +36,10 @@ SEV_EMOJI = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡", "LOW": "🔵"
 SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
 
 
-def parse_unified_diff_lines(diff_text: str) -> Dict[str, Set[int]]:
+def parse_unified_diff_lines(diff_text: str, *, deletions: Optional[Set[str]] = None) -> Dict[str, Set[int]]:
     """Extract {repo_rel_path: set(added_or_modified_new_line_numbers)} from a unified git diff."""
     changed: Dict[str, Set[int]] = {}
-    current_file = None
+    current_file = old_name = None
     old_left = new_left = line_no = 0
     saw_header = False
     for raw in diff_text.split("\n"):
@@ -50,6 +52,8 @@ def parse_unified_diff_lines(diff_text: str) -> Dict[str, Set[int]]:
                 new_left -= 1
                 line_no += 1
             elif raw.startswith("-"):
+                if deletions is not None and (old_name or current_file):
+                    deletions.add(old_name or current_file)
                 old_left -= 1
             elif raw.startswith(" "):
                 old_left -= 1
@@ -61,16 +65,16 @@ def parse_unified_diff_lines(diff_text: str) -> Dict[str, Set[int]]:
                 raise ValueError("Diff hunk length mismatch")
         elif raw.startswith("diff --git "):
             saw_header = True
-            current_file = None
+            current_file = old_name = None
             # Git emits no ---/+++ lines for addition or deletion of an empty
             # file. Even an empty manifest changes which profile is nearest.
             manifest = re.fullmatch(r"diff --git a/((?:.*/)?Cargo\.toml) b/\1", raw)
             if manifest:
                 changed.setdefault(manifest[1], set())
         elif raw.startswith("--- a/"):
-            # Also retain a deleted manifest, whose destination is /dev/null.
+            # A removed Rust module or manifest has /dev/null as its destination.
             old_name = raw[6:].split("\t", 1)[0]
-            if pathlib.PurePosixPath(old_name).name == "Cargo.toml":
+            if old_name.endswith(".rs") or pathlib.PurePosixPath(old_name).name == "Cargo.toml":
                 changed.setdefault(old_name, set())
         elif raw.startswith("+++ "):
             saw_header = True
@@ -142,11 +146,11 @@ def _cargo_changed(changes: Optional[Dict[str, Set[int]]]) -> bool:
     return any(pathlib.PurePosixPath(name).name == "Cargo.toml" for name in changes or {})
 
 
-def _base_profile_report(base_ref: str, target: str, head: Dict[str, Any]) -> Dict[str, Any]:
-    """Isolate Cargo's effect by scanning the same head lines with the merge-base manifests.
+def _base_reports(base_ref: str, target: str, head: Dict[str, Any], changes: Dict[str, Set[int]]):
+    """Scan the merge base and isolate the effect of any Cargo profile changes.
 
     Never check out or execute code from the base revision. Only materialize regular
-    manifest blobs and the tracked head sources in a private, bounded source root.
+    manifests and scoped Rust sources in a private temporary directory.
     """
     def git(*args: str) -> bytes:
         return subprocess.check_output(["git", *args], timeout=30)
@@ -157,6 +161,8 @@ def _base_profile_report(base_ref: str, target: str, head: Dict[str, Any]) -> Di
         raise ValueError("Report file set differs from the checked out CI sources")
     scope = pathlib.Path(os.path.abspath(target))
     prefix = (scope.parent if scope.is_file() else scope).relative_to(pathlib.Path.cwd())
+    compare_rust = any(name.endswith(".rs") for name in changes)
+    original = {}
     with tempfile.TemporaryDirectory(prefix="solguard-profile-") as tmp:
         root = pathlib.Path(tmp)
         (root / ".git").mkdir()  # stop both engines at this repository boundary
@@ -164,23 +170,62 @@ def _base_profile_report(base_ref: str, target: str, head: Dict[str, Any]) -> Di
             if not entry:
                 continue
             meta, name = entry.split(b"\t", 1)
-            if name.split(b"/")[-1] != b"Cargo.toml":
+            if not (name.endswith(b".rs") or name.split(b"/")[-1] == b"Cargo.toml"):
+                continue
+            path = pathlib.Path(name.decode())
+            if path.is_absolute() or ".." in path.parts:
+                raise ValueError("Invalid path in the base revision")
+            if path.name != "Cargo.toml":
+                if not compare_rust or not path.is_relative_to(prefix):
+                    continue
+                rel = path.relative_to(prefix).as_posix()
+                if rel not in sources:
+                    # Deleted files cannot have right-side findings. Keep other
+                    # deleted modules in scope for cross-file account resolution.
+                    if (scope.is_file() or not rel.endswith(".rs")
+                            or name.startswith((b"benchmark/cases/", b"benchmark_sandbox/", b"outbox/"))):
+                        continue
+                if meta.split()[0] not in (b"100644", b"100755"):
+                    raise ValueError("Expected regular Rust files in the base revision")
+                original[rel] = git("cat-file", "blob", meta.split()[2].decode()).decode("utf-8")
                 continue
             mode, kind, oid = meta.split()
-            path = pathlib.Path(name.decode())
-            if (path.is_absolute() or ".." in path.parts or kind != b"blob"
-                    or mode not in (b"100644", b"100755")):
+            if kind != b"blob" or mode not in (b"100644", b"100755"):
                 raise ValueError("Expected a regular Cargo.toml in the base revision")
             dest = root / path
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(git("cat-file", "blob", oid.decode()))
-        for name, text in sources.items():
-            dest = root / prefix / name
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(text, encoding="utf-8")
         engine = str(head.get("engine_used") or head.get("engine") or "python")
         scan = audit_with_rust_engine if "rust" in engine.lower() else audit_anchor_project
-        return scan(sources, source_root=str(root / prefix))
+
+        def analyze(files):
+            for name, text in files.items():
+                dest = root / prefix / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(text, encoding="utf-8")
+            return scan(files, source_root=str(root / prefix))
+
+        baseline = None
+        if compare_rust:
+            # A brand new crate has an empty baseline, not a failed scan.
+            baseline = analyze(original) if original else {"findings": []}
+            if original and scan_incomplete(baseline):
+                raise ValueError("Incomplete Rust merge-base scan")
+            # Match unchanged lines across insertions/deletions. File and rule
+            # totals alone cannot distinguish a fixed issue from a new one.
+            positions = {}
+            for item in baseline["findings"] + baseline.get("sol003_suppressed_locations", []):
+                name = item["file"]
+                if name not in sources or original[name] == sources[name]:
+                    continue
+                if name not in positions:
+                    matcher = difflib.SequenceMatcher(None, original[name].splitlines(),
+                                                      sources[name].splitlines(), autojunk=False)
+                    positions[name] = {a + offset + 1: b + offset + 1
+                                       for a, b, size in matcher.get_matching_blocks()
+                                       for offset in range(size)}
+                item["line"] = positions[name].get(item["line"], 0)
+        return (analyze(sources) if _cargo_changed(changes) else None), baseline
 
 
 def build_pr_review_payload(
@@ -190,6 +235,8 @@ def build_pr_review_payload(
     fail_on: str = "high",
     max_inline_comments: int = 25,
     base_profile: Optional[Dict[str, Any]] = None,
+    rust_base: Optional[Dict[str, Any]] = None,
+    rust_deletions: bool = False,
 ) -> Dict[str, Any]:
     """Build GitHub Pull Request Review API payload (summary body + inline comments)."""
     counts = report.get("counts", {})
@@ -347,10 +394,26 @@ def build_pr_review_payload(
         profile_findings = [f for f in findings if f["rule_id"] == "SOL-003"
                             and (f["file"], f["line"]) not in old and f not in scoped]
         profile_suppressed = [loc for loc in locations if (loc["file"], loc["line"]) not in hidden]
-    changed_blocker = (bool(scoped_suppressed or profile_suppressed) and fail_on != "none") or any(
-        SEV_RANK.get(str(f.get("severity", "")).upper(), 0) >= threshold for f in scoped + profile_findings
+    outside = [f for f in findings if f not in scoped and f not in profile_findings]
+    rust_findings, rust_suppressed = [], []
+    if rust_base is not None:
+        def identity(f):
+            return (f["file"], f["line"], f["rule_id"], f["severity"], f.get("title"))
+        existing = {identity(f) for f in rust_base["findings"]}
+        rust_findings = [f for f in outside if identity(f) not in existing]
+        prior = {(loc["file"], loc["line"]) for loc in rust_base.get("sol003_suppressed_locations", [])}
+        rust_suppressed = [loc for loc in locations if (loc["file"], loc["line"]) not in prior
+                           and loc not in profile_suppressed
+                           and loc["line"] not in (changed_lines or {}).get(_normalize_rel(target_path, loc["file"]), set())]
+    unknown_rust = (rust_base is None and bool(outside or suppressed > scoped_suppressed)
+                    and (rust_deletions or any(name.endswith(".rs") and not added
+                                               for name, added in (changed_lines or {}).items())))
+    if unknown_rust:
+        warnings.append("REVIEW — Cannot assess Rust deletions without a merge base. Run with --base-ref.")
+    changed_blocker = (bool(scoped_suppressed or profile_suppressed or rust_suppressed) and fail_on != "none") or any(
+        SEV_RANK.get(str(f.get("severity", "")).upper(), 0) >= threshold for f in scoped + profile_findings + rust_findings
     )
-    incomplete = scan_incomplete(report) or missing_locations or unknown_profile
+    incomplete = scan_incomplete(report) or missing_locations or unknown_profile or unknown_rust
     has_blocking = changed_blocker or (incomplete and fail_on != "none")
     event = "REQUEST_CHANGES" if changed_blocker else "COMMENT"
     if has_blocking:
@@ -358,7 +421,7 @@ def build_pr_review_payload(
     elif warnings:
         status_badge = "⚠️ Review required"
     elif findings:
-        status_badge = "⚠️ Advisories" if scoped or profile_findings else "No findings on changed lines"
+        status_badge = "⚠️ Advisories" if scoped or profile_findings or rust_findings else "No findings on changed lines"
     else:
         status_badge = "✅ Clean Pass"
 
@@ -390,14 +453,20 @@ def build_pr_review_payload(
             for loc in profile_suppressed[:30]:
                 path = _normalize_rel(target_path, loc["file"])
                 summary_lines.append(f"- SOL-003 suppressed at `{path}:{loc['line']}`")
-    if scoped or profile_findings:
+    if rust_findings or rust_suppressed:
+        summary_lines.append(f"**Rust comparison** · {len(rust_findings)} new findings outside the diff · "
+                             f"{len(rust_suppressed)} newly suppressed outside the diff.")
+        for loc in rust_suppressed[:30]:
+            path = _normalize_rel(target_path, loc["file"])
+            summary_lines.append(f"- SOL-003 suppressed at {path}:{loc['line']}")
+    if scoped or profile_findings or rust_findings:
         summary_lines.extend(
             [
                 "| Severity | Rule | Location | Issue |",
                 "|---|---|---|---|",
             ]
         )
-        for f in (profile_findings + scoped)[:30]:
+        for f in (rust_findings + profile_findings + scoped)[:30]:
             sev = str(f.get("severity", "MEDIUM")).upper()
             rel = _normalize_rel(target_path, str(f.get("file") or report.get("filename") or "lib.rs"))
             title = str(f.get("title", f.get("rule_id", ""))).replace("|", "\\|")
@@ -420,8 +489,10 @@ def build_pr_review_payload(
         "comments": inline_comments,
         "metadata": {
             "engine": str(report.get("engine") or report.get("engine_used") or "python-stdlib"),
-            "security_score": score,
-            "grade": grade,
+            "security_score": None if warnings else score,
+            "grade": "REVIEW" if warnings else grade,
+            "rust_new_findings_outside_diff": len(rust_findings),
+            "rust_new_suppressions_outside_diff": len(rust_suppressed),
             "total_findings": len(findings),
             "scoped_findings": len(scoped),
             "cargo_new_findings": len(profile_findings),
@@ -531,16 +602,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not os.path.exists(args.target):
             print(f"Error: target path not found: {args.target}", file=sys.stderr)
             return 2
-        sources = args.target
-        source_root = None
+        warnings = []
+        path = pathlib.Path(args.target).absolute()
+        source_root = str(path.parent if path.is_file() else path)
         if args.base_ref:
             try:
                 sources = ci_sources(args.target)
             except (ValueError, OSError, subprocess.CalledProcessError) as exc:
                 print(f"Error selecting PR sources: {exc}", file=sys.stderr)
                 return 2
-            path = pathlib.Path(args.target).absolute()
-            source_root = str(path.parent if path.is_file() else path)
+        else:
+            sources, warnings = collect_project_sources(args.target)
         use_rust = args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin() is not None)
         if use_rust:
             if not find_rust_engine_bin():
@@ -551,21 +623,27 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             report = audit_anchor_project(sources, source_root=source_root)
             report.setdefault("engine", "python-stdlib")
+        apply_review_status(report, warnings)
 
     if not _valid_review_report(report):
         print("Error: invalid or incomplete SolGuard report.", file=sys.stderr)
         return 2
     changed_lines = None
-    base_profile = None
+    base_profile = rust_base = None
+    deletions: Set[str] = set()
     try:
         if args.diff_file:
-            changed_lines = parse_unified_diff_lines(pathlib.Path(args.diff_file).read_text(encoding="utf-8"))
-        elif args.base_ref:
-            changed_lines = parse_unified_diff_lines(get_git_diff(base_ref=args.base_ref))
-        if args.base_ref and _cargo_changed(changed_lines):
-            base_profile = _base_profile_report(args.base_ref, args.target, report)
+            changed_lines = parse_unified_diff_lines(
+                pathlib.Path(args.diff_file).read_text(encoding="utf-8"), deletions=deletions)
+        if args.base_ref:
+            authoritative = parse_unified_diff_lines(get_git_diff(base_ref=args.base_ref))
+            if changed_lines is not None and changed_lines != authoritative:
+                raise ValueError("Patch does not match the selected base and HEAD")
+            changed_lines = authoritative
+        if args.base_ref and changed_lines:
+            base_profile, rust_base = _base_reports(args.base_ref, args.target, report, changed_lines)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        print(f"Error reading PR diff or Cargo baseline: {exc}", file=sys.stderr)
+        print(f"Error reading PR diff or merge base: {exc}", file=sys.stderr)
         return 2
 
     payload = build_pr_review_payload(
@@ -573,6 +651,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         target_path=args.target,
         changed_lines=changed_lines,
         base_profile=base_profile,
+        rust_base=rust_base,
+        rust_deletions=any(name.endswith(".rs") for name in deletions),
         fail_on=args.fail_on,
     )
 

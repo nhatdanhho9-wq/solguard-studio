@@ -1,38 +1,44 @@
-2027-01-02T08:03:24Z · local clean clone · bash verify.sh · exit 0
-No Rust target, private corpus or bundled Chromium at startup. 560 external logs, including 93 sec3-xray.
-tree=62d38b6ee51192ffd03c4bb108eea0cf785d6e7c
-c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab  vscode-extension/solguard-vscode-2.0.0.vsix
-57158866952f1ce6f40d6417667bf497a69dbc4f47e388fe3fc8108eac87b294  index.html
+2027-01-02T08:40:47Z · local clean clone · bash verify.sh · exit 0
+Offline Cargo cache, no Rust target, private corpus or bundled Chromium at startup.
+Check for private IPs and secrets: 1238 files, hits=[]
+tree=d9fc820dc1d3da49c779ffec95965bb058814811
+299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350  vscode-extension/solguard-vscode-2.0.0.vsix
+750d7c5aa9f402f9439ae71b30b118d1517a2ff2ca5dce1455be807ffd0ecee6  index.html
 6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d  inspector.html
 922b069edcee31c1db192d9006a80552a26cdb071b65f8314c7cda7b021a985a  demo_submission/DEMO_DAY_DECK.html
 Google Chrome 159.0.8154.112
 Verification interpreter: python3
-    Finished `release` profile [optimized] target(s) in 21.29s
-Ran 87 tests in 22.230s
+    Finished `release` profile [optimized] target(s) in 21.59s
+Ran 87 tests in 21.236s
 OK
-test_cold_start_pr_comment_bot_git_history_and_suggestion_guard (test_cold_start.TestColdStartFlows.test_cold_start_pr_comment_bot_git_history_and_suggestion_guard)
+test_new_suppression_is_review_not_pass (test_cargo_pr.CargoPR.test_new_suppression_is_review_not_pass) ... ok
+test_workflow_blocks_removed_signer_with_no_inline_target (test_ci_review.TestCIReview.test_workflow_blocks_removed_signer_with_no_inline_target) ... ok
+test_readme_clone_supports_tab_five_and_shallow_recovery (test_clone_preview.ClonePreview.test_readme_clone_supports_tab_five_and_shallow_recovery) ... ok
+test_saved_actions_match_current_ui (test_e2e.Gallery.test_saved_actions_match_current_ui) ... ok
 test_no_orphan_or_stale_evidence_pngs (test_evidence_hygiene.TestEvidenceHygiene.test_no_orphan_or_stale_evidence_pngs) ... ok
 test_verify_clean_log_is_valid_historical_record (test_evidence_hygiene.TestEvidenceHygiene.test_verify_clean_log_is_valid_historical_record) ... ok
-test_close_vault_requires_a_local_signer (test_quickfix_compile.QuickFixCompiles.test_close_vault_requires_a_local_signer) ... ok
-test_b3_sol002_manual_review_never_emits_broken_diff (test_ui.TestStudioAndInspectorUI.test_b3_sol002_manual_review_never_emits_broken_diff) ... ok
-test_saved_close_vault_is_an_independent_edit (test_vscode_proof.VSCodeProof.test_saved_close_vault_is_an_independent_edit) ... ok
-test_verified_gpu_triage_schema_rejects_forged_or_incomplete_entries (test_vscode_proof.VSCodeProof.test_verified_gpu_triage_schema_rejects_forged_or_incomplete_entries) ... ok
+test_offline_candidate_is_bound_to_files_and_archived_capture (test_public_route_claim.TestPublicRouteClaim.test_offline_candidate_is_bound_to_files_and_archived_capture) ... ok
+test_read_and_walk_errors_preserve_findings_and_force_review (test_review_scope.ScopeReview.test_read_and_walk_errors_preserve_findings_and_force_review) ... ok
+test_unsupported_input_does_not_hide_behind_a_valid_file (test_review_scope.ScopeReview.test_unsupported_input_does_not_hide_behind_a_valid_file) ... ok
+test_deleted_bump_helper_blocks_high_without_an_inline_anchor (test_rust_baseline.RustBaseline.test_deleted_bump_helper_blocks_high_without_an_inline_anchor) ... ok
+test_patch_that_disagrees_with_base_is_rejected (test_rust_baseline.RustBaseline.test_patch_that_disagrees_with_base_is_rejected) ... ok
+test_same_total_different_account_after_deletion (test_rust_baseline.RustBaseline.test_same_total_different_account_after_deletion) ... ok
+test_b3_b5_tab5_vsix_copy_no_socket_error_and_unclipped (test_ui.TestStudioAndInspectorUI.test_b3_b5_tab5_vsix_copy_no_socket_error_and_unclipped) ... ok
+test_preview_diff_and_gpu_triage_proofs_stay_separate_and_honest (test_vscode_proof.VSCodeProof.test_preview_diff_and_gpu_triage_proofs_stay_separate_and_honest) ... ok
 setUpClass (test_vscode_render.InstalledVSIX) ... skipped 'VS Code desktop requires bin/code and DISPLAY (use xvfb-run)'
-test_release_checks_disabled_in_actual_pr_workflow (test_cargo_pr.CargoPR.test_release_checks_disabled_in_actual_pr_workflow) ... ok
-test_real_missing_branch_then_default_branch_retry (test_github_clone.GitHubCloneErrors.test_real_missing_branch_then_default_branch_retry) ... ok
-test_changed_checkout_cannot_reuse_a_prior_capture_timestamp (test_public_route_claim.TestPublicRouteClaim.test_changed_checkout_cannot_reuse_a_prior_capture_timestamp) ... ok
-Ran 148 tests in 165.791s
+test_pinned_vsix (test_vscode_render.Release.test_pinned_vsix) ... ok
+Ran 169 tests in 181.938s
 OK (skipped=1)
 test_live_rtx3060_triage_if_ready (test_gpu_triage.TestGpuTriage.test_live_rtx3060_triage_if_ready) ... skipped 'Local GPU triage service not ready: offline'
 test_real_corpus_111_files_low_noise_and_genuine_hits (test_rust_engine.TestSolGuardRustAstEngine.test_real_corpus_111_files_low_noise_and_genuine_hits) ... skipped 'real_corpus not present'
-Ran 43 tests in 12.705s
+Ran 43 tests in 15.809s
 OK (skipped=2)
-Ran 4 tests in 0.249s
+Ran 4 tests in 0.276s
 OK
 REAL_CORPUS_BENCHMARK_GATE SKIP: optional private corpus absent
-Ran 3 tests in 1.354s
+Ran 3 tests in 1.321s
 OK
 LABELED_BENCHMARK_GATE PASS: 92 cases | {'in_scope_idiomatic': {'tp': 42, 'fp': 0, 'fn': 0, 'tn': 39, 'precision': 1.0, 'recall': 1.0, 'f1': 1.0}, 'in_scope_all': {'tp': 42, 'fp': 1, 'fn': 0, 'tn': 49, 'precision': 0.9767, 'recall': 1.0, 'f1': 0.9882}, 'full_sealevel_all': {'tp': 13, 'fp': 1, 'fn': 0, 'tn': 21, 'precision': 0.9286, 'recall': 1.0, 'f1': 0.963}}
-Ran 5 tests in 18.415s
+Ran 5 tests in 16.664s
 OK
-290 tests reported by six suites. Three skips include one class skipped at setup.
+311 tests reported by six suites. 3 skips include one class skipped at setup.

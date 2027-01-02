@@ -133,8 +133,11 @@ class TestReadmeLinks(unittest.TestCase):
         self.assertNotIn("986403c18fb477245e44589b4e9a46a9b2bd1f2213979d77654809067b29205e", self.readme)
 
     def test_public_route_snapshot_matches_checkout_metadata(self) -> None:
-        """A pre-deploy capture must accurately identify both sides of each comparison."""
+        """Verify the archived comparison separately from the offline candidate."""
         snapshot = json.loads((EVIDENCE.parent / "public-routes.json").read_text(encoding="utf-8"))
+        release = json.loads((EVIDENCE.parent / "local-release.json").read_text(encoding="utf-8"))
+        self.assertEqual(release["mode"], "offline")
+        self.assertIn("](evidence/local-release.json)", self.readme)
         self.assertEqual(snapshot["origin"], ORIGIN)
         self.assertCountEqual([row["route"] for row in snapshot["responses"]], ASSETS.keys())
         same_release = all(row["matches_local"] for row in snapshot["responses"])
@@ -146,13 +149,16 @@ class TestReadmeLinks(unittest.TestCase):
                 self.assertIn(f"]({ORIGIN}{route.rstrip('/')})", self.readme)
                 data = (ROOT / ASSETS[route]).read_bytes()
                 digest = hashlib.sha256(data).hexdigest()
-                self.assertEqual(row["local_sha256"], digest)
-                self.assertEqual(row["local_bytes"], len(data))
+                asset = release["assets"][route]
+                self.assertEqual(asset["path"], ASSETS[route])
+                self.assertEqual(asset["local_sha256"], digest)
+                self.assertEqual(asset["local_bytes"], len(data))
+                self.assertIs(asset["matches_capture"], row["sha256"] == digest)
                 self.assertEqual(row["http"], 200)
                 self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
                 self.assertGreater(row["bytes"], 0)
-                self.assertIs(row["matches_local"], row["sha256"] == digest)
-                if row["matches_local"]:
+                self.assertIs(row["matches_local"], row["sha256"] == row["local_sha256"])
+                if asset["matches_capture"]:
                     self.assertEqual(row["bytes"], len(data))
                 else:
                     self.assertIn(row["sha256"][:12], self.readme, "Document the measured public revision")

@@ -107,10 +107,9 @@ pub fn render_text(report: &AuditReport, show_diff: bool) -> String {
         report.engine_version, report.engine
     ));
     let incomplete = report.files_scanned.is_empty() || !report.parse_warnings.is_empty();
-    let score = if incomplete || report.sol003_suppressed > 0 {
-        "Review required".to_string()
-    } else {
-        format!("{}/100 ({})", report.security_score, report.grade)
+    let score = match report.security_score {
+        Some(value) => format!("{}/100 ({})", value, report.grade),
+        None => "Review required".to_string(),
     };
     out.push_str(&format!(
         "Files: {} | LOC: {} | Score: {} | Findings: {}\n",

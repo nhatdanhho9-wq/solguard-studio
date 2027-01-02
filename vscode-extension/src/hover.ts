@@ -1,3 +1,4 @@
+import * as path from "path";
 import * as vscode from "vscode";
 import {
   AuditStateStore,
@@ -13,16 +14,18 @@ export class SolGuardHoverProvider implements vscode.HoverProvider {
   ) {}
 
   provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
-    const findings = this.store.get(document.uri.fsPath) || [];
+    const rawPath = document.uri.fsPath;
+    const normPath = path.normalize(path.resolve(rawPath));
+    const findings = this.store.get(normPath) || this.store.get(rawPath) || [];
     const matching = findings.filter((f) => Math.max(0, f.line - 1) === position.line);
     if (!matching.length) {
       return undefined;
     }
 
-    const snapshot = this.stateStore?.get(document.uri.fsPath);
-    const docStale = isSnapshotStale(document, snapshot);
+    const snapshot = this.stateStore?.get(normPath) || this.stateStore?.get(rawPath);
+    const docStale = isSnapshotStale(document, snapshot, matching[0]?.scan_seq);
     const patchStale = matching.some(
-      (f) => f.patch && !evaluatePatchFreshness(document, f.patch, snapshot).fresh
+      (f) => f.patch && !evaluatePatchFreshness(document, f.patch, snapshot, f.scan_seq).fresh
     );
 
     const md = new vscode.MarkdownString();

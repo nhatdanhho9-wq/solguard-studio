@@ -795,6 +795,11 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
     });
     const triageCmd = mock._state.registeredCommands.get("solguard.aiTriageFinding");
 
+    // Re-audit vulnDoc first so active snapshot matches sol003's session before testing fresh GPU triage modal
+    const freshGpuAudit = await api.auditDocument(vulnDoc);
+    const freshSol003 = (api.findingsStore.get(vulnPath) || []).find((f) => f.rule_id === "SOL-003");
+    assert(freshGpuAudit && freshSol003 && typeof freshSol003.scan_seq === "number", "Expected session-tagged SOL-003 finding");
+
     // 12a. Cancel pre-send confirmation modal -> ZERO HTTP requests sent, ZERO panels opened
     let gpuReqCount = 0;
     const origEmit = gpuServer.emit.bind(gpuServer);
@@ -803,7 +808,7 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
     });
     mock._state.warningPrompts.length = 0;
     mock._state.setWarningChoice(undefined);
-    await triageCmd(sol003, vulnPath);
+    await triageCmd(freshSol003, vulnPath, freshSol003.scan_seq);
     assert.strictEqual(gpuReqCount, 0, "Cancelling pre-send GPU modal must send 0 HTTP requests");
     assert.strictEqual(mock._state.openedPanels.length, 0, "Cancelling pre-send GPU modal must not open panel");
     assert.strictEqual(mock._state.warningPrompts.length, 1, "Expected pre-send disclosure modal");
@@ -816,7 +821,7 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
 
     // 12b. Confirm pre-send modal on local direct /triage -> opens Local GPU WebviewPanel
     mock._state.setWarningChoice(({ items }) => items[0]);
-    await triageCmd(sol003, vulnPath);
+    await triageCmd(freshSol003, vulnPath, freshSol003.scan_seq);
     assert.strictEqual(gpuReqCount, 1, "Confirming pre-send modal must send exactly 1 HTTP request");
     assert.strictEqual(mock._state.openedPanels.length, 1, "Expected GPU triage to open rendered WebviewPanel");
     assert.strictEqual(mock._state.openedPanels[0].title, "SolGuard Local GPU Triage — SOL-003");
@@ -829,6 +834,8 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
     activeGpuUrl = `http://127.0.0.1:${gpuPort}/api/gpu-triage`;
     mock._state.warningPrompts.length = 0;
     await api.auditDocument(vulnDoc);
+    const proxySol003 = (api.findingsStore.get(vulnPath) || []).find((f) => f.rule_id === "SOL-003");
+    assert(proxySol003 && typeof proxySol003.scan_seq === "number", "Expected fresh scan_seq for proxy test");
     // Simulate unpublished edit after audit: triage must still send the audited snapshot, not edited text!
     const postAuditEditedDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range, {
       version: 2,
@@ -837,7 +844,7 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
     });
     mock.workspace.textDocuments = [postAuditEditedDoc];
     mock.window.activeTextEditor = { document: postAuditEditedDoc };
-    await triageCmd(sol003, vulnPath);
+    await triageCmd(proxySol003, vulnPath, proxySol003.scan_seq);
     assert.strictEqual(mock._state.warningPrompts.length, 1);
     assert(
       mock._state.warningPrompts[0].message.includes(`http://127.0.0.1:${gpuPort}/api/gpu-triage`) &&
@@ -1049,8 +1056,11 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
   assert(Number(ovfReport.sol003_suppressed || 0) >= 1, `Expected sol003_suppressed >= 1, got ${JSON.stringify(ovfReport)}`);
   const ovfStatus = mock._state.statusBarItems[0].text;
   assert(
-    !ovfStatus.includes("Clean") && ovfStatus.includes("SOL-003 suppressed") && ovfStatus.includes("Review"),
-    `Status bar must never show Clean when sol003_suppressed > 0, got: ${ovfStatus}`
+    !ovfStatus.includes("Clean") &&
+      !ovfStatus.includes("incomplete scan") &&
+      ovfStatus.includes("SOL-003 suppressed") &&
+      ovfStatus.includes("Review"),
+    `Status bar must show Review · SOL-003 suppressed (not Clean or false incomplete scan), got: ${ovfStatus}`
   );
 
   // 12g. Verify #B1: Rust syn parse errors, empty workspace, and scope_warnings report REVIEW (never Clean or 100/100)
@@ -1405,6 +1415,303 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
     assert.strictEqual(api.findingsStore.has(overlapFile), false, "Closed file must not receive stale findings");
   } finally {
     scannerMod.runSolGuardScan = origRunScan;
+  }
+
+  // 12i. Verify #B2 (unreadable files/dirs, broken symlinks, non-UTF-8, implementation; -> REVIEW across both engines)
+  const b2Ws = path.join(tmpDir, "b2-unreadable-ws");
+  fs.mkdirSync(b2Ws, { recursive: true });
+  const b2Safe = path.join(b2Ws, "safe.rs");
+  const b2LockedFile = path.join(b2Ws, "locked_secret.rs");
+  const b2LockedDir = path.join(b2Ws, "locked_dir");
+  const b2BrokenLink = path.join(b2Ws, "broken_link.rs");
+  const b2BadUtf8 = path.join(b2Ws, "bad_utf8.rs");
+  fs.writeFileSync(b2Safe, secureSrc, "utf-8");
+  fs.writeFileSync(b2LockedFile, vulnSrc, "utf-8");
+  fs.mkdirSync(b2LockedDir, { recursive: true });
+  fs.writeFileSync(path.join(b2LockedDir, "hidden.rs"), vulnSrc, "utf-8");
+  fs.symlinkSync("/nonexistent/solguard-target.rs", b2BrokenLink);
+  fs.writeFileSync(b2BadUtf8, Buffer.from([0xff, 0xfe, 0xfd, 0x20, 0x66, 0x6e]));
+  fs.chmodSync(b2LockedFile, 0o000);
+  fs.chmodSync(b2LockedDir, 0o000);
+  try {
+    for (const eng of ["python", "rust-syn"]) {
+      mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(b2Ws), name: "b2-unreadable-ws" }];
+      mock.workspace.getConfiguration = () => ({
+        get(key, defVal) {
+          if (key === "cliDir") return SOLGUARD_ROOT;
+          if (key === "engine") return eng;
+          return defVal;
+        },
+      });
+      mock._state.warningMessages.length = 0;
+      const b2Rep = await api.auditWorkspace();
+      assert(b2Rep, `Expected workspace report for ${eng}`);
+      assert.strictEqual(b2Rep.grade, "REVIEW", `Unreadable files must force grade=REVIEW (${eng}), got ${b2Rep.grade}`);
+      assert.strictEqual(b2Rep.security_score, null, `Unreadable files must withhold score (${eng}), got ${b2Rep.security_score}`);
+      const joinedWarn = (b2Rep.scope_warnings || []).join("\n");
+      assert(joinedWarn.includes("locked_secret.rs"), `Missing unreadable file warning (${eng}): ${joinedWarn}`);
+      assert(joinedWarn.includes("locked_dir"), `Missing unreadable dir warning (${eng}): ${joinedWarn}`);
+      assert(joinedWarn.includes("broken_link.rs"), `Missing broken symlink warning (${eng}): ${joinedWarn}`);
+      assert(joinedWarn.includes("bad_utf8.rs"), `Missing bad UTF-8 warning (${eng}): ${joinedWarn}`);
+      const b2Status = mock._state.statusBarItems[0].text;
+      assert(
+        b2Status.includes("Review") && !b2Status.includes("Clean") && !b2Status.includes("100/100") && !b2Status.includes("null"),
+        `Status bar must display Review for unreadable sources (${eng}), got: ${b2Status}`
+      );
+      assert(
+        (mock._state.diagnosticMap.get(b2LockedFile) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("[REVIEW]")),
+        `Problems must attach [REVIEW] diagnostic to unreadable file (${eng})`
+      );
+      assert(
+        (mock._state.diagnosticMap.get(b2LockedDir) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("[REVIEW]")),
+        `Problems must attach [REVIEW] diagnostic to unreadable directory (${eng})`
+      );
+      assert(
+        (mock._state.diagnosticMap.get(b2BrokenLink) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("[REVIEW]")),
+        `Problems must attach [REVIEW] diagnostic to broken symlink (${eng})`
+      );
+      assert(
+        mock._state.warningMessages.some((m) => m.includes("SolGuard Workspace REVIEW")),
+        `Workspace REVIEW toast expected (${eng})`
+      );
+    }
+
+    // Direct scan on a broken symlink must return REVIEW (not crash with FileNotFoundError)
+    const directBroken = await scannerMod.runSolGuardScan(b2BrokenLink, "python3", SOLGUARD_ROOT, "python");
+    assert.strictEqual(directBroken.grade, "REVIEW");
+    assert((directBroken.scope_warnings || []).some((w) => w.includes("broken_link.rs")));
+
+    // #B1 parity in VS Code: "implementation;" must produce REVIEW (never 100/100 or Clean)
+    const implWs = path.join(tmpDir, "b1-impl-ws");
+    fs.mkdirSync(implWs, { recursive: true });
+    const implFile = path.join(implWs, "impl_only.rs");
+    fs.writeFileSync(implFile, "implementation;\n", "utf-8");
+    mock.workspace.getConfiguration = () => ({
+      get(key, defVal) {
+        if (key === "cliDir") return SOLGUARD_ROOT;
+        if (key === "engine") return "python";
+        return defVal;
+      },
+    });
+    const implDoc = makeTextDocument(implFile, mock.Uri, mock.Position, mock.Range);
+    const implRep = await api.auditDocument(implDoc);
+    assert(implRep && implRep.grade === "REVIEW" && implRep.security_score === null, `implementation; must require REVIEW: ${JSON.stringify(implRep)}`);
+    assert(
+      mock._state.statusBarItems[0].text.includes("Review") && !mock._state.statusBarItems[0].text.includes("100/100"),
+      `implementation; status bar must say Review, got: ${mock._state.statusBarItems[0].text}`
+    );
+    assert(
+      (mock._state.diagnosticMap.get(implFile) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("[REVIEW]")),
+      "implementation; must emit [REVIEW] diagnostic in Problems"
+    );
+  } finally {
+    fs.chmodSync(b2LockedFile, 0o644);
+    fs.chmodSync(b2LockedDir, 0o755);
+  }
+
+  // 12j. Verify #B4 (multi-root workspace architecture, scoped clearing, prefix safety, external files, partial failure)
+  const mrBase = path.join(tmpDir, "mr-scope");
+  const mrCleanA = path.join(mrBase, "ws");
+  const mrPrefixSibling = path.join(mrBase, "ws-extra");
+  const mrVulnB = path.join(mrBase, "folder-b");
+  const mrExternal = path.join(mrBase, "external-standalone");
+  fs.mkdirSync(mrCleanA, { recursive: true });
+  fs.mkdirSync(mrPrefixSibling, { recursive: true });
+  fs.mkdirSync(mrVulnB, { recursive: true });
+  fs.mkdirSync(mrExternal, { recursive: true });
+
+  const cleanAFile = path.join(mrCleanA, "safe.rs");
+  const prefixSiblingFile = path.join(mrPrefixSibling, "sibling_vuln.rs");
+  const vulnBFile = path.join(mrVulnB, "vault_b.rs");
+  const externalFile = path.join(mrExternal, "outside.rs");
+  fs.writeFileSync(cleanAFile, secureSrc, "utf-8");
+  fs.writeFileSync(prefixSiblingFile, vulnSrc, "utf-8");
+  fs.writeFileSync(vulnBFile, vulnSrc, "utf-8");
+  fs.writeFileSync(externalFile, vulnSrc, "utf-8");
+
+  assert.strictEqual(ext.isPathWithinRoot(cleanAFile, mrCleanA), true);
+  assert.strictEqual(ext.isPathWithinRoot(prefixSiblingFile, mrCleanA), false, "Prefix-similar sibling path must NOT match root");
+  assert.strictEqual(ext.isPathWithinRoot(externalFile, mrCleanA), false);
+
+  mock.workspace.getConfiguration = () => ({
+    get(key, defVal) {
+      if (key === "cliDir") return SOLGUARD_ROOT;
+      if (key === "engine") return "python";
+      return defVal;
+    },
+  });
+
+  // Seed diagnostics in folder-b, ws-extra (prefix collision), and external standalone file
+  await api.auditDocument(makeTextDocument(vulnBFile, mock.Uri, mock.Position, mock.Range));
+  await api.auditDocument(makeTextDocument(prefixSiblingFile, mock.Uri, mock.Position, mock.Range));
+  await api.auditDocument(makeTextDocument(externalFile, mock.Uri, mock.Position, mock.Range));
+  const initialBCount = (mock._state.diagnosticMap.get(vulnBFile) || []).length;
+  const initialPrefixCount = (mock._state.diagnosticMap.get(prefixSiblingFile) || []).length;
+  const initialExternalCount = (mock._state.diagnosticMap.get(externalFile) || []).length;
+  assert(initialBCount >= 3 && initialPrefixCount >= 3 && initialExternalCount >= 3);
+
+  // Scoped scan of ONLY ws (clean) must preserve folder-b, ws-extra (prefix collision), and external standalone diagnostics
+  mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(mrCleanA), name: "ws" }];
+  await api.auditWorkspace();
+  assert.strictEqual((mock._state.diagnosticMap.get(vulnBFile) || []).length, initialBCount, "Scanning ws must not wipe folder-b diagnostics");
+  assert.strictEqual((mock._state.diagnosticMap.get(prefixSiblingFile) || []).length, initialPrefixCount, "Scanning ws must not wipe ws-extra diagnostics");
+  assert.strictEqual((mock._state.diagnosticMap.get(externalFile) || []).length, initialExternalCount, "Scanning ws must not wipe external standalone file diagnostics");
+  assert(api.findingsStore.get(vulnBFile)?.length === initialBCount, "folder-b findingsStore must stay intact");
+  assert(api.auditStateStore.has(vulnBFile), "folder-b auditStateStore must stay intact");
+
+  // Multi-root auditWorkspace([ws, folder-b]) scans BOTH folders and keeps external/prefix-sibling untouched
+  mock.workspace.workspaceFolders = [
+    { uri: mock.Uri.file(mrCleanA), name: "ws" },
+    { uri: mock.Uri.file(mrVulnB), name: "folder-b" },
+  ];
+  const mrReport = await api.auditWorkspace();
+  assert(mrReport, "Expected combined multi-root workspace report");
+  assert(mrReport.files_scanned.some((f) => f.includes("ws/safe.rs")), `Expected ws/safe.rs in multi-root files_scanned: ${JSON.stringify(mrReport.files_scanned)}`);
+  assert(mrReport.files_scanned.some((f) => f.includes("folder-b/vault_b.rs")), `Expected folder-b/vault_b.rs in multi-root files_scanned: ${JSON.stringify(mrReport.files_scanned)}`);
+  assert(mrReport.total_findings >= 3, `Expected multi-root findings from folder-b, got ${mrReport.total_findings}`);
+  assert((mock._state.diagnosticMap.get(vulnBFile) || []).length >= 3, "folder-b diagnostics must be populated after multi-root scan");
+  assert.strictEqual((mock._state.diagnosticMap.get(externalFile) || []).length, initialExternalCount, "External file diagnostics must remain untouched");
+  assert.strictEqual((mock._state.diagnosticMap.get(prefixSiblingFile) || []).length, initialPrefixCount, "Unscanned sibling folder diagnostics must remain untouched");
+
+  // Multi-root partial failure: second folder missing -> folder-b diagnostics preserved, combined result is REVIEW
+  const missingRoot = path.join(mrBase, "does-not-exist-folder");
+  mock.workspace.workspaceFolders = [
+    { uri: mock.Uri.file(mrCleanA), name: "ws" },
+    { uri: mock.Uri.file(missingRoot), name: "missing-folder" },
+  ];
+  const partialFailRep = await api.auditWorkspace();
+  assert(partialFailRep && partialFailRep.grade === "REVIEW" && partialFailRep.security_score === null, "Partial multi-root failure must force REVIEW");
+  assert((partialFailRep.scope_warnings || []).some((w) => w.includes("missing-folder")), `Expected missing-folder warning: ${JSON.stringify(partialFailRep.scope_warnings)}`);
+  assert((mock._state.diagnosticMap.get(vulnBFile) || []).length >= 3, "Prior diagnostics outside succeededRoots must remain intact");
+
+  // Fixing folder-b on disk and re-scanning [ws, folder-b] cleanly clears folder-b diagnostics
+  fs.writeFileSync(vulnBFile, secureSrc, "utf-8");
+  mock.workspace.workspaceFolders = [
+    { uri: mock.Uri.file(mrCleanA), name: "ws" },
+    { uri: mock.Uri.file(mrVulnB), name: "folder-b" },
+  ];
+  const mrFixedRep = await api.auditWorkspace();
+  assert(mrFixedRep && mrFixedRep.total_findings === 0 && mrFixedRep.security_score === 100, `Expected clean 100/100 after fixing folder-b, got ${JSON.stringify(mrFixedRep)}`);
+  assert.strictEqual(mock._state.diagnosticMap.has(vulnBFile), false, "Fixed folder-b diagnostics must be cleared after scoped clean scan");
+  assert.strictEqual((mock._state.diagnosticMap.get(externalFile) || []).length, initialExternalCount, "External standalone diagnostics must STILL remain intact");
+
+  // 12k. Verify #B5 (GPU session scanSeq binding: CodeAction arg, stale session rejection, same-line different-session, close-during-stale, modal TOCTOU)
+  const b5Dir = path.join(tmpDir, "b5-gpu-session");
+  fs.mkdirSync(b5Dir, { recursive: true });
+  const b5File = path.join(b5Dir, "vault.rs");
+  fs.writeFileSync(b5File, vulnSrc, "utf-8");
+
+  let b5ReqCount = 0;
+  let b5LastBody = null;
+  const b5Server = http.createServer((req, res) => {
+    let chunks = "";
+    req.on("data", (d) => (chunks += d));
+    req.on("end", () => {
+      b5ReqCount += 1;
+      b5LastBody = JSON.parse(chunks || "{}");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(sampleLivePayload));
+    });
+  });
+  await new Promise((resolve) => b5Server.listen(0, "127.0.0.1", resolve));
+  const b5Port = b5Server.address().port;
+  try {
+    mock.workspace.getConfiguration = () => ({
+      get(key, defVal) {
+        if (key === "cliDir") return SOLGUARD_ROOT;
+        if (key === "engine") return "python";
+        if (key === "gpuTriageUrl") return `http://127.0.0.1:${b5Port}/api/gpu-triage`;
+        return defVal;
+      },
+    });
+    const b5TriageCmd = mock._state.registeredCommands.get("solguard.aiTriageFinding");
+    const b5Doc1 = makeTextDocument(b5File, mock.Uri, mock.Position, mock.Range, { version: 1, text: vulnSrc });
+    mock.workspace.textDocuments = [b5Doc1];
+    mock.window.activeTextEditor = { document: b5Doc1 };
+    await api.auditDocument(b5Doc1);
+    const snap1 = api.auditStateStore.get(b5File);
+    const sol003S1 = (api.findingsStore.get(b5File) || []).find((f) => f.rule_id === "SOL-003");
+    assert(snap1 && typeof snap1.scanSeq === "number" && sol003S1 && sol003S1.scan_seq === snap1.scanSeq);
+
+    const actionsS1 = mock._state.registeredProviders.codeActions.provideCodeActions(
+      b5Doc1,
+      new mock.Range(sol003S1.line - 1, 0, sol003S1.line - 1, 40),
+      { diagnostics: mock._state.diagnosticMap.get(b5File) || [] }
+    );
+    const aiActionS1 = actionsS1.find((a) => a.command?.command === "solguard.aiTriageFinding");
+    assert(aiActionS1 && aiActionS1.command.arguments.length === 3, `GPU CodeAction must pass [finding, fsPath, scanSeq], got: ${JSON.stringify(aiActionS1?.command?.arguments)}`);
+    assert.strictEqual(aiActionS1.command.arguments[2], snap1.scanSeq);
+
+    // Case A: Scan #2 runs with DIFFERENT source (even keeping SOL-003 at the exact same line!) -> stale S1 action MUST be rejected!
+    const vulnSrcV2 = vulnSrc.replace("pub struct VaultState", "// SCAN2_DIFFERENT_SECRET_BODY\npub struct VaultState");
+    const b5Doc2 = makeTextDocument(b5File, mock.Uri, mock.Position, mock.Range, { version: 2, text: vulnSrcV2 });
+    mock.workspace.textDocuments = [b5Doc2];
+    mock.window.activeTextEditor = { document: b5Doc2 };
+    await api.auditDocument(b5Doc2);
+    const snap2 = api.auditStateStore.get(b5File);
+    assert(snap2 && snap2.scanSeq > snap1.scanSeq, "Second audit must advance scanSeq");
+
+    mock._state.warningMessages.length = 0;
+    mock._state.setWarningChoice(({ items }) => items[0]);
+    const panelsBeforeStale = mock._state.openedPanels.length;
+    await b5TriageCmd(...aiActionS1.command.arguments);
+    assert.strictEqual(b5ReqCount, 0, "Stale GPU CodeAction from session #1 must send 0 HTTP requests after session #2");
+    assert.strictEqual(mock._state.openedPanels.length, panelsBeforeStale, "Stale GPU CodeAction must open 0 panels");
+    assert(
+      mock._state.warningMessages.some((m) => m.includes("stale finding") && m.includes(`#${snap1.scanSeq}`)),
+      `Expected stale session warning, got: ${JSON.stringify(mock._state.warningMessages)}`
+    );
+
+    // Case B: TOCTOU — file re-audited WHILE modal confirmation is open -> post-modal check sends 0 requests!
+    const actionsS2 = mock._state.registeredProviders.codeActions.provideCodeActions(
+      b5Doc2,
+      new mock.Range(sol003S1.line - 1, 0, sol003S1.line - 1, 40),
+      { diagnostics: mock._state.diagnosticMap.get(b5File) || [] }
+    );
+    const aiActionS2 = actionsS2.find((a) => a.command?.command === "solguard.aiTriageFinding");
+    assert.strictEqual(aiActionS2.command.arguments[2], snap2.scanSeq);
+    const b5Doc3 = makeTextDocument(b5File, mock.Uri, mock.Position, mock.Range, { version: 3, text: secureSrc });
+    mock._state.setWarningChoice(async ({ items }) => {
+      // Simulate a new audit landing while user is reading the modal dialog
+      await api.auditDocument(b5Doc3);
+      return items[0];
+    });
+    await b5TriageCmd(...aiActionS2.command.arguments);
+    assert.strictEqual(b5ReqCount, 0, "TOCTOU re-audit during modal dialog must send 0 HTTP requests");
+
+    // Case C: File closed after CodeAction generated -> stale CodeAction sends 0 requests (never falls back to disk!)
+    await api.auditDocument(b5Doc1);
+    const snap4 = api.auditStateStore.get(b5File);
+    const actionsS4 = mock._state.registeredProviders.codeActions.provideCodeActions(
+      b5Doc1,
+      new mock.Range(sol003S1.line - 1, 0, sol003S1.line - 1, 40),
+      { diagnostics: mock._state.diagnosticMap.get(b5File) || [] }
+    );
+    const aiActionS4 = actionsS4.find((a) => a.command?.command === "solguard.aiTriageFinding");
+    assert.strictEqual(aiActionS4.command.arguments[2], snap4.scanSeq);
+    for (const listener of mock._state.closeListeners) {
+      listener(b5Doc1);
+    }
+    mock._state.setWarningChoice(({ items }) => items[0]);
+    await b5TriageCmd(...aiActionS4.command.arguments);
+    assert.strictEqual(b5ReqCount, 0, "GPU CodeAction after document close must send 0 HTTP requests");
+
+    // Case D: Fresh session CodeAction succeeds and sends exact snapshot
+    await api.auditDocument(b5Doc1);
+    const snap5 = api.auditStateStore.get(b5File);
+    const actionsS5 = mock._state.registeredProviders.codeActions.provideCodeActions(
+      b5Doc1,
+      new mock.Range(sol003S1.line - 1, 0, sol003S1.line - 1, 40),
+      { diagnostics: mock._state.diagnosticMap.get(b5File) || [] }
+    );
+    const aiActionS5 = actionsS5.find((a) => a.command?.command === "solguard.aiTriageFinding");
+    assert.strictEqual(aiActionS5.command.arguments[2], snap5.scanSeq);
+    await b5TriageCmd(...aiActionS5.command.arguments);
+    assert.strictEqual(b5ReqCount, 1, "Fresh session GPU CodeAction must succeed");
+    assert.strictEqual(b5LastBody && b5LastBody.source, vulnSrc);
+  } finally {
+    mock._state.setWarningChoice(undefined);
+    await new Promise((resolve) => b5Server.close(resolve));
   }
 
   mock.workspace.getConfiguration = savedCfgForB1;

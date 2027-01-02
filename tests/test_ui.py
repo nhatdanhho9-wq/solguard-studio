@@ -445,6 +445,22 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                 # Expand all 3 optional CLI details and verify all 7 Copy buttons work cleanly (#B2/#B4)
                 for summary in page.locator("#panel-tests details summary").all():
                     summary.click()
+                broken = page.locator("#panel-tests details code, #panel-tests details samp").evaluate_all(
+                    r"""blocks => blocks.flatMap(block => {
+                        const split = [];
+                        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+                        while (walker.nextNode()) {
+                            const node = walker.currentNode;
+                            for (const m of node.data.matchAll(/--[\w=-]+/g)) {
+                                const range = document.createRange();
+                                range.setStart(node, m.index);
+                                range.setEnd(node, m.index + m[0].length);
+                                if (range.getClientRects().length > 1) split.push(m[0]);
+                            }
+                        }
+                        return split;
+                    })""")
+                self.assertEqual(broken, [], "Command flags must stay on one line")
                 copy_btns = page.locator("#panel-tests .copy-command")
                 self.assertEqual(copy_btns.count(), 7)
                 expected_snippets = [

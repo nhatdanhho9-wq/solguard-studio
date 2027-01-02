@@ -227,6 +227,17 @@ class TestPitch(unittest.TestCase):
                             else:
                                 self.assertEqual(page.get_attribute("#studioLink", "href"),
                                                  "/" if index else "https://solguard.dtmino.com/")
+                                # Exercise a second real preset on standalone. With no RPC
+                                # connectivity both servers otherwise render the same error.
+                                preset = "PYUSD" if index else "Jupiter v6"
+                                button = page.get_by_role("button", name=preset, exact=True)
+                                if not index:
+                                    with page.expect_response("**/api/inspect-rpc") as response:
+                                        button.click()
+                                    self.assertEqual(response.value.status, 200)
+                                page.wait_for_function("""() => !document.querySelector('#report').hidden ||
+                                    /^(?!Reading finalized).+/.test(document.querySelector('#message').innerText.trim())""")
+                                self.assertEqual(page.input_value("#rpcAddr"), button.get_attribute("value"))
                             self.capture(page, ("standalone-inspector" if not index else "inspector")
                                          if path != "/" else "home", full=True)
                             if path == "/" and index:

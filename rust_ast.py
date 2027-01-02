@@ -178,32 +178,85 @@ def _strip_literals(source: str, keep_strings: bool = False) -> tuple[str, bool]
     return "".join(out), state in ("code", "line_comment")
 
 
-# A conservative coverage check for the stdlib scanner, not a Rust grammar.
-# Require a declaration, not just an attribute, a keyword or an example in a comment.
-_RUST_ITEM = re.compile(
-    r"\b(?:fn\s+(?:r#)?\w+\s*(?:<[^;{}]*>)?\s*\("
-    r"|(?:struct|enum|mod|union|trait)\s+(?:r#)?\w+\s*[<({;:]"
-    r"|impl\s*(?:<|\w)|(?:type|const|static)\s+(?:mut\s+)?\w+\s*[<:=]"
-    r"|use\s+(?:::)?(?:\w+\s*(?:::|;|as\s+\w+\s*;)|\{)"
-    r"|extern\s+crate\s+\w+|macro_rules!\s*\w+\s*[{(]"
-    r"|\w+!\s*[(\[{])"
+# A conservative coverage check for the stdlib scanner. Check each top-level
+# declaration against its actual terminator. Bodies remain the job of Rust syn.
+_IDENT = r"(?:r#)?[^\W\d]\w*"
+_PATH = rf"(?:::)?{_IDENT}(?:::{_IDENT})*"
+_GENERIC = r"(?:\s*<[^;{}]+>)?"
+_VISIBILITY = re.compile(r"^pub\b(?:\s*\([^)]*\))?\s*")
+_BLOCK_ITEM = re.compile(
+    rf"(?:(?:async|const|unsafe|extern)\s+)*fn\s+{_IDENT}{_GENERIC}\s*\(.*\)\s*(?:->\s*.+|where\s+.+)?"
+    rf"|(?:struct|union|enum)\s+{_IDENT}{_GENERIC}(?:\s+where\s+.+)?"
+    rf"|mod\s+{_IDENT}|(?:unsafe\s+)?(?:auto\s+)?trait\s+{_IDENT}{_GENERIC}(?:\s*(?::|where\b).+)?"
+    rf"|(?:unsafe\s+)?impl\b{_GENERIC}\s*(?:!?{_PATH}{_GENERIC}\s+for\s+)?"
+    rf"(?!for\b)(?:{_PATH}{_GENERIC}|\(.+\)|\[\s*.+\s*\])(?:\s+where\s+.+)?"
+    rf"|(?:unsafe\s+)?extern|macro_rules!\s*{_IDENT}|{_PATH}\s*!"
+)
+_SEMI_ITEM = re.compile(
+    rf"mod\s+{_IDENT}|struct\s+{_IDENT}{_GENERIC}(?:\s*\(.*\)(?:\s+where\s+.+)?)?"
+    rf"|(?:type\s+{_IDENT}{_GENERIC}\s*|(?:const|static)\s+(?:mut\s+)?{_IDENT}\s*:\s*[^=]+)=\s*.+"
+    rf"|use\s+(?:{_PATH}(?:\s+as\s+{_IDENT})?|(?:{_PATH}::)?(?:\*|\{{.+\}}))"
+    rf"|extern\s+crate\s+{_IDENT}(?:\s+as\s+{_IDENT})?"
+    rf"|(?:macro_rules!\s*{_IDENT}|{_PATH}\s*!)\s*(?:\(.*\)|\[.*\])"
 )
 
 
 def _scope_problem(source: str, clean: str, complete: bool) -> str:
-    if not complete or "\ufffd" in clean or "\0" in clean:
+    if not complete or "\ufffd" in source or "\0" in source:
         return "incomplete literal, comment or invalid encoding"
     stack = []
     pairs = {")": "(", "]": "[", "}": "{"}
-    for token in re.findall(r"[][{}()]", clean):
-        if token not in pairs:
-            stack.append(token)
-        elif not stack or stack.pop() != pairs[token]:
-            return "mismatched Rust delimiters"
+    start = items = 0
+    pending_attribute = False
+    problem = "no complete Rust declaration recognized"
+    for match in re.finditer(r"[][{}();]", clean):
+        token = match[0]
+        if token in "([{":
+            stack.append((token, match.start()))
+            continue
+        if token in pairs:
+            if not stack:
+                return "mismatched Rust delimiters"
+            opening, pos = stack.pop()
+            if opening != pairs[token]:
+                return "mismatched Rust delimiters"
+        if stack:
+            continue
+        if token == "]" and clean[start:pos].strip() in ("#", "#!"):
+            pending_attribute = True
+            start = match.end()
+            continue
+        if token not in "};":
+            continue
+        end = pos if token == "}" else match.start()
+        header = " ".join(clean[start:end].split())
+        header = _VISIBILITY.sub("", header)
+        if token == "}":
+            if header.startswith(("use ", "use{")) or (header.startswith(("const ", "static ")) and "=" in header):
+                # Group imports and block initializers end at a semicolon.
+                continue
+            if not _BLOCK_ITEM.fullmatch(header):
+                return problem
+        else:
+            if not header and items and not pending_attribute:
+                if strip_comments_and_strings(source[start:end], keep_strings=True).strip():
+                    return problem
+                start = match.end()
+                continue
+            if header.startswith(("const ", "static ")) and header.endswith("="):
+                # A string/character initializer was blanked by the lexer.
+                value = source[clean.rfind("=", start, end) + 1:end]
+                if strip_comments_and_strings(value, keep_strings=True).strip():
+                    header += " literal"
+            if not _SEMI_ITEM.fullmatch(header):
+                return problem
+        pending_attribute = False
+        items += 1
+        start = match.end()
     if stack:
         return "unclosed Rust delimiters"
-    if not clean.rstrip().endswith(("}", ";")) or not _RUST_ITEM.search(clean):
-        return "no complete Rust declaration recognized"
+    if not items or pending_attribute or strip_comments_and_strings(source[start:], keep_strings=True).strip():
+        return problem
     for match in re.finditer(r"\blet\s+(?:mut\s+)?\w+\s*=(\s*);", clean):
         # Literals are blanked out in clean, so check the original span for a value.
         if not strip_comments_and_strings(source[match.start(1):match.end(1)], keep_strings=True).strip():
@@ -560,29 +613,50 @@ def extract_pda_seeds(source: str) -> List[Dict[str, Any]]:
     return results
 
 
-def scan_project_dir(path: str) -> Dict[str, str]:
-    """Recursively read .rs files under path. Returns {relative_path: source}."""
-    files: Dict[str, str] = {}
+def collect_project_sources(path: str) -> tuple[Dict[str, str], List[str]]:
+    """Take one UTF-8 snapshot for CLI and editor scans, including coverage gaps."""
     base = os.path.abspath(path)
-    if os.path.isfile(base):
-        with open(base, "r", encoding="utf-8", errors="replace") as f:
-            return {os.path.basename(base): f.read()}
-    for root, _dirs, filenames in os.walk(base):
-        # skip common build dirs
-        rel_root = os.path.relpath(root, base)
-        parts = set(rel_root.split(os.sep))
-        if parts & {"target", ".git", "node_modules"}:
-            continue
-        for fn in sorted(filenames):
-            if not fn.endswith(".rs"):
-                continue
-            full = os.path.join(root, fn)
-            rel = os.path.relpath(full, base)
-            try:
-                with open(full, "r", encoding="utf-8", errors="replace") as f:
-                    files[rel] = f.read()
-            except OSError:
-                continue
+    files: Dict[str, str] = {}
+    warnings: List[str] = []
+
+    def relative(full: str) -> str:
+        return os.path.relpath(full, base).replace(os.sep, "/")
+
+    def walk_error(error: OSError) -> None:
+        warnings.append(f"{relative(error.filename or base)} — could not read directory.")
+
+    def read(full: str, name: str) -> None:
+        if os.path.islink(full) or not os.path.isfile(full):
+            warnings.append(f"{name} — skipped symbolic link or non-regular source.")
+            return
+        try:
+            with open(full, encoding="utf-8") as stream:
+                files[name] = stream.read()
+        except (OSError, UnicodeError):
+            warnings.append(f"{name} — could not read Rust source as UTF-8.")
+
+    if not os.path.isdir(base):
+        read(base, os.path.basename(base))
+        return files, warnings
+    skip = {"target", ".git", "node_modules", ".anchor", ".venv", "__pycache__", "dist", "build"}
+    for root, dirs, names in os.walk(base, onerror=walk_error):
+        dirs[:] = sorted(d for d in dirs if d not in skip)
+        for directory in dirs:
+            full = os.path.join(root, directory)
+            if os.path.islink(full):
+                warnings.append(f"{relative(full)} — skipped directory symlink.")
+        for name in sorted(names):
+            if name.endswith(".rs"):
+                full = os.path.join(root, name)
+                read(full, relative(full))
+    return files, warnings
+
+
+def scan_project_dir(path: str) -> Dict[str, str]:
+    """Return a complete mapping or fail if the caller cannot consume warnings."""
+    files, warnings = collect_project_sources(path)
+    if warnings:
+        raise OSError(" ".join(warnings))
     return files
 
 

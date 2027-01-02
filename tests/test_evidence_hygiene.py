@@ -12,6 +12,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -92,6 +95,8 @@ def validate_verify_clean_log(
 REQUIRED_VSCODE_STATE_SHOTS = (
     ("gpu_triage", "vscode-gpu-confirm-1440x900.png"),
     ("unsaved_edit", "vscode-quick-fix-unsaved-1440x900.png"),
+    ("file_review", "vscode-file-review-1440x900.png"),
+    ("workspace_review", "vscode-workspace-review-1440x900.png"),
 )
 
 
@@ -103,6 +108,8 @@ def check_required_vscode_states(root: Path = ROOT) -> list[str]:
     evidence_readme = (evidence_dir / "README.md").read_text(encoding="utf-8")
     gpu_shots = vscode.get("gpu_triage", {}).get("screenshots", {})
     unsaved_shots = vscode.get("unsaved_edit", {}).get("screenshots", {})
+    file_review_shots = vscode.get("file_review", {}).get("screenshots", {})
+    ws_review_shots = vscode.get("workspace_review", {}).get("screenshots", {})
 
     for section_key, req_name in REQUIRED_VSCODE_STATE_SHOTS:
         bucket = (vscode.get(section_key) or {}).get("screenshots") or {}
@@ -130,6 +137,16 @@ def check_required_vscode_states(root: Path = ROOT) -> list[str]:
     clean_menu_sha = (vscode.get("screenshots") or {}).get("vscode-quick-fix-1440x900.png")
     if unsaved_sha and clean_menu_sha and unsaved_sha == clean_menu_sha:
         errors.append("vscode-quick-fix-unsaved-1440x900.png duplicates vscode-quick-fix-1440x900.png")
+
+    file_rev_sha = file_review_shots.get("vscode-file-review-1440x900.png")
+    ws_rev_sha = ws_review_shots.get("vscode-workspace-review-1440x900.png")
+    installed_sha = (vscode.get("screenshots") or {}).get("vscode-installed-1440x900.png")
+    if file_rev_sha and ws_rev_sha and file_rev_sha == ws_rev_sha:
+        errors.append("vscode-workspace-review-1440x900.png duplicates vscode-file-review-1440x900.png")
+    if file_rev_sha and installed_sha and file_rev_sha == installed_sha:
+        errors.append("vscode-file-review-1440x900.png duplicates vscode-installed-1440x900.png")
+    if ws_rev_sha and installed_sha and ws_rev_sha == installed_sha:
+        errors.append("vscode-workspace-review-1440x900.png duplicates vscode-installed-1440x900.png")
 
     return errors
 
@@ -189,6 +206,8 @@ def audit_evidence_tree(root: Path = ROOT) -> dict[str, list[str]]:
         vscode.get("preview_diff", {}).get("screenshots", {}),
         vscode.get("gpu_triage", {}).get("screenshots", {}),
         vscode.get("unsaved_edit", {}).get("screenshots", {}),
+        vscode.get("file_review", {}).get("screenshots", {}),
+        vscode.get("workspace_review", {}).get("screenshots", {}),
         vscode.get("close_vault", {}).get("screenshots", {}),
     ):
         for name in section:
@@ -298,17 +317,24 @@ class TestEvidenceHygiene(unittest.TestCase):
             gpu_res = PNG_SIG + b"gpu-webview-result" + PNG_IEND
             clean_qf = PNG_SIG + b"clean-quick-fix-menu" + PNG_IEND
             unsaved_qf = PNG_SIG + b"unsaved-quick-fix-menu" + PNG_IEND
+            file_rev = PNG_SIG + b"file-review-problems" + PNG_IEND
+            ws_rev = PNG_SIG + b"workspace-review-toast" + PNG_IEND
             for fname, blob in (
                 ("vscode-gpu-confirm-1440x900.png", confirm),
                 ("vscode-gpu-1440x900.png", gpu_res),
                 ("vscode-quick-fix-1440x900.png", clean_qf),
                 ("vscode-quick-fix-unsaved-1440x900.png", unsaved_qf),
+                ("vscode-file-review-1440x900.png", file_rev),
+                ("vscode-workspace-review-1440x900.png", ws_rev),
             ):
                 (ev / fname).write_bytes(blob)
-            (ev / "README.md").write_text(
-                "[Confirm](vscode-gpu-confirm-1440x900.png) [Unsaved](vscode-quick-fix-unsaved-1440x900.png)\n",
-                encoding="utf-8",
+            all_links = (
+                "[Confirm](vscode-gpu-confirm-1440x900.png) "
+                "[Unsaved](vscode-quick-fix-unsaved-1440x900.png) "
+                "[FileReview](vscode-file-review-1440x900.png) "
+                "[WsReview](vscode-workspace-review-1440x900.png)\n"
             )
+            (ev / "README.md").write_text(all_links, encoding="utf-8")
             base_manifest = {
                 "screenshots": {"vscode-quick-fix-1440x900.png": sha256(clean_qf).hexdigest()},
                 "gpu_triage": {
@@ -320,6 +346,16 @@ class TestEvidenceHygiene(unittest.TestCase):
                 "unsaved_edit": {
                     "screenshots": {
                         "vscode-quick-fix-unsaved-1440x900.png": sha256(unsaved_qf).hexdigest(),
+                    }
+                },
+                "file_review": {
+                    "screenshots": {
+                        "vscode-file-review-1440x900.png": sha256(file_rev).hexdigest(),
+                    }
+                },
+                "workspace_review": {
+                    "screenshots": {
+                        "vscode-workspace-review-1440x900.png": sha256(ws_rev).hexdigest(),
                     }
                 },
             }
@@ -338,6 +374,24 @@ class TestEvidenceHygiene(unittest.TestCase):
             self.assertTrue(any("missing PNG on disk: vscode-quick-fix-unsaved-1440x900.png" in e for e in check_required_vscode_states(root)))
             (ev / "vscode-quick-fix-unsaved-1440x900.png").write_bytes(unsaved_qf)
 
+            # Missing file_review and workspace_review PNGs
+            bad_rev = json.loads(json.dumps(base_manifest))
+            bad_rev.pop("file_review")
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(bad_rev), encoding="utf-8")
+            self.assertTrue(any("vscode-file-review-1440x900.png" in e for e in check_required_vscode_states(root)))
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(base_manifest), encoding="utf-8")
+            (ev / "vscode-workspace-review-1440x900.png").unlink()
+            self.assertTrue(any("missing PNG on disk: vscode-workspace-review-1440x900.png" in e for e in check_required_vscode_states(root)))
+            (ev / "vscode-workspace-review-1440x900.png").write_bytes(ws_rev)
+
+            # Duplicate PNG bytes between file_review and workspace_review
+            bad_rev_dup = json.loads(json.dumps(base_manifest))
+            (ev / "vscode-workspace-review-1440x900.png").write_bytes(file_rev)
+            bad_rev_dup["workspace_review"]["screenshots"]["vscode-workspace-review-1440x900.png"] = sha256(file_rev).hexdigest()
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(bad_rev_dup), encoding="utf-8")
+            self.assertTrue(any("duplicates vscode-file-review-1440x900.png" in e for e in check_required_vscode_states(root)))
+            (ev / "vscode-workspace-review-1440x900.png").write_bytes(ws_rev)
+
             # Duplicate PNG bytes for pre-send modal and post-send webview
             bad_dup = json.loads(json.dumps(base_manifest))
             (ev / "vscode-gpu-confirm-1440x900.png").write_bytes(gpu_res)
@@ -350,6 +404,62 @@ class TestEvidenceHygiene(unittest.TestCase):
             (ev / "vscode-quick-fix.json").write_text(json.dumps(base_manifest), encoding="utf-8")
             (ev / "README.md").write_text("[Confirm](vscode-gpu-confirm-1440x900.png)\n", encoding="utf-8")
             self.assertTrue(any("README.md missing link" in e for e in check_required_vscode_states(root)))
+
+    def test_verify_png_manifest_hard_skill_rejects_missing_review_pngs(self) -> None:
+        arsenal = os.getenv("EVO_ARSENAL") or "/opt/evo-arsenal"
+        script = Path(arsenal) / "skills" / "viewport-proof-manifest" / "scripts" / "verify_png_manifest.py"
+        if not script.is_file():
+            self.skipTest("Optional $EVO_ARSENAL verify_png_manifest.py absent in standalone clone")
+        good = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--root",
+                str(ROOT),
+                "--manifest",
+                str(ROOT / "evidence" / "vscode-quick-fix.json"),
+                "--require-state",
+                "vscode-gpu-confirm-1440x900.png",
+                "--require-state",
+                "vscode-quick-fix-unsaved-1440x900.png",
+                "--require-vscode-review",
+                "--require-link",
+                str(ROOT / "evidence" / "README.md"),
+                "--exact-dimensions",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_root = Path(tmp)
+            copy_ev = copy_root / "evidence"
+            copy_ev.mkdir(parents=True)
+            shutil.copyfile(ROOT / "evidence" / "README.md", copy_ev / "README.md")
+            shutil.copyfile(ROOT / "evidence" / "vscode-quick-fix.json", copy_ev / "vscode-quick-fix.json")
+            for png in (ROOT / "evidence").glob("vscode-*.png"):
+                shutil.copyfile(png, copy_ev / png.name)
+            (copy_ev / "vscode-workspace-review-1440x900.png").unlink()
+            bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--root",
+                    str(copy_root),
+                    "--manifest",
+                    str(copy_ev / "vscode-quick-fix.json"),
+                    "--require-vscode-review",
+                    "--require-link",
+                    str(copy_ev / "README.md"),
+                    "--exact-dimensions",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+            self.assertIn("vscode-workspace-review-1440x900.png", bad.stdout)
 
     def test_audit_catches_orphans_stale_aliases_grok2_and_source_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

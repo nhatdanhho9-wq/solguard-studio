@@ -295,12 +295,10 @@ def _valid_export_report(report: object) -> bool:
     findings = report.get("findings")
     if not isinstance(findings, list) or report.get("total_findings") != len(findings):
         return False
-    for n in (report["total_findings"], report.get("lines_scanned"), report.get("security_score"),
+    for n in (report["total_findings"], report.get("lines_scanned"),
               report.get("sol003_suppressed", 0)):
         if type(n) is not int or n < 0:
             return False
-    if report["security_score"] > 100 or not report.get("grade"):
-        return False
     repo = report.get("repo", {})
     if (not isinstance(repo, dict) or not isinstance(repo.get("truncated", False), bool)
             or not isinstance(repo.get("scope_warnings", []), list)
@@ -309,6 +307,14 @@ def _valid_export_report(report: object) -> bool:
             or not all(isinstance(w, str) for w in report.get("scope_warnings", []))
             or not isinstance(report.get("parse_warnings", []), list)
             or not all(isinstance(w, str) for w in report.get("parse_warnings", []))):
+        return False
+    score = report.get("security_score")
+    if report.get("grade") == "REVIEW":
+        if ("security_score" not in report or score is not None
+                or not (report.get("scope_warnings") or report.get("parse_warnings")
+                        or report.get("sol003_suppressed") or repo.get("truncated") or repo.get("scope_warnings"))):
+            return False
+    elif type(score) is not int or not 0 <= score <= 100 or not report.get("grade"):
         return False
     counts = dict.fromkeys(("CRITICAL", "HIGH", "MEDIUM", "LOW"), 0)
     for f in findings:
