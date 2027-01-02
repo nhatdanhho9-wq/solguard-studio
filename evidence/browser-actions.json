@@ -88,7 +88,7 @@
       ],
       "sha256": "5d97961c8353e5a0bb1061b7d65e3b24e2c9b558d6044a3fd93591a619d3785e",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6",
+      "info": "solguard-vscode-2.0.0.vsix sha256 b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
       "errors": [],
       "overflow_px": 0
     },
@@ -128,7 +128,7 @@
       ],
       "sha256": "e107db799cf40fbe40e6ce717712eecbcc57cf867a82b9330e257cde4f69d115",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6",
+      "info": "solguard-vscode-2.0.0.vsix sha256 b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
       "errors": [],
       "overflow_px": 0
     },
@@ -146,7 +146,7 @@
       "aliases": [],
       "sha256": "7fd269faeb11dc11f140a6ee6bf80fdf4045e98d3b32ad094e04f7edf01eefb5",
       "source": "live",
-      "info": "solguard-vscode-2.0.0.vsix sha256 7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6",
+      "info": "solguard-vscode-2.0.0.vsix sha256 b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe",
       "errors": [],
       "overflow_px": 0
     },
@@ -631,6 +631,42 @@
       "sha256": "359f8923767ee8fd400ea3b05e76e300330f133115d1b1009ec189b049676f72",
       "source": "demo_submission/inspector-pyusd.json",
       "info": "Clipboard denied fallback (#rpcManual visible and selected)",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "studio-review-1440x900.png",
+      "aliases": [],
+      "sha256": "76e18d8aebede4b6b3684e774521a953cfb2d5e32f9690432080837e0fe647e4",
+      "source": "live",
+      "info": "Tab 1 Review required (score --, grade Review) on unconfirmed Rust scope",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "studio-github-stale-1440x900.png",
+      "aliases": [],
+      "sha256": "bad6d96558d8faa4f5c9750775ca20c095bf4223d14184423f1628f9f5ddc0f8",
+      "source": "offline-local-fixture",
+      "info": "Tab 2 stale warning (#ghAuditChanged visible) with #btnExportGhMd disabled (local fixture commit 5943601c2f28)",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "studio-review-390x844.png",
+      "aliases": [],
+      "sha256": "8c2022498b38700599174e4e0eef5f58f1a377a82adf3c34a17a5e41b0174217",
+      "source": "live",
+      "info": "Tab 1 Review required (score --, grade Review) on unconfirmed Rust scope",
+      "errors": [],
+      "overflow_px": 0
+    },
+    {
+      "file": "studio-github-stale-390x844.png",
+      "aliases": [],
+      "sha256": "45e6e790f6e649e29a68989ca1defe4202fdbb6ebe5fb68c721012f989925dfc",
+      "source": "offline-local-fixture",
+      "info": "Tab 2 stale warning (#ghAuditChanged visible) with #btnExportGhMd disabled (local fixture commit 5943601c2f28)",
       "errors": [],
       "overflow_px": 0
     }

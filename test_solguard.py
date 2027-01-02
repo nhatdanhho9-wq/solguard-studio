@@ -472,7 +472,7 @@ pub struct ApproveRedeem<'info> {
     )]
     pub authority_ac_role: Account<'info, AccountAccessControlRoleState>,
 
-    #[account(mut, seeds = [b"redeemer", vault_common.key().as_ref()], bump)]
+    #[account(mut, seeds = [b"redeemer", authority.key().as_ref()], bump)]
     pub redeemer_vault: Account<'info, RedeemerVaultState>,
 }
 

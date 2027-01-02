@@ -551,13 +551,346 @@ fn is_anchor_account_type(ty: &str) -> bool {
     false
 }
 
-fn is_bound_to_signer(st: &ParsedAccountsStruct, target_name: &str) -> bool {
-    let signer_names: HashSet<&str> = st
-        .fields
+fn mask_seed_literals(src: &str) -> String {
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(chars.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '"' {
+            out.push(' ');
+            i += 1;
+            while i < chars.len() && chars[i] != '"' {
+                if chars[i] == '\\' && i + 1 < chars.len() {
+                    out.push(' ');
+                    out.push(' ');
+                    i += 2;
+                    continue;
+                }
+                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
+                i += 1;
+            }
+            if i < chars.len() {
+                out.push(' ');
+                i += 1;
+            }
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn is_ident_char(ch: u8) -> bool {
+    ch.is_ascii_alphanumeric() || ch == b'_'
+}
+
+fn is_ident_start(ch: u8) -> bool {
+    ch.is_ascii_alphabetic() || ch == b'_'
+}
+
+fn is_non_key_meta_name(name: &str) -> bool {
+    matches!(
+        name,
+        "owner"
+            | "lamports"
+            | "is_signer"
+            | "is_writable"
+            | "executable"
+            | "rent_epoch"
+            | "data"
+            | "data_len"
+            | "data_is_empty"
+    )
+}
+
+fn is_const_seed_ident(name: &str, rest: &str, field_names: &HashSet<&str>) -> bool {
+    if field_names.contains(name) {
+        return false;
+    }
+    if name
+        .bytes()
+        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        && name.bytes().next().is_some_and(|b| b.is_ascii_uppercase())
+    {
+        return true;
+    }
+    let trimmed = rest.trim_start();
+    if matches!(name, "crate" | "self" | "super") && trimmed.starts_with("::") {
+        return true;
+    }
+    if name.bytes().next().is_some_and(|b| b.is_ascii_uppercase()) && trimmed.starts_with("::") {
+        return true;
+    }
+    false
+}
+
+fn first_dotted_member(tail: &str) -> Option<&str> {
+    let trimmed = tail.trim_start();
+    let after_dot = trimmed.strip_prefix('.')?.trim_start();
+    let bytes = after_dot.as_bytes();
+    if bytes.is_empty() || !is_ident_start(bytes[0]) {
+        return None;
+    }
+    let mut end = 1;
+    while end < bytes.len() && is_ident_char(bytes[end]) {
+        end += 1;
+    }
+    Some(&after_dot[..end])
+}
+
+fn path_root_at(code: &[u8], dot_idx: usize) -> usize {
+    let mut j = dot_idx;
+    loop {
+        let mut k = j as isize - 1;
+        while k >= 0 && code[k as usize].is_ascii_whitespace() {
+            k -= 1;
+        }
+        if k < 0 {
+            return 0;
+        }
+        if code[k as usize] == b')' {
+            let mut depth = 1i32;
+            k -= 1;
+            while k >= 0 && depth > 0 {
+                if code[k as usize] == b')' {
+                    depth += 1;
+                } else if code[k as usize] == b'(' {
+                    depth -= 1;
+                }
+                k -= 1;
+            }
+            while k >= 0 && code[k as usize].is_ascii_whitespace() {
+                k -= 1;
+            }
+            while k >= 0 && is_ident_char(code[k as usize]) {
+                k -= 1;
+            }
+            let mut t = k;
+            while t >= 0 && code[t as usize].is_ascii_whitespace() {
+                t -= 1;
+            }
+            if t >= 0 && code[t as usize] == b'.' {
+                j = t as usize;
+                continue;
+            }
+            return (k + 1) as usize;
+        }
+        while k >= 0 && is_ident_char(code[k as usize]) {
+            k -= 1;
+        }
+        let mut t = k;
+        while t >= 0 && code[t as usize].is_ascii_whitespace() {
+            t -= 1;
+        }
+        if t >= 0 && code[t as usize] == b'.' {
+            j = t as usize;
+            continue;
+        }
+        return (k + 1) as usize;
+    }
+}
+
+fn seed_pubkey_roots(seeds_raw: &str, field_names: &HashSet<&str>) -> Vec<String> {
+    let code = mask_seed_literals(seeds_raw);
+    let bytes = code.as_bytes();
+    let mut consumed = vec![false; bytes.len()];
+    let mut roots = Vec::new();
+    let mut seen = HashSet::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'.' {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        let rest = &code[j..];
+        let method = [
+            "key",
+            "as_ref",
+            "as_bytes",
+            "as_slice",
+            "to_bytes",
+            "to_le_bytes",
+            "to_be_bytes",
+        ]
+            .iter()
+            .find(|name| rest.starts_with(*name))
+            .copied();
+        let Some(method) = method else {
+            i += 1;
+            continue;
+        };
+        let after = j + method.len();
+        if after < bytes.len() && is_ident_char(bytes[after]) {
+            i += 1;
+            continue;
+        }
+        let mut k = after;
+        while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+            k += 1;
+        }
+        if k >= bytes.len() || bytes[k] != b'(' {
+            i += 1;
+            continue;
+        }
+        let start = path_root_at(bytes, i);
+        if start < bytes.len() && is_ident_start(bytes[start]) {
+            let mut end_ident = start;
+            while end_ident < bytes.len() && is_ident_char(bytes[end_ident]) {
+                end_ident += 1;
+            }
+            let name = &code[start..end_ident];
+            let byte_prefix = name == "b" && end_ident < bytes.len() && bytes[end_ident] == b' ';
+            if !byte_prefix {
+                let tail = &code[end_ident..k.min(bytes.len())];
+                if first_dotted_member(tail).is_some_and(is_non_key_meta_name) {
+                    if seen.insert("__non_key_meta__".to_string()) {
+                        roots.push("__non_key_meta__".to_string());
+                    }
+                } else if !is_const_seed_ident(name, &code[end_ident..], field_names)
+                    && seen.insert(name.to_string())
+                {
+                    roots.push(name.to_string());
+                }
+            }
+            let consume_to = (k + 1).min(bytes.len());
+            for slot in consumed.iter_mut().take(consume_to).skip(start) {
+                *slot = true;
+            }
+        }
+        i = k + 1;
+    }
+    i = 0;
+    while i < bytes.len() {
+        if consumed[i] || !is_ident_start(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        if i > 0 && (is_ident_char(bytes[i - 1]) || bytes[i - 1] == b'.') {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_ident_char(bytes[i]) {
+            i += 1;
+        }
+        let name = &code[start..i];
+        let byte_prefix = name == "b" && i < bytes.len() && bytes[i] == b' ';
+        if !byte_prefix && !is_const_seed_ident(name, &code[i..], field_names) {
+            if first_dotted_member(&code[i..]).is_some_and(is_non_key_meta_name) {
+                if seen.insert("__non_key_meta__".to_string()) {
+                    roots.push("__non_key_meta__".to_string());
+                }
+            } else if seen.insert(name.to_string()) {
+                roots.push(name.to_string());
+            }
+        }
+    }
+    roots
+}
+
+fn constraint_node_binds_linked(
+    node: &crate::parser::ConstraintNode,
+    linked: &HashSet<String>,
+    signer_names: &HashSet<&str>,
+) -> bool {
+    use crate::parser::ConstraintNode;
+    match node {
+        ConstraintNode::And(children) => children
+            .iter()
+            .any(|c| constraint_node_binds_linked(c, linked, signer_names)),
+        ConstraintNode::Or(children) => {
+            !children.is_empty()
+                && children
+                    .iter()
+                    .all(|c| constraint_node_binds_linked(c, linked, signer_names))
+        }
+        ConstraintNode::KeyPairs(pairs) => pairs
+            .iter()
+            .any(|(r1, r2)| linked.contains(r1) && signer_names.contains(r2.as_str())),
+        ConstraintNode::Empty => false,
+    }
+}
+
+fn field_by_name<'a>(st: &'a ParsedAccountsStruct, name: &str) -> Option<&'a ParsedField> {
+    st.fields.iter().find(|f| f.name == name)
+}
+
+fn signer_name_set(st: &ParsedAccountsStruct) -> HashSet<&str> {
+    st.fields
         .iter()
         .filter(|f| is_signer_enforced(&f.attrs, &f.ty))
         .map(|f| f.name.as_str())
+        .collect()
+}
+
+fn own_seeds_bind(st: &ParsedAccountsStruct, field_name: &str, visiting: &HashSet<String>) -> bool {
+    let Some(field) = field_by_name(st, field_name) else {
+        return false;
+    };
+    let raws: Vec<&str> = field
+        .attrs
+        .iter()
+        .filter_map(|a| a.kv.get("seeds").map(String::as_str))
+        .filter(|raw| !raw.is_empty())
         .collect();
+    if raws.is_empty() {
+        return false;
+    }
+    let signers = signer_name_set(st);
+    let field_names: HashSet<&str> = st.fields.iter().map(|f| f.name.as_str()).collect();
+    for raw in raws {
+        let roots = seed_pubkey_roots(raw, &field_names);
+        if roots.is_empty() {
+            return true;
+        }
+        let others: Vec<&str> = roots
+            .iter()
+            .map(String::as_str)
+            .filter(|r| *r != field_name)
+            .collect();
+        if others.is_empty() {
+            continue;
+        }
+        let all_bound = others.iter().all(|root| {
+            if signers.contains(root) {
+                return true;
+            }
+            if visiting.contains(*root) || field_by_name(st, root).is_none() {
+                return false;
+            }
+            is_bound_to_signer_inner(st, root, visiting)
+        });
+        if all_bound {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_bound_to_signer(st: &ParsedAccountsStruct, target_name: &str) -> bool {
+    is_bound_to_signer_inner(st, target_name, &HashSet::new())
+}
+
+fn is_bound_to_signer_inner(
+    st: &ParsedAccountsStruct,
+    target_name: &str,
+    visiting: &HashSet<String>,
+) -> bool {
+    if visiting.contains(target_name) {
+        return false;
+    }
+    let mut cur_visiting = visiting.clone();
+    cur_visiting.insert(target_name.to_string());
+    // Own seeds are skipped by the sibling scan (`continue` when names match).
+    if own_seeds_bind(st, target_name, &cur_visiting) {
+        return true;
+    }
+    let signer_names = signer_name_set(st);
     if signer_names.is_empty() {
         return false;
     }
@@ -570,19 +903,32 @@ fn is_bound_to_signer(st: &ParsedAccountsStruct, target_name: &str) -> bool {
         for sf in &st.fields {
             let sname = &sf.name;
             for a in &sf.attrs {
-                if let Some(addr_idents) = a.kv_expr_idents.get("address") {
-                    if let Some(addr_root) = addr_idents.first() {
-                        if linked.contains(sname) && signer_names.contains(addr_root.as_str()) {
-                            return true;
-                        }
-                        if !linked.contains(sname) && linked.contains(addr_root) {
-                            linked.insert(sname.clone());
-                            changed = true;
+                for addr_ref in &a.address_refs {
+                    let addr_root = &addr_ref.root;
+                    if signer_names.contains(addr_root.as_str()) {
+                        let root_is_typed_account = field_by_name(st, addr_root)
+                            .is_some_and(|rf| is_anchor_account_type(&rf.ty));
+                        if !addr_ref.is_key_expr && !root_is_typed_account {
+                            continue;
                         }
                     }
+                    if linked.contains(sname) && signer_names.contains(addr_root.as_str()) {
+                        return true;
+                    }
+                    if linked.contains(sname)
+                        && !signer_names.contains(addr_root.as_str())
+                        && addr_root != sname
+                        && is_bound_to_signer_inner(st, addr_root, &cur_visiting)
+                    {
+                        return true;
+                    }
+                    if !linked.contains(sname) && linked.contains(addr_root) {
+                        linked.insert(sname.clone());
+                        changed = true;
+                    }
                 }
-                if let Some(ho_raw) = a.kv.get("has_one") {
-                    if !is_untyped_field(sf) {
+                if !is_untyped_field(sf) {
+                    for ho_raw in &a.has_ones {
                         let ho_ident = ho_raw.trim();
                         if !ho_ident.is_empty()
                             && ho_ident.chars().all(|c| c.is_alphanumeric() || c == '_')
@@ -590,11 +936,18 @@ fn is_bound_to_signer(st: &ParsedAccountsStruct, target_name: &str) -> bool {
                             if linked.contains(sname) && signer_names.contains(ho_ident) {
                                 return true;
                             }
+                            // Do not follow has_one into a non-signer Account.
+                            // address roots still recurse so hub.treasury can bind.
                             if !linked.contains(sname) && linked.contains(ho_ident) {
                                 linked.insert(sname.clone());
                                 changed = true;
                             }
                         }
+                    }
+                }
+                for node in &a.constraint_nodes {
+                    if constraint_node_binds_linked(node, &linked, &signer_names) {
+                        return true;
                     }
                 }
                 // Only an enforced signer's key proves ownership. Other fields
@@ -616,7 +969,8 @@ fn is_bound_to_signer(st: &ParsedAccountsStruct, target_name: &str) -> bool {
     }
 
     for sf in &st.fields {
-        if sf.name == target_name {
+        // Ancestors already on this proof cannot vouch for a seed pubkey.
+        if cur_visiting.contains(&sf.name) {
             continue;
         }
         if !has_constraint(&sf.attrs, &["bump"]) {
@@ -1245,13 +1599,14 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                 }
 
                 // SOL-002: Missing Ownership / has_one Constraint on Mutable Account<'info, T>
-                let is_mut = has_constraint(&f.attrs, &["mut"]);
+                // Bare `init` still suppresses (it cannot rewrite an existing account).
+                // `init_if_needed` (which implies mutability in Anchor even without `mut`),
+                // `has_one`, `address`, and `seeds` bind only when `is_bound_to_signer`
+                // accepts the expression. Constant seeds stay clean.
+                let is_mut = has_constraint(&f.attrs, &["mut", "init_if_needed"]);
                 if is_anchor_account_type(&f.ty)
                     && is_mut
-                    && !has_constraint(
-                        &f.attrs,
-                        &["has_one", "seeds", "init", "init_if_needed", "address"],
-                    )
+                    && !has_constraint(&f.attrs, &["init"])
                     && !is_bound_to_signer(st, &f.name)
                 {
                     // V2 AST precision check: if `close = ...` is set on a state struct that we KNOW has zero Pubkey fields (e.g. Data { data: u64 }), skip FP
@@ -1272,7 +1627,40 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                         let mut fix_preview = String::new();
                         let mut confidence = "LOW";
                         let mut fix = "Review the state key and its signing account before binding ownership.".to_string();
-                        if let Some(binding) = merge_inline_account_attr(old, &addition, None)
+                        let has_init_if_needed = has_constraint(&f.attrs, &["init_if_needed"]);
+                        let already_has_one_signer = f.attrs.iter().any(|a| {
+                            a.has_ones
+                                .iter()
+                                .any(|ho| ho.trim() == first_signer_name)
+                        });
+                        if has_init_if_needed {
+                            fix = "Bind `init_if_needed` account with signer-scoped PDA `seeds = [..., <signer>.key().as_ref()], bump` or replace with `init`.".to_string();
+                        } else if already_has_one_signer {
+                            if let Some(field) = signer {
+                                if is_raw_unchecked_type(&field.ty)
+                                    && field.line >= 1
+                                    && field.line <= pf.lines.len()
+                                {
+                                    let auth_line = field.line;
+                                    let cur = &pf.lines[auth_line - 1];
+                                    let promoted = replace_unchecked_field_type(
+                                        cur,
+                                        &field.name,
+                                        "Signer<'info>",
+                                    );
+                                    if promoted != *cur {
+                                        fix = format!("Change `{first_signer_name}` to `Signer<'info>` so existing `{addition}` enforces signature verification.");
+                                        confidence = "MEDIUM";
+                                        fix_preview = make_unified_diff(
+                                            fname_file,
+                                            auth_line,
+                                            cur,
+                                            &[promoted],
+                                        );
+                                    }
+                                }
+                            }
+                        } else if let Some(binding) = merge_inline_account_attr(old, &addition, None)
                             .filter(|_| f.name != first_signer_name)
                         {
                             if let Some(field) = signer {

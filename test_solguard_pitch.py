@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -255,9 +256,19 @@ class TestPitch(unittest.TestCase):
         head = (ROOT / "README.md").read_text().split("## Install-Free Quickstart")[0]
         self.assertIn("](demo_submission/PITCH.md)", head)
         gallery = (ROOT / "demo_submission/PITCH.md").read_text()
-        for name in SLIDES:
-            path = f"../evidence/pitch-{name}-1440x900.png"
-            self.assertIn(f"]({path})", gallery)
+        for heading, sizes in (("Desktop", ["1440x900"]), ("Mobile", ["390x844"]),
+                               ("All slides", ["1440x900", "390x844"])):
+            with self.subTest(gallery=heading):
+                anchor = heading.lower().replace(" ", "-")
+                self.assertIn(f"[{heading}](#{anchor})", gallery)
+                self.assertEqual(gallery.count(f"## {heading}\n"), 1)
+                section = gallery.split(f"## {heading}\n")[1].split("\n## ", 1)[0]
+                images = re.findall(
+                    r"^!\[[^\]]*\]\(\.\./evidence/pitch-([\w-]+)\.png\)$",
+                    section, re.MULTILINE,
+                )
+                slides = ("all",) if heading == "All slides" else SLIDES
+                self.assertEqual(images, [f"{name}-{size}" for size in sizes for name in slides])
         proof = Path(os.environ.get("SOLGUARD_PITCH_PROOF", ROOT / "evidence"))
         report = json.loads((proof / "viewport-report.json").read_text())
         self.assertEqual(report["deck_sha256"], hashlib.sha256(DECK.read_bytes()).hexdigest(),

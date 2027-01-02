@@ -719,35 +719,332 @@ def _required_conjuncts(expr: str) -> List[str]:
     return required
 
 
-def _extract_equality_pairs(expr: str) -> List[Tuple[str, str]]:
-    """Return directed pairs (state root, account whose key must match)."""
-    code = _strip_anchor_error(strip_comments_and_strings(expr))
-    pairs = []
-    for conj in _required_conjuncts(code):
-        parts = conj.split("==")
-        if len(parts) == 1:
-            method = re.fullmatch(r"(.+?)\s*\.\s*eq\s*\((.+)\)", conj, re.S)
-            if method:
-                parts = method.groups()
-        if len(parts) != 2:
+_NON_KEY_META_FIELDS = frozenset({
+    "owner",
+    "lamports",
+    "is_signer",
+    "is_writable",
+    "executable",
+    "rent_epoch",
+    "data",
+    "data_len",
+    "data_is_empty",
+})
+
+
+def _account_key_root(expr: str) -> Optional[str]:
+    """Return account root if expr explicitly evaluates to that account's key."""
+    s = _strip_outer_parens(expr).lstrip("&*").strip()
+    if s.startswith("Some(") and s.endswith(")"):
+        s = _strip_outer_parens(s[5:-1]).lstrip("&*").strip()
+    m = re.fullmatch(
+        r"([A-Za-z_]\w*)\s*\.\s*(?:to_account_info\s*\(\s*\)\s*\.\s*)?key(?:\s*\(\s*\))?",
+        s,
+    )
+    return m.group(1) if m else None
+
+
+def _split_top_level_binary(code: str, op: str) -> List[str]:
+    """Split expression on top-level `&&` or `||` outside parens/brackets/braces."""
+    parts: List[str] = []
+    depth = 0
+    start = 0
+    i = 0
+    n = len(code)
+    while i < n:
+        ch = code[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0 and code.startswith(op, i):
+            parts.append(code[start:i].strip())
+            i += len(op)
+            start = i
             continue
-        for state, key in (parts, parts[::-1]):
-            key = _strip_outer_parens(key).lstrip("&*").strip()
-            match = re.fullmatch(r"([A-Za-z_]\w*)\s*\.\s*(?:to_account_info\(\)\s*\.\s*)?key(?:\s*\(\s*\))?", key)
-            if not match:
-                continue
-            root = _extract_path_root(re.sub(r"\s*\.\s*", ".", state.strip()))
-            if root and root != match.group(1):
-                pairs.append((root, match.group(1)))
+        i += 1
+    if parts:
+        parts.append(code[start:].strip())
+    return parts
+
+
+def _extract_leaf_equality_pairs(conj: str) -> List[Tuple[str, str]]:
+    """Extract directed `(state_root, key_account)` pairs from a single equality leaf."""
+    conj = _strip_outer_parens(conj)
+    if not conj or conj.startswith("!"):
+        return []
+    # Split only on top-level `==` (not `!=`, `<=`, `>=`, or nested parens)
+    eq_positions: List[int] = []
+    depth = 0
+    i = 0
+    n = len(conj)
+    while i < n - 1:
+        ch = conj[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0 and conj[i : i + 2] == "==":
+            prev_ch = conj[i - 1] if i > 0 else ""
+            next_ch = conj[i + 2] if i + 2 < n else ""
+            if prev_ch not in "=!<>":
+                if next_ch != "=":
+                    eq_positions.append(i)
+                    i += 2
+                    continue
+        i += 1
+    parts: Optional[Tuple[str, str]] = None
+    if len(eq_positions) == 1:
+        p = eq_positions[0]
+        parts = (conj[:p].strip(), conj[p + 2 :].strip())
+    elif len(eq_positions) == 0:
+        method = re.fullmatch(r"(.+?)\s*\.\s*eq\s*\((.+)\)", conj, re.S)
+        if method:
+            parts = (method.group(1).strip(), method.group(2).strip())
+    if not parts:
+        return []
+    pairs: List[Tuple[str, str]] = []
+    for state, key in (parts, (parts[1], parts[0])):
+        kroot = _account_key_root(key)
+        if not kroot:
+            continue
+        norm_state = re.sub(r"\s*\.\s*", ".", state.strip())
+        root = _extract_path_root(norm_state)
+        if not root or root == kroot:
+            continue
+        stripped = _strip_outer_parens(norm_state).lstrip("&*").strip()
+        if stripped.startswith("Some(") and stripped.endswith(")"):
+            stripped = _strip_outer_parens(stripped[5:-1]).lstrip("&*").strip()
+        segs = [seg.split("(")[0].strip() for seg in stripped.split(".")]
+        if len(segs) >= 2 and segs[1] in _NON_KEY_META_FIELDS:
+            continue
+        pairs.append((root, kroot))
     return pairs
 
 
-def _is_bound_to_signer(st: Dict[str, Any], target_name: str) -> bool:
-    """Check the account itself and sibling constraints for a mandatory signer binding."""
-    fields = st.get("fields", [])
-    signer_names = {
-        f["name"] for f in fields if _is_signer_enforced(f.get("attrs", []), f.get("ty", ""))
+def _extract_equality_pairs(expr: str) -> List[Tuple[str, str]]:
+    """Return directed pairs (state root, account whose key must match)."""
+    code = _strip_anchor_error(strip_comments_and_strings(expr))
+    pairs: List[Tuple[str, str]] = []
+    for conj in _required_conjuncts(code):
+        pairs.extend(_extract_leaf_equality_pairs(conj))
+    return pairs
+
+
+def _constraint_binds_linked(expr: str, linked: set, signer_names: set) -> bool:
+    """Return True if every execution path through `expr` requires a linked account to match a signer key."""
+    code = _strip_anchor_error(strip_comments_and_strings(expr))
+
+    def eval_expr(sub: str) -> bool:
+        sub = _strip_outer_parens(sub)
+        if not sub or sub.startswith("!"):
+            return False
+        or_branches = _split_top_level_binary(sub, "||")
+        if or_branches:
+            return all(eval_expr(b) for b in or_branches)
+        and_branches = _split_top_level_binary(sub, "&&")
+        if and_branches:
+            return any(eval_expr(b) for b in and_branches)
+        return any(
+            r1 in linked and r2 in signer_names
+            for r1, r2 in _extract_leaf_equality_pairs(sub)
+        )
+
+    return eval_expr(code)
+
+
+def _address_binding_root(addr_raw: str, st: Dict[str, Any], signer_names: set) -> Optional[str]:
+    """Extract account root from `address = EXPR`, rejecting metadata fields like `.owner`."""
+    code = _strip_anchor_error(strip_comments_and_strings(addr_raw)).strip()
+    if not code:
+        return None
+    kroot = _account_key_root(code)
+    if kroot:
+        return kroot
+    norm = re.sub(r"\s*\.\s*", ".", code)
+    root = _extract_path_root(norm)
+    if not root:
+        return None
+    stripped = _strip_outer_parens(norm).lstrip("&*").strip()
+    if stripped.startswith("Some(") and stripped.endswith(")"):
+        stripped = _strip_outer_parens(stripped[5:-1]).lstrip("&*").strip()
+    segs = [seg.split("(")[0].strip() for seg in stripped.split(".")]
+    if len(segs) >= 2 and segs[1] in _NON_KEY_META_FIELDS:
+        return None
+    if root in signer_names:
+        field = _field_by_name(st, root)
+        if not field or not re.search(r"(?<![A-Za-z])Account<", field.get("ty", "")):
+            return None
+    return root
+
+
+def _seed_pubkey_roots(seeds_raw: str, field_names: Optional[set] = None) -> List[str]:
+    """Account-level pubkeys inside a seeds list. Empty means constant-only."""
+    code = strip_comments_and_strings(seeds_raw or "")
+    fnames = field_names or set()
+    roots: List[str] = []
+    seen = set()
+    consumed = [False] * len(code)
+
+    def add(name: str) -> None:
+        if name and name not in seen:
+            seen.add(name)
+            roots.append(name)
+
+    def is_const_path_ident(name: str, end_idx: int) -> bool:
+        if name in fnames:
+            return False
+        if re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
+            return True
+        if name in ("crate", "self", "super") and code[end_idx:].lstrip().startswith("::"):
+            return True
+        # Type::CONST_SEED prefix (e.g. State::SEED)
+        if name[0].isupper() and code[end_idx:].lstrip().startswith("::"):
+            return True
+        return False
+
+    def path_root_at(dot_idx: int) -> int:
+        j = dot_idx
+        while True:
+            k = j - 1
+            while k >= 0 and code[k].isspace():
+                k -= 1
+            if k < 0:
+                return 0
+            if code[k] == ")":
+                depth = 1
+                k -= 1
+                while k >= 0 and depth:
+                    if code[k] == ")":
+                        depth += 1
+                    elif code[k] == "(":
+                        depth -= 1
+                    k -= 1
+                while k >= 0 and code[k].isspace():
+                    k -= 1
+                while k >= 0 and (code[k].isalnum() or code[k] == "_"):
+                    k -= 1
+                t = k
+                while t >= 0 and code[t].isspace():
+                    t -= 1
+                if t >= 0 and code[t] == ".":
+                    j = t
+                    continue
+                return k + 1
+            while k >= 0 and (code[k].isalnum() or code[k] == "_"):
+                k -= 1
+            t = k
+            while t >= 0 and code[t].isspace():
+                t -= 1
+            if t >= 0 and code[t] == ".":
+                j = t
+                continue
+            return k + 1
+
+    for match in re.finditer(r"\.\s*(?:key|as_ref|as_bytes|as_slice|to_bytes|to_le_bytes|to_be_bytes)\s*\(", code):
+        start = path_root_at(match.start())
+        ident = re.match(r"[A-Za-z_]\w*", code[start:])
+        if not ident:
+            continue
+        name = ident.group(0)
+        end = match.end()
+        if name == "b" and code[start + 1:end].strip() == "":
+            continue
+        # A byte-string prefix survives as `b` plus the spaces left by the string.
+        nxt = start + len(name)
+        if name == "b" and nxt < len(code) and code[nxt] == " ":
+            continue
+        chain = code[start:end]
+        # Reject non-key metadata accesses like authority.lamports().to_le_bytes() or authority.is_signer
+        meta_m = re.search(r"\.\s*([A-Za-z_]\w*)", chain)
+        if meta_m and meta_m.group(1) in _NON_KEY_META_FIELDS:
+            add("__non_key_meta__")
+        elif not is_const_path_ident(name, nxt):
+            add(name)
+        for idx in range(start, min(end, len(consumed))):
+            consumed[idx] = True
+    i = 0
+    while i < len(code):
+        if consumed[i]:
+            i += 1
+            continue
+        ident = re.match(r"[A-Za-z_]\w*", code[i:])
+        if ident and (i == 0 or not (code[i - 1].isalnum() or code[i - 1] == "_")) and code[i - 1:i] != ".":
+            name = ident.group(0)
+            nxt = i + len(name)
+            if not (name == "b" and nxt < len(code) and code[nxt] == " "):
+                if not is_const_path_ident(name, nxt):
+                    tail = code[nxt:]
+                    meta_m = re.match(r"\s*\.\s*([A-Za-z_]\w*)", tail)
+                    if meta_m and meta_m.group(1) in _NON_KEY_META_FIELDS:
+                        add("__non_key_meta__")
+                    else:
+                        add(name)
+            i = nxt
+        else:
+            i += 1
+    return roots
+
+
+def _field_by_name(st: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
+    for field in st.get("fields", []):
+        if field.get("name") == name:
+            return field
+    return None
+
+
+def _signer_names(st: Dict[str, Any]) -> set:
+    return {
+        f["name"] for f in st.get("fields", [])
+        if _is_signer_enforced(f.get("attrs", []), f.get("ty", ""))
     }
+
+
+def _own_seeds_bind(st: Dict[str, Any], field_name: str, visiting: set) -> bool:
+    """True when this field's own seeds are constant or every pubkey is signer-bound.
+
+    A seed that only names the account itself does not count. `has_one` is not
+    consulted here; the caller still accepts a direct signer `has_one`.
+    """
+    field = _field_by_name(st, field_name)
+    if not field:
+        return False
+    raws = [a.get("kv", {}).get("seeds", "") for a in field.get("attrs", [])]
+    raws = [raw for raw in raws if raw]
+    if not raws:
+        return False
+    signers = _signer_names(st)
+    field_names = {f["name"] for f in st.get("fields", [])}
+
+    def root_bound(root: str) -> bool:
+        if root in signers:
+            return True
+        if root in visiting or _field_by_name(st, root) is None:
+            return False
+        return _is_bound_to_signer(st, root, visiting)
+
+    for raw in raws:
+        roots = _seed_pubkey_roots(raw, field_names)
+        if not roots:
+            return True
+        others = [root for root in roots if root != field_name]
+        if others and all(root_bound(root) for root in others):
+            return True
+    return False
+
+
+def _is_bound_to_signer(st: Dict[str, Any], target_name: str, visiting: Optional[set] = None) -> bool:
+    """Check the account itself and sibling constraints for a mandatory signer binding."""
+    cur_visiting = set(visiting) if visiting is not None else set()
+    if target_name in cur_visiting:
+        return False
+    cur_visiting.add(target_name)
+    # Constant seeds and signer-bound seed pubkeys live on the account itself.
+    # The sibling scan below skips this field, so it cannot see them.
+    if _own_seeds_bind(st, target_name, cur_visiting):
+        return True
+    fields = st.get("fields", [])
+    signer_names = _signer_names(st)
     if not signer_names:
         return False
     linked = {target_name}
@@ -758,25 +1055,37 @@ def _is_bound_to_signer(st: Dict[str, Any], target_name: str) -> bool:
             sname = sf["name"]
             for a in sf.get("attrs", []):
                 kv = a.get("kv", {})
-                addr_raw = kv.get("address", "")
-                if addr_raw:
-                    addr_root = _extract_path_root(_strip_anchor_error(strip_comments_and_strings(addr_raw)))
+                addr_list = a.get("addresses") or ([kv["address"]] if kv.get("address") else [])
+                for addr_raw in addr_list:
+                    addr_root = _address_binding_root(addr_raw, st, signer_names)
                     if addr_root:
                         if sname in linked and addr_root in signer_names:
+                            return True
+                        if (
+                            sname in linked
+                            and addr_root not in signer_names
+                            and addr_root != sname
+                            and _is_bound_to_signer(st, addr_root, cur_visiting)
+                        ):
                             return True
                         if sname not in linked and addr_root in linked:
                             linked.add(sname)
                             changed = True
-                has_one_raw = kv.get("has_one", "")
-                if has_one_raw and not _is_untyped_field(sf):
-                    ho_ident = _strip_anchor_error(strip_comments_and_strings(has_one_raw)).strip()
-                    if re.fullmatch(r"[A-Za-z_]\w*", ho_ident):
-                        if sname in linked and ho_ident in signer_names:
-                            return True
-                        if sname not in linked and ho_ident in linked:
-                            linked.add(sname)
-                            changed = True
+                ho_list = a.get("has_ones") or ([kv["has_one"]] if kv.get("has_one") else [])
+                if ho_list and not _is_untyped_field(sf):
+                    for has_one_raw in ho_list:
+                        ho_ident = _strip_anchor_error(strip_comments_and_strings(has_one_raw)).strip()
+                        if re.fullmatch(r"[A-Za-z_]\w*", ho_ident):
+                            # Only an enforced signer closes SOL-002. A has_one
+                            # chain through another Account still leaves the mut account writable by a non-signer.
+                            if sname in linked and ho_ident in signer_names:
+                                return True
+                            if sname not in linked and ho_ident in linked:
+                                linked.add(sname)
+                                changed = True
                 for cons_raw in a.get("constraints", []):
+                    if _constraint_binds_linked(cons_raw, linked, signer_names):
+                        return True
                     for r1, r2 in _extract_equality_pairs(cons_raw):
                         if r1 in linked and r2 in signer_names:
                             return True
@@ -784,7 +1093,9 @@ def _is_bound_to_signer(st: Dict[str, Any], target_name: str) -> bool:
                             linked.add(sname)
                             changed = True
     for sf in fields:
-        if sf["name"] == target_name:
+        # Ancestors already on this proof cannot vouch for a seed pubkey.
+        # Otherwise `vault` seeds that name `mint` make `mint` look bound.
+        if sf["name"] in cur_visiting:
             continue
         if not _has_constraint(sf.get("attrs", []), "bump"):
             continue
@@ -970,12 +1281,16 @@ def _collect_findings_for_source(
                     "fix": f"Replace with `pub {fname}: Signer<'info>,` to enforce cryptographic Ed25519 signature validation.",
                 })
 
-            # SOL-002: Mutable Account<'info, T> without has_one / seeds / constraint / address / sibling RBAC PDA
-            is_mut = any(_flag_name(fl) == "mut" for a in attrs for fl in a.get("flags", []))
+            # SOL-002: Mutable Account<'info, T> without a signer binding.
+            # Bare `init` still suppresses: it cannot rewrite an existing account.
+            # `init_if_needed` (which implies mutability in Anchor even without `mut`),
+            # `has_one`, `address`, and `seeds` bind only when `_is_bound_to_signer`
+            # accepts the expression.
+            is_mut = any(_flag_name(fl) in ("mut", "init_if_needed") for a in attrs for fl in a.get("flags", []))
             if (
                 re.search(r"(?<![A-Za-z])Account<", ftype)
                 and is_mut
-                and not _has_constraint(attrs, "has_one", "seeds", "init", "init_if_needed", "address")
+                and not _has_constraint(attrs, "init")
                 and (not _has_constraint(attrs, "close")
                      or any(name in keyed_states for name in re.findall(r"\w+", ftype)))
                 and not _is_bound_to_signer(st, fname)
@@ -986,7 +1301,12 @@ def _collect_findings_for_source(
                 raw_authority = next((sf for sf in st["fields"]
                                       if sf["name"] == "authority" and sf["name"] != fname
                                       and re.search(r"\b(?:AccountInfo|UncheckedAccount)\b", sf["ty"])), None)
-                if signer_field:
+                if _has_constraint(attrs, "init_if_needed"):
+                    fix = (
+                        "Bind `init_if_needed` account with signer-scoped PDA "
+                        "`seeds = [..., <signer>.key().as_ref()], bump` or replace with `init`."
+                    )
+                elif signer_field:
                     fix = (
                         f"Add `has_one = {signer_field['name']}` to the account constraints "
                         f"and require `{signer_field['name']}` to sign."

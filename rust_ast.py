@@ -457,18 +457,33 @@ def _parse_account_attr_args(attr_text: str) -> Dict[str, Any]:
     items = _split_top_level_commas(attr_text, expressions=True)
     flags: List[str] = []
     kv: Dict[str, str] = {}
-    constraints = []
+    constraints: List[str] = []
+    has_ones: List[str] = []
+    addresses: List[str] = []
     for it in items:
         if not it:
             continue
         m = re.match(r'^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*=\s*(.*)$', it, re.S)
         if m:
-            kv[m.group(1)] = m.group(2).strip()
-            if m.group(1) == "constraint":
-                constraints.append(m.group(2).strip())
+            key = m.group(1)
+            val = m.group(2).strip()
+            kv[key] = val
+            if key == "constraint":
+                constraints.append(val)
+            elif key == "has_one":
+                has_ones.append(val)
+            elif key == "address":
+                addresses.append(val)
         else:
             flags.append(it.strip())
-    return {"flags": flags, "kv": kv, "constraints": constraints, "raw": attr_text.strip()}
+    return {
+        "flags": flags,
+        "kv": kv,
+        "constraints": constraints,
+        "has_ones": has_ones,
+        "addresses": addresses,
+        "raw": attr_text.strip(),
+    }
 
 
 def extract_accounts_structs(source: str) -> List[Dict[str, Any]]:

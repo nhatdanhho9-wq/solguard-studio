@@ -846,6 +846,32 @@ class TestEvidenceHygiene(unittest.TestCase):
             leftover = audit_evidence_tree(root)
             self.assertEqual(leftover["orphans"], ["evidence/vscode-gpu-offline-1440x900.png"])
 
+    def test_web_ui_review_and_stale_export_proofs_are_tracked_and_linked(self) -> None:
+        actions = json.loads((ROOT / "evidence" / "browser-actions.json").read_text(encoding="utf-8"))
+        by_file = {row["file"]: row for row in actions.get("actions", [])}
+        evidence_readme = (ROOT / "evidence" / "README.md").read_text(encoding="utf-8")
+        seen: set[str] = set()
+        for fname in (
+            "studio-review-1440x900.png",
+            "studio-review-390x844.png",
+            "studio-github-stale-1440x900.png",
+            "studio-github-stale-390x844.png",
+        ):
+            with self.subTest(file=fname):
+                self.assertIn(fname, by_file)
+                row = by_file[fname]
+                self.assertEqual(row.get("errors"), [])
+                self.assertEqual(row.get("overflow_px"), 0)
+                png = ROOT / "evidence" / fname
+                self.assertTrue(png.is_file())
+                raw = png.read_bytes()
+                self.assertTrue(raw.startswith(PNG_SIG) and raw.endswith(PNG_IEND))
+                digest = sha256(raw).hexdigest()
+                self.assertEqual(digest, row["sha256"])
+                self.assertNotIn(digest, seen)
+                seen.add(digest)
+                self.assertIn(f"]({fname})", evidence_readme)
+
 
 if __name__ == "__main__":
     unittest.main()

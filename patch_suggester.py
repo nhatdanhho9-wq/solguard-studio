@@ -397,6 +397,59 @@ def _promote_raw_authority(
     return lo, hi, chunk, "medium", summary
 
 
+def _promote_raw_authority_only(
+    lines: List[str],
+    fields: List[Dict[str, Any]],
+    signer_name: str,
+) -> Optional[Tuple[int, int, List[str], str, str]]:
+    """Promote raw AccountInfo/UncheckedAccount to Signer when has_one is already present."""
+    raw = next(
+        (f for f in fields if f["name"] == signer_name and _is_raw_account_type(str(f.get("ty", "")))),
+        None,
+    )
+    if raw is None:
+        return None
+    auth_idx = int(raw["line"]) - 1
+    if auth_idx < 0 or auth_idx >= len(lines):
+        return None
+    rewritten = re.sub(
+        r"\b(?:AccountInfo|UncheckedAccount)\s*<\s*([^>]+)\s*>",
+        r"Signer<\1>",
+        lines[auth_idx],
+        count=1,
+    )
+    if rewritten == lines[auth_idx]:
+        return None
+    summary = (
+        f"Change `{signer_name}` to `Signer<'info>` so existing "
+        f"`has_one = {signer_name}` enforces signature verification."
+    )
+    return auth_idx, auth_idx, [rewritten], "medium", summary
+
+
+def _field_account_attr_text(lines: List[str], idx0: int) -> str:
+    """Return the raw inline or immediately preceding #[account(...)] attribute text for idx0."""
+    orig = lines[idx0]
+    if "#[account(" in orig:
+        _, inline_attrs, _ = _split_inline_attrs(orig)
+        if "#[account(" in inline_attrs:
+            return inline_attrs
+    attr_span = _find_preceding_account_attr(lines, idx0)
+    if attr_span:
+        s_idx, e_idx = attr_span
+        return "\n".join(lines[s_idx : e_idx + 1])
+    return ""
+
+
+def _attr_has_one_for(attr_text: str, signer: str) -> bool:
+    from rust_ast import strip_comments_and_strings
+
+    if not attr_text:
+        return False
+    clean = strip_comments_and_strings(attr_text)
+    return bool(re.search(rf"\bhas_one\s*=\s*{re.escape(signer)}\b", clean))
+
+
 def _patch_sol002(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str, str]:
     from rust_ast import extract_accounts_structs, strip_comments_and_strings
 
@@ -406,12 +459,28 @@ def _patch_sol002(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
                     if st["line"] <= idx0 + 1 <= st["end_line"]), None)
     if not context:
         return manual
+    attr_text = _field_account_attr_text(lines, idx0)
+    if attr_text and re.search(r"\binit_if_needed\b", strip_comments_and_strings(attr_text)):
+        return (
+            idx0,
+            idx0,
+            [],
+            "low",
+            "Bind `init_if_needed` account with signer-scoped PDA `seeds = [..., <signer>.key().as_ref()], bump` or replace with `init`.",
+        )
     fields = [f for f in context["fields"] if f["line"] != idx0 + 1]
     signer = next((f["name"] for f in fields if re.search(r"\bSigner\s*<", f["ty"])
                    or any("signer" in a["flags"] for a in f["attrs"])), None)
     if signer:
+        if _attr_has_one_for(attr_text, signer):
+            return manual
         return _bind_sol002(lines, idx0, signer)
     if any(f["name"] == "authority" for f in fields):
+        if _attr_has_one_for(attr_text, "authority"):
+            promoted_only = _promote_raw_authority_only(lines, fields, "authority")
+            if promoted_only:
+                return promoted_only
+            return manual
         start, end, binding, _, _ = _bind_sol002(lines, idx0, "authority")
         promoted = _promote_raw_authority(lines, fields, start, end, binding, "authority")
         if promoted:
@@ -441,7 +510,7 @@ def _patch_sol002(lines: List[str], idx0: int) -> Tuple[int, int, List[str], str
 
 def _bind_sol002(lines: List[str], idx0: int, signer: str) -> Tuple[int, int, List[str], str, str]:
     orig = lines[idx0]
-    if "#[account(" in orig and "has_one" not in orig:
+    if "#[account(" in orig and not _attr_has_one_for(orig, signer):
         merged = _inject_inline_account_constraint(orig, f"has_one = {signer}")
         if merged:
             return idx0, idx0, [merged], "high", f"Bind mutable account to `{signer}` via `has_one = {signer}`."
@@ -450,10 +519,16 @@ def _bind_sol002(lines: List[str], idx0: int, signer: str) -> Tuple[int, int, Li
         s_idx, e_idx = attr_span
         block = list(lines[s_idx : e_idx + 1])
         joined = "\n".join(block)
-        if "has_one" not in joined:
+        if not _attr_has_one_for(joined, signer):
             if s_idx == e_idx:
                 patched_line = re.sub(r",?\s*\)\]\s*$", f", has_one = {signer})]", block[0])
                 return s_idx, e_idx, [patched_line], "high", f"Bind mutable account to `{signer}` via `has_one = {signer}`."
+            if len(block) > 1:
+                prev_raw = block[-2]
+                prev_code = prev_raw.split("//", 1)[0].rstrip()
+                if prev_code and not prev_code.endswith((",", "(")):
+                    comment = prev_raw[len(prev_code) :]
+                    block[-2] = f"{prev_code},{comment}"
             indent = re.match(r"^\s*", block[e_idx - s_idx - 1] if len(block) > 1 else block[0]).group(0)
             block.insert(-1, f"{indent}has_one = {signer},")
             return s_idx, e_idx, block, "high", f"Add `has_one = {signer}` to existing `#[account(...)]` block."

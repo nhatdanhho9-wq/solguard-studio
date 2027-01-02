@@ -2,6 +2,7 @@
 import json
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+import re
 import threading
 import unittest
 
@@ -32,6 +33,18 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(page.goto(f"{self.url}?slide={number}").status, 200)
         self.assertEqual(page.inner_text("#counter"), f"{number} / 7")
         return page
+
+    def test_readme_criterion_links_open_the_named_slide(self):
+        readme = Path(__file__).resolve().parents[1] / "README.md"
+        intro = readme.read_text(encoding="utf-8").split("### Reproduce", 1)[0]
+        links = re.findall(r"\[([^\]]+)\]\(https://solguard\.dtmino\.com/pitch\?slide=(\d+)\)", intro)
+        self.assertEqual([label for label, _ in links],
+                         ["Problem & Solution", "Market Size & Go-to-Market", "Founder Fit"])
+        for label, number in links:
+            with self.subTest(criterion=label):
+                page = self.slide(number)
+                heading = page.locator(".slide.active .eyebrow").inner_text()
+                self.assertIn(label.casefold(), heading.casefold())
 
     def test_protocols_match_measured_engines(self):
         artifact = Path(__file__).resolve().parents[1] / "demo_submission/real_world_audit_results.json"

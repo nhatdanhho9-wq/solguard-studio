@@ -32,8 +32,8 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health
 from vsix_release import VSIX_PATH, read_vsix
 
 
-DIGEST = "7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6"
-VSIX_BYTES = 93495
+DIGEST = "b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe"
+VSIX_BYTES = 97027
 FILE = "vulnerable_vault.rs"
 REVIEW_FILE = "review_scope.rs"
 REVIEW_SOURCE = "// Pending Anchor module — no complete Rust declarations yet\nimplementation;\n"

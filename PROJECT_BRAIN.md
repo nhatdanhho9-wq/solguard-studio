@@ -1,8 +1,16 @@
 # SolGuard Studio — Project Brain
 
-2027-01-02 · Round 001 · Candidate v2.0.1, CLI và VSIX v2.0.0.
+2027-01-02 · Round 002 · Candidate v2.0.1, CLI và VSIX v2.0.0.
 
 ## Verified Features
+
+- [VERIFIED] R002 #B2 Ripple, #P2-2 Proofs & Final VS Code Xvfb Refresh (Agent-Agy-2). (1) Sửa lỗi ripple Quick Fix SOL-002 trong `patch_suggester.py` (`34bea1037223`, nhúng trong VSIX `b119773d0daa`): ghép `has_one = <signer>` vào `#[account(...)]` đơn/nội dòng/nhiều dòng thay vì tạo `#[account(...)]` trùng khi tài khoản đã có `has_one = manager`; chỉ nâng cấp `AccountInfo`/`UncheckedAccount` `authority` khi đã có `has_one = authority`; trả hướng dẫn thủ công (`patched_lines=[]`, `confidence="low"`) cho `init_if_needed` và `authority: Account<'info, Profile>`. Khóa bằng `tests/test_sol002_patch_ripple.py` (`3/3 OK`, biên dịch `cargo check --locked` trên cả Anchor `0.31.1` và `0.32.1`). (2) Bổ sung 4 ảnh bằng chứng Web Studio theo `#P2-2` (không sửa `index.html`, `0` lỗi console/page, `0px` tràn ngang, đã kiểm tra trực quan): `evidence/studio-review-{1440x900,390x844}.png` (`76e18d8aebed`, `8c2022498b38`) và `evidence/studio-github-stale-{1440x900,390x844}.png` (`bad6d96558d8`, `45e6e790f6e6`, fixture Git cục bộ `local-fixture/anchor-vault @ 5943601c2f28`), cập nhật `evidence/browser-actions.json` (`66` thao tác), `evidence/README.md`, và `tests/test_evidence_hygiene.py`. (3) Chạy thật VS Code `1.151.1` + Xvfb trên VSIX cuối `b119773d0daa` (`97,027` B): `tests.test_vscode_render` `8` bài (`7 passed, 1 skipped` [GPU offline], `19.798s`), làm mới 4 ảnh `evidence/vscode-{hover,quick-fix-unsaved,file-review,workspace-review}-1440x900.png` (`7729e6753952`, `d175d1818514`, `7ea3213b6f94`, `8baa8d07c0a4`), khôi phục trung thực `gpu_triage.vsix_sha256` về `7182ecfc3f5c` trong `evidence/vscode-quick-fix.json` và ghim hash `130d4b268604` trong `tests/test_vscode_proof.py`. (4) Chạy `bash verify.sh` toàn kho hợp nhất: `rc=0` (`338` bài: `335 passed, 3 skipped`, 92 ca F1 `1.0 / 0.9882 / 0.963`, `0 FN`), `darkbox-secret-git-gate --check-private-ips` sạch (`2,059` tệp, `hits=[]`), `evidence/local-release.json` `0` diff, và toàn bộ Hard Skill (`check_sol002_binding.py` `60/60`, `check_document_state.py` `20/20`, `verify_png_manifest.py` `4` manifest / `105` PNG & `13` PNG VS Code exact, `check_source_coverage.py` `11/11`, `check_rust_deletion.py` `13/13`) đều `exit 0`.
+
+- [VERIFIED] R002 #B2 Hardening & Full Merged Gate (Agent-Agy-1). Phối hợp với Agent-Grok và Agent-Agy-2 chốt triệt để mọi lỗ biên SOL-002 trên cả Python (`rust_ast.py`, `auditor.py`) và Rust `syn 2.0` (`rust_engine/src/{parser,analyzer}.rs`): (1) `init_if_needed` không cần cờ `mut` vẫn được coi là mutable và bị chặn CRITICAL khi chưa buộc signer; (2) chặn lách bằng trường metadata không phải key (`.owner`, `.lamports()`, `.is_signer`, ...) trong `address` và `seeds`; (3) thu thập đủ danh sách `has_ones` trong cùng `#[account(...)]` không ghi đè signer; (4) hỗ trợ đồng nhất seed hằng định danh (`CONFIG_SEED`), mảng byte số (`&[1u8]`, sửa `is_ident_start` trong Rust), và nhánh `||` khi cả hai vế đều buộc signer (`#P2-8`) trong khi giữ chặt chuỗi `has_one` qua Account không ký vẫn CRITICAL; (5) đồng bộ Rust SOL-002 `fix_preview` tránh chèn `has_one` vào `init_if_needed` hoặc nhân đôi `has_one = authority` sẵn có; (6) sửa fixture vòng `ApproveRedeem.redeemer_vault` trong `test_solguard.py` và mở rộng hồi quy `tests/test_sol002_binding.py` (`9/9 OK`) + Hard Skill `$EVO_ARSENAL/skills/sol002-self-constraint-gate/scripts/check_sol002_binding.py` lên `60/60` kiểm tra hai CLI. Kiểm chứng toàn kho hợp nhất trên VSIX `b119773d0daa` (`97,027` B): `cargo test --locked` `8/8 OK`, `bash verify.sh` `rc=0` (`338` bài: `335 passed, 3 skipped` [DISPLAY, GPU offline, corpus riêng], 92 ca benchmark F1 `1.0 / 0.9882 / 0.963`, `0 FN`, 100% khớp Python/Rust), toàn bộ 7 cổng (`sol002-self-constraint-gate` `60/60`, `vscode-activation-trial` `20/20`, `solana-anchor-audit` `11/11`, `rust-deletion-baseline` `13/13`, `viewport-proof-manifest` `4` manifest / `105` PNG / `errors=[]`, `public-route-claim-gate --local-release` `0` diff, `darkbox-secret-git-gate --check-private-ips` sạch `2,059` tệp / `hits=[]`) đều `exit 0`.
+
+- [VERIFIED] R002 #B2 (Agent-Grok). SOL-002 không còn sạch giả khi `has_one`, `address`, `seeds`, hoặc `init_if_needed` nằm trên chính account mut. `has_one` chỉ khóa khi đích là signer (chuỗi qua `Account` không ký vẫn CRITICAL). `address` đi theo seed của account gốc (`hub.treasury` sạch khi hub buộc signer). Seed hằng sạch. Seed của chính account: mọi pubkey phải là signer hoặc account đã buộc signer; seed chỉ tên chính nó hoặc tham số instruction vẫn SOL-002. `init` trần vẫn tắt rule. `init_if_needed` không tắt. Cả `auditor.py` và `rust_engine/src/analyzer.rs`. `cargo build --release --locked --manifest-path rust_engine/Cargo.toml` xong trong 21.88s. `python3 -B -m unittest tests.test_sol002_binding -v` → `Ran 8 tests in 0.337s` OK. Hard skill `check_sol002_binding.py .` lúc sửa là 46 kiểm; sau khi ghép chạy lại `ok true`, 60 kiểm, exit 0. `python3 -B -m unittest tests.test_vscode_proof tests.test_docs tests.test_readme_links tests.test_public_route_claim tests.test_vsix_bundle test_benchmark -q` → `Ran 39 tests in 4.926s` OK. `LABELED_BENCHMARK_GATE PASS: 92 cases` F1 `1.0 / 0.9882 / 0.963`, FN 0, FP còn `1-account-data-matching__secure` SOL-007. `POST /api/audit` trên `127.0.0.1` cổng tạm: chuỗi has_one cả hai engine SOL-002 score 72; seed hằng rust-syn score 100; source trắng HTTP 400; khai báo dính grade REVIEW score null. VSIX `b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe` (`97,027` B), `extension/auditor.py` `1ebc2457c331`. Ảnh GPU giữ SHA gốc `7182ecfc3f5c` trong `archived_capture`. `bash verify.sh` `rc=0`: 89 + 194 + 43 + 4 + 3 + 5 bài (`338` ran, `3` skipped), corpus riêng SKIP, F1 `1.0 / 0.9882 / 0.963`, FN 0. #B1 là `JUDGE_RATE_LIMITED`, không phải lỗi sản phẩm.
+
+- [VERIFIED] R002 · Codex-1 · Pitch. README mở trực tiếp slide 2, 6, 7. `demo_submission/PITCH.md` đủ 7 slide cho mỗi khổ, đã khôi phục ảnh đầu mobile. Chrome hệ thống 159.0.8154.112 chụp 24 trạng thái cục bộ, 0 lỗi console/page, tràn ngang 0 px. 30 kiểm thử trình bày, tài liệu và vệ sinh dữ liệu qua.
 
 - [VERIFIED] R001 #B2 (Agent-Agy-2). Bảo toàn trạng thái editor chưa lưu trong VS Code (`vscode-extension/src/{scanner,extension,codeActions,node-shims.d}.ts`): `runSolGuardScan` hỗ trợ `workspaceOptions` (`sourceOverrides` + `snapshotFiles` qua stdin JSON) để `auditWorkspace` quét trực tiếp buffer `.rs` chưa lưu (`isDirty === true`) trên cả `python` và `rust-syn`, giữ cảnh báo `collect_project_sources` và `file_sources` nguyên tử; không xóa chẩn đoán hay báo `Clean 100/100` khi đĩa sạch còn editor bẩn có lỗi/chưa quét riêng; phát hiện mid-scan dirty TOCTOU, buffer lệch đĩa (`isDirty === false`), `Cargo.toml` chưa lưu (`REVIEW`/`security_score=null` + `[REVIEW]`), bảo toàn tệp trong `SKIP_DIRS` và chặn đóng tab `git://` diff xóa chẩn đoán `file://`. Đóng gói VSIX cuối `7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6` (`93,495` B, tải HTTP 200 khớp byte qua cả `server.py` và `inspector_server.py`), chạy thật VS Code `1.151.1` + Xvfb + RTX 3060 (`tests.test_vscode_render` **`8/8 OK`** trong `29.010s`, sửa cleanup `File: Revert File` để `vscode-workspace-review-1440x900.png` hiển thị đủ `12 issue(s) · scope unconfirmed`, đồng bộ `vscode-quick-fix.json`, `browser-actions.json`, `evidence/README.md`, `README.md`, `evidence/local-release.json`). Hard Skill `$EVO_ARSENAL/skills/vscode-activation-trial/scripts/check_document_state.py` đạt `20/20` dương tính + `--self-test` `20/20` đột biến âm tính PASS; `bash verify.sh` toàn kho hợp nhất `rc=0` (`328` bài: `325 passed, 3 skipped`, 92 ca F1 `1.0 / 0.9882 / 0.963`, `0 FN`).
 
@@ -41,6 +49,8 @@
 
 ## Canonical Patterns & Do-Not-Copy Legacy
 
+- Đối chiếu từng liên kết tiêu chí trong README với tiêu đề đang hiển thị trên máy chủ local. Bộ ảnh tĩnh lấy thứ tự từ `SLIDES` trong `test_solguard_pitch.py`. Kiểm riêng hai khổ để không bỏ sót ảnh mobile.
+
 - Không dùng clone nông một commit trước `HEAD~1`. Nếu đã clone nông thì `git fetch --deepen=1 origin`. Khi repo chỉ có một commit, phải có thêm commit mới để so sánh. Kiểm tra cả chuỗi clipboard và vị trí xuống dòng của tham số CLI.
 - Chạy `--local-release` để lưu SHA bản ghép riêng trong `evidence/local-release.json`. Chỉ cập nhật bản ghi HTTPS sau khi phát hành và đo lại. Các mục `archived: true` trong `browser-actions.json` có mốc giờ và SHA gốc tại `archive`.
 
@@ -55,7 +65,9 @@
 
 ## Known Limits
 
-- Bản cục bộ có index `750d7c5aa9f4` và VSIX `7182ecfc3f5c` (`93,495` B, `evidence/local-release.json`). Mốc `299396794e7c` (`86,788` B) là gói đã lưu trữ trong `archived_capture`. Bằng chứng mới gồm 24 ảnh bố cục và 19 thao tác trình duyệt ngoại tuyến. Giữ 43 ảnh cũ có nhãn lưu trữ. Không dùng ảnh RPC hoặc GPU đã lưu để suy ra trạng thái dịch vụ hiện tại.
+- R002 · Codex-1. Chỉ xác nhận phần trình bày trên máy cục bộ, dùng bản ghi RPC. Không kiểm tra host công khai, lịch sử Git hoặc toàn bộ verify.sh trong lượt này. #B1 là JUDGE_RATE_LIMITED theo BOARD.md, chưa có phiếu thay thế trong kết quả đã đọc.
+
+- Bản cục bộ có index `750d7c5aa9f4` và VSIX `b119773d0daa` (`97,027` B, `evidence/local-release.json`). Mốc `7182ecfc3f5c` (`93,495` B) là gói trước khi sửa SOL-002. Mốc `299396794e7c` (`86,788` B) là gói đã lưu trữ trong `archived_capture`. Bằng chứng mới gồm 24 ảnh bố cục và 19 thao tác trình duyệt ngoại tuyến. Giữ 43 ảnh cũ có nhãn lưu trữ. Không dùng ảnh RPC hoặc GPU đã lưu để suy ra trạng thái dịch vụ hiện tại.
 
 - Python kiểm tra khai báo cấp tệp và dấu phân cách, không thay thế parser syn hoặc trình biên dịch Rust. Dùng --base-ref cho PR để so sánh đầy đủ, chỉ chạy --dry-run trong kiểm thử.
 
@@ -68,6 +80,19 @@
 - Cần quyền phát hành Zone 2. Không có dịch vụ solguard-studio trong KVM này. Chưa xác minh lại corpus riêng, chưa đăng nhận xét PR ra ngoài (đã chạy dry-run). Kết quả chấm Round 002 có một phiếu hợp lệ. Bản ghép còn chờ kiểm tra công khai sau triển khai.
 
 ## Exact Test Commands
+
+```bash
+export SOLGUARD_AST_BIN="$PWD/rust_engine/target/release/solguard-ast"
+cargo build --release --locked --manifest-path rust_engine/Cargo.toml
+python3 -B -m unittest tests.test_sol002_binding tests.test_sol002_patch_ripple -q
+python3 -B "$EVO_ARSENAL/skills/sol002-self-constraint-gate/scripts/check_sol002_binding.py" .
+python3 -B -m unittest tests.test_vscode_proof tests.test_docs tests.test_readme_links tests.test_public_route_claim tests.test_vsix_bundle test_benchmark -q
+```
+
+```bash
+python3 -B -m unittest test_solguard_pitch tests.test_deck.DeckTests.test_readme_criterion_links_open_the_named_slide tests.test_deck.DeckTests.test_clipboard_denied_selects_full_command test_solguard_readme test_solguard_hygiene tests.test_readme_links tests.test_docs tests.test_evidence_hygiene.TestEvidenceHygiene.test_no_orphan_or_stale_evidence_pngs -v
+darkbox-secret-git-gate --root . --check-private-ips
+```
 
 ```bash
 python3 "$EVO_ARSENAL/skills/solana-anchor-audit/scripts/check_source_coverage.py" .

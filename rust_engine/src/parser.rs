@@ -10,10 +10,27 @@ use syn::{
 };
 
 #[derive(Debug, Clone)]
+pub enum ConstraintNode {
+    And(Vec<ConstraintNode>),
+    Or(Vec<ConstraintNode>),
+    KeyPairs(Vec<(String, String)>),
+    Empty,
+}
+
+#[derive(Debug, Clone)]
+pub struct ParsedAddressRef {
+    pub root: String,
+    pub is_key_expr: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct ParsedAccountAttr {
     pub flags: Vec<String>,
     pub kv: BTreeMap<String, String>,
     pub kv_expr_idents: BTreeMap<String, Vec<String>>,
+    pub has_ones: Vec<String>,
+    pub address_refs: Vec<ParsedAddressRef>,
+    pub constraint_nodes: Vec<ConstraintNode>,
     pub equality_pairs: Vec<(String, String)>,
     // Directed pairs (state root, account whose key must match).
     pub key_bindings: Vec<(String, String)>,
@@ -516,12 +533,71 @@ fn extract_equality_and_inequality_from_expr(
     }
 }
 
+fn is_non_key_meta_member(name: &str) -> bool {
+    matches!(
+        name,
+        "owner"
+            | "lamports"
+            | "is_signer"
+            | "is_writable"
+            | "executable"
+            | "rent_epoch"
+            | "data"
+            | "data_len"
+            | "data_is_empty"
+    )
+}
+
+fn expr_accesses_non_key_meta(expr: &Expr) -> bool {
+    match expr {
+        Expr::Paren(p) => expr_accesses_non_key_meta(&p.expr),
+        Expr::Group(g) => expr_accesses_non_key_meta(&g.expr),
+        Expr::Reference(r) => expr_accesses_non_key_meta(&r.expr),
+        Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => expr_accesses_non_key_meta(&u.expr),
+        Expr::Field(f) => {
+            if let syn::Member::Named(ref id) = f.member {
+                if is_non_key_meta_member(&id.to_string()) {
+                    return true;
+                }
+            }
+            expr_accesses_non_key_meta(&f.base)
+        }
+        Expr::MethodCall(mc) => {
+            if is_non_key_meta_member(&mc.method.to_string()) {
+                return true;
+            }
+            expr_accesses_non_key_meta(&mc.receiver)
+        }
+        Expr::Call(c) => {
+            if let Expr::Path(ref p) = *c.func {
+                if p.path.segments.last().map(|s| s.ident == "Some").unwrap_or(false)
+                    && c.args.len() == 1
+                {
+                    return expr_accesses_non_key_meta(&c.args[0]);
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 fn account_key_root(expr: &Expr) -> Option<String> {
     match expr {
         Expr::Paren(p) => account_key_root(&p.expr),
         Expr::Group(g) => account_key_root(&g.expr),
         Expr::Reference(r) => account_key_root(&r.expr),
         Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => account_key_root(&u.expr),
+        Expr::Call(c) => {
+            if let Expr::Path(ref p) = *c.func {
+                if p.path.segments.last().map(|s| s.ident == "Some").unwrap_or(false)
+                    && c.args.len() == 1
+                {
+                    return account_key_root(&c.args[0]);
+                }
+            }
+            None
+        }
         Expr::MethodCall(m) if m.method == "key" && m.args.is_empty() => {
             extract_path_root_from_expr(&m.receiver)
         }
@@ -532,11 +608,67 @@ fn account_key_root(expr: &Expr) -> Option<String> {
     }
 }
 
+fn pair_key_bindings(lhs: &Expr, rhs: &Expr) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let (Some(a), Some(b)) = (
+        extract_path_root_from_expr(lhs),
+        extract_path_root_from_expr(rhs),
+    ) {
+        if a != b {
+            if account_key_root(rhs).is_some() && !expr_accesses_non_key_meta(lhs) {
+                out.push((a.clone(), b.clone()));
+            }
+            if account_key_root(lhs).is_some() && !expr_accesses_non_key_meta(rhs) {
+                out.push((b, a));
+            }
+        }
+    }
+    out
+}
+
+fn build_constraint_node(expr: &Expr) -> ConstraintNode {
+    match expr {
+        Expr::Paren(p) => build_constraint_node(&p.expr),
+        Expr::Group(g) => build_constraint_node(&g.expr),
+        Expr::Binary(b) => match b.op {
+            BinOp::And(_) => ConstraintNode::And(vec![
+                build_constraint_node(&b.left),
+                build_constraint_node(&b.right),
+            ]),
+            BinOp::Or(_) => ConstraintNode::Or(vec![
+                build_constraint_node(&b.left),
+                build_constraint_node(&b.right),
+            ]),
+            BinOp::Eq(_) => {
+                let pairs = pair_key_bindings(&b.left, &b.right);
+                if pairs.is_empty() {
+                    ConstraintNode::Empty
+                } else {
+                    ConstraintNode::KeyPairs(pairs)
+                }
+            }
+            _ => ConstraintNode::Empty,
+        },
+        Expr::MethodCall(mc) if mc.method == "eq" && mc.args.len() == 1 => {
+            let pairs = pair_key_bindings(&mc.receiver, &mc.args[0]);
+            if pairs.is_empty() {
+                ConstraintNode::Empty
+            } else {
+                ConstraintNode::KeyPairs(pairs)
+            }
+        }
+        _ => ConstraintNode::Empty,
+    }
+}
+
 fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
     let raw = compact_tokens(&tokens);
     let mut flags = Vec::new();
     let mut kv = BTreeMap::new();
     let mut kv_expr_idents = BTreeMap::new();
+    let mut has_ones = Vec::new();
+    let mut address_refs = Vec::new();
+    let mut constraint_nodes = Vec::new();
     let mut equality_pairs = Vec::new();
     let mut key_bindings = Vec::new();
     let mut inequality_pairs = Vec::new();
@@ -549,15 +681,31 @@ fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
             let val_ts: TokenStream = val_tokens.into_iter().collect();
             let val_str = compact_tokens(&val_ts);
 
+            if key == "has_one" {
+                has_ones.push(val_str.clone());
+            }
+
             if let Ok(expr) = syn::parse2::<Expr>(val_ts.clone()) {
                 let (mut idents, _) = collect_expr_idents(&expr);
                 if key == "address" {
                     if let Some(root) = extract_path_root_from_expr(&expr) {
-                        idents.insert(0, root);
+                        idents.insert(0, root.clone());
+                        if let Some(kroot) = account_key_root(&expr) {
+                            address_refs.push(ParsedAddressRef {
+                                root: kroot,
+                                is_key_expr: true,
+                            });
+                        } else if !expr_accesses_non_key_meta(&expr) {
+                            address_refs.push(ParsedAddressRef {
+                                root,
+                                is_key_expr: false,
+                            });
+                        }
                     }
                 }
                 kv_expr_idents.insert(key.clone(), idents);
                 if key == "constraint" {
+                    constraint_nodes.push(build_constraint_node(&expr));
                     extract_equality_and_inequality_from_expr(
                         &expr,
                         &mut |lhs, rhs| {
@@ -566,10 +714,14 @@ fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
                                 extract_path_root_from_expr(rhs),
                             ) {
                                 if a != b {
-                                    if account_key_root(rhs).is_some() {
+                                    if account_key_root(rhs).is_some()
+                                        && !expr_accesses_non_key_meta(lhs)
+                                    {
                                         key_bindings.push((a.clone(), b.clone()));
                                     }
-                                    if account_key_root(lhs).is_some() {
+                                    if account_key_root(lhs).is_some()
+                                        && !expr_accesses_non_key_meta(rhs)
+                                    {
                                         key_bindings.push((b.clone(), a.clone()));
                                     }
                                     equality_pairs.push((a, b));
@@ -598,6 +750,9 @@ fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
         flags,
         kv,
         kv_expr_idents,
+        has_ones,
+        address_refs,
+        constraint_nodes,
         equality_pairs,
         key_bindings,
         inequality_pairs,
@@ -1437,6 +1592,9 @@ impl<'a> FileAstVisitor<'a> {
                             flags: Vec::new(),
                             kv: BTreeMap::new(),
                             kv_expr_idents: BTreeMap::new(),
+                            has_ones: Vec::new(),
+                            address_refs: Vec::new(),
+                            constraint_nodes: Vec::new(),
                             equality_pairs: Vec::new(),
                             key_bindings: Vec::new(),
                             inequality_pairs: Vec::new(),

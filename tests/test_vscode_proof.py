@@ -315,9 +315,9 @@ class VSCodeProof(unittest.TestCase):
         gpu = proof["gpu_triage"]
         if gpu.get("vsix_sha256") != vsix_sha:
             self.assertEqual(proof.get("archived_capture", {}).get("vsix_sha256"),
-                             "299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350")
+                             "7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6")
             self.assertEqual(sha256(json.dumps(gpu, sort_keys=True).encode()).hexdigest(),
-                             "54e7b958c3f326e4319525dd990bace39e04cdf1d33fd555decac46b407dd9d2")
+                             "130d4b2686049961e40429308b7497bf8ff4ccb88efeb0e500f4234c54b6fa9a")
             _validate_gpu_triage(self, gpu, proof["archived_capture"]["vsix_sha256"])
         else:
             _validate_gpu_triage(self, gpu, vsix_sha)

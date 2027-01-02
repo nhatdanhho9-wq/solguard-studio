@@ -12,7 +12,7 @@ Use the built-in samples. Live Studio sends code to the server for static scans.
 
 1. In **Live Studio**, switch from **Vulnerable Vault** (12 findings) to **Hardened Vault** (0). Switch back to inspect a suggested fix.
 2. In **Head-to-Head Benchmarks**, select **Sealevel Attacks Suite** (35 cases, **96.3% F1** vs. Auditware Radar at 92.9%), then **In-Scope Idiomatic** (81 cases, **100% F1**). These groups overlap. **All 92 Cases** shows the combined result.
-3. Open **Pitch Deck** to see who SolGuard serves, how teams can adopt it and what the founder has shipped.
+3. Jump to a judging criterion in the **Pitch Deck** — [Problem & Solution](https://solguard.dtmino.com/pitch?slide=2) · [Market Size & Go-to-Market](https://solguard.dtmino.com/pitch?slide=6) · [Founder Fit](https://solguard.dtmino.com/pitch?slide=7).
 
 For this build, use the checkout VSIX linked above. [Check the release hashes](#public-host) before using the [hosted VSIX](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix). [View static slides](demo_submission/PITCH.md).
 
@@ -206,7 +206,7 @@ The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z 
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 93,495-byte VSIX in this checkout has SHA-256 `7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 97,027-byte VSIX in this checkout has SHA-256 `b119773d0daa951a521e7d4a0dbea0b0ca5becbc97225555cf9c787ace5d17fe`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 
