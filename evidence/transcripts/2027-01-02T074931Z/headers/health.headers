@@ -1,0 +1,13 @@
+HTTP/2 200 
+cache-control: no-store
+content-type: application/json; charset=utf-8
+date: Sat, 02 Jan 2027 07:49:32 GMT
+server: cloudflare
+x-content-type-options: nosniff
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=ygIOTcOhDujKHxc3Dfr%2FH1WVeAbTDXENXKpOw1kgaJHFA%2BH6of%2BH4iy%2FKt9Crnky2cGGK54puiLdwd%2FCajiIEw9grWiq8g61LIGGjybrGaVxCzqClDgewR4y5WdVR8rebaRcaaIQ"}]}
+cf-cache-status: DYNAMIC
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+content-encoding: zstd
+cf-ray: a7382af02937a0c5-HKG
+alt-svc: h3=":443"; ma=86400
+

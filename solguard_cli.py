@@ -175,8 +175,13 @@ def ci_sources(target: str) -> Dict[str, str]:
 
 
 def scan_incomplete(report: Dict[str, Any]) -> bool:
-    return bool(not report.get("files_scanned") or report.get("parse_warnings")
-                or (report.get("repo") or {}).get("truncated"))
+    return bool(
+        not report.get("files_scanned")
+        or report.get("parse_warnings")
+        or report.get("scope_warnings")
+        or (report.get("repo") or {}).get("scope_warnings")
+        or ("repo" in report and (report.get("repo") or {}).get("truncated") is not False)
+    )
 
 
 def review_warnings(report: Dict[str, Any]) -> List[str]:
@@ -185,7 +190,9 @@ def review_warnings(report: Dict[str, Any]) -> List[str]:
     if suppressed:
         warnings.append(f"REVIEW — SOL-003 suppressed: {suppressed}. Release overflow-checks prevent "
                         "wraparound but arithmetic can still panic. Use checked arithmetic.")
-    if scan_incomplete(report):
+    if report.get("scope_warnings"):
+        warnings.extend(f"REVIEW — {warning}" for warning in report["scope_warnings"])
+    elif scan_incomplete(report):
         warnings.append("REVIEW — Incomplete scan. Check file coverage and parse warnings.")
     return warnings
 
@@ -310,7 +317,7 @@ def build_sarif(report: Dict[str, Any], target_path: str) -> Dict[str, Any]:
                 "results": sarif_results,
                 "properties": {"sol003_suppressed": report.get("sol003_suppressed", 0)},
                 "invocations": [{
-                    "executionSuccessful": True,
+                    "executionSuccessful": not scan_incomplete(report),
                     "toolExecutionNotifications": [
                         {"level": "warning", "message": {"text": msg}} for msg in warnings
                     ],

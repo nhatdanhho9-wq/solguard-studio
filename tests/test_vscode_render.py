@@ -32,8 +32,8 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health
 from vsix_release import VSIX_PATH, read_vsix
 
 
-DIGEST = "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f"
-VSIX_BYTES = 74530
+DIGEST = "c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab"
+VSIX_BYTES = 79606
 FILE = "vulnerable_vault.rs"
 FIX = ".checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?"
 EXPECTED_RUST_LINE = f"vault.balance = vault.balance{FIX};"
@@ -415,9 +415,13 @@ class InstalledVSIX(unittest.TestCase):
         self.action(expected_action_prefix, exact=False)
         dialog = self.page.locator(".monaco-dialog-box:visible")
         expect(dialog).to_be_visible(timeout=15000)
+        expect(dialog).to_be_in_viewport(ratio=1)
         dialog_text = dialog.inner_text()
         self.assertIn(self.endpoint if is_proxy else f"{self.endpoint.rstrip('/')}/triage", dialog_text)
         self.assertIn(expected_scope_token, dialog_text)
+        expect(dialog.get_by_role("button", name="Cancel")).to_be_visible()
+        expect(dialog.get_by_role("button", name=expected_confirm_label)).to_be_visible()
+        confirm_shots = self.capture("gpu-confirm")
         dialog.get_by_role("button", name="Cancel").click()
         expect(dialog).to_be_hidden(timeout=10000)
         if health.get("ready") is True:
@@ -475,8 +479,9 @@ class InstalledVSIX(unittest.TestCase):
         )
         self.assertLessEqual(overflow["pre"], 0, f"Rust code block clipped/scrolled: {overflow}")
         self.assertLessEqual(overflow["doc"], 0, f"Webview document overflowed horizontally: {overflow}")
-        screenshots = self.capture("gpu")
+        gpu_shots = self.capture("gpu")
         if PROOF:
+            screenshots = {**(confirm_shots or {}), **(gpu_shots or {})}
             result.update(utc=datetime.now(timezone.utc).isoformat(), status="verified", verified=True,
                           gpu_name=health["gpu"]["gpu_name"], rule_id="SOL-003", file=FILE, line=14,
                           vsix_sha256=DIGEST, screenshots=screenshots)
@@ -492,12 +497,30 @@ class InstalledVSIX(unittest.TestCase):
         page.keyboard.press("End")
         page.keyboard.type(" /* unsaved */")
         try:
+            expect(self.line).to_contain_text("/* unsaved */", timeout=10000)
             page.keyboard.press("Control+.")
             menu = page.locator(".context-view .monaco-list:visible")
             expect(menu).to_be_visible(timeout=15000)
+            expect(menu).to_be_in_viewport(ratio=1)
             menu_text = menu.inner_text()
             self.assertIn("Re-audit Active Anchor File", menu_text)
             self.assertNotIn("SolGuard Quick Fix [SOL-003]: Replace", menu_text)
+            unsaved_shots = self.capture("quick-fix-unsaved")
+            if PROOF:
+                payload = {
+                    "utc": datetime.now(timezone.utc).isoformat(),
+                    "rule_id": "SOL-003",
+                    "file": FILE,
+                    "line": 14,
+                    "status": "verified",
+                    "stale_quick_fix_disabled": True,
+                    "reaudit_offered": True,
+                    "vsix_sha256": DIGEST,
+                    "screenshots": unsaved_shots or {},
+                }
+                with (Path(PROOF) / "vscode-unsaved-edit.json").open("x") as output:
+                    json.dump(payload, output, indent=2)
+                    output.write("\n")
             page.keyboard.press("Escape")
         finally:
             page.keyboard.press("Escape")

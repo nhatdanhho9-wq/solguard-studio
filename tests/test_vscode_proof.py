@@ -94,27 +94,38 @@ def _validate_gpu_triage(
         utc = gpu.get("utc")
         case.assertIsInstance(utc, str)
         case.assertTrue(bool(utc.strip()))
-        case.assertEqual(set(gpu.get("screenshots") or {}), {"vscode-gpu-1440x900.png"})
+        expected_shots = {"vscode-gpu-1440x900.png", "vscode-gpu-confirm-1440x900.png"}
+        case.assertEqual(set(gpu.get("screenshots") or {}), expected_shots)
         case.assertFalse(
             (evidence_dir / "vscode-gpu-offline-1440x900.png").exists(),
             "Verified live GPU proof must remove vscode-gpu-offline-1440x900.png",
         )
         digest = gpu["screenshots"]["vscode-gpu-1440x900.png"]
+        confirm_digest = gpu["screenshots"]["vscode-gpu-confirm-1440x900.png"]
         case.assertNotEqual(
+            confirm_digest,
             digest,
-            OFFLINE_GPU_PNG_SHA256,
-            "Offline GPU toast PNG cannot be promoted as vscode-gpu-1440x900.png",
+            "vscode-gpu-confirm-1440x900.png must be distinct from post-send vscode-gpu-1440x900.png",
         )
-        case.assertNotEqual(
-            digest,
-            STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"],
-            "Stale raw-Markdown Untitled-2 GPU PNG cannot be promoted as vscode-gpu-1440x900.png",
-        )
-        case.assertNotEqual(
-            digest,
-            STALE_LOCAL_GPU_LABEL_PNG_SHA256,
-            "Stale 'Local GPU AI Triage' PNG cannot be promoted after #B7 destination disclosure fix",
-        )
+        for shot_name, shot_digest in (
+            ("vscode-gpu-1440x900.png", digest),
+            ("vscode-gpu-confirm-1440x900.png", confirm_digest),
+        ):
+            case.assertNotEqual(
+                shot_digest,
+                OFFLINE_GPU_PNG_SHA256,
+                f"Offline GPU toast PNG cannot be promoted as {shot_name}",
+            )
+            case.assertNotEqual(
+                shot_digest,
+                STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"],
+                f"Stale raw-Markdown Untitled-2 GPU PNG cannot be promoted as {shot_name}",
+            )
+            case.assertNotEqual(
+                shot_digest,
+                STALE_LOCAL_GPU_LABEL_PNG_SHA256,
+                f"Stale 'Local GPU AI Triage' PNG cannot be promoted as {shot_name}",
+            )
         case.assertIs(gpu.get("rendered_in_webview"), True, "Verified GPU proof must render in a VS Code Webview panel")
         case.assertIs(gpu.get("destination_disclosed"), True, "Verified GPU proof must verify pre-send destination disclosure")
         case.assertIn(gpu.get("data_scope"), VALID_GPU_SCOPES, f"Invalid GPU data_scope: {gpu.get('data_scope')!r}")
@@ -124,10 +135,41 @@ def _validate_gpu_triage(
         case.assertNotIn("`", rust_block, "GPU Rust code block must not contain Markdown backticks")
         case.assertIsNone(PROSE_PREFIX_RE.match(rust_block.strip()), f"GPU Rust block starts with prose: {rust_block!r}")
         case.assertIn("ProgramError::ArithmeticOverflow", rust_block)
+        _assert_png_1440x900(case, "vscode-gpu-confirm-1440x900.png", confirm_digest, evidence_dir=evidence_dir)
         _assert_png_1440x900(case, "vscode-gpu-1440x900.png", digest, evidence_dir=evidence_dir)
         return
 
     case.fail(f"Unexpected gpu_triage.status: {status!r}")
+
+
+def _validate_unsaved_edit(
+    case: unittest.TestCase,
+    unsaved: dict,
+    expected_vsix_sha: str,
+    evidence_dir: Path = EVIDENCE,
+) -> None:
+    case.assertIsInstance(unsaved, dict, "Missing unsaved_edit proof block")
+    case.assertEqual(unsaved.get("status"), "verified")
+    case.assertEqual(unsaved.get("rule_id"), "SOL-003")
+    case.assertEqual(unsaved.get("file"), "vulnerable_vault.rs")
+    case.assertEqual(unsaved.get("line"), 14)
+    case.assertIs(unsaved.get("stale_quick_fix_disabled"), True)
+    case.assertIs(unsaved.get("reaudit_offered"), True)
+    case.assertEqual(unsaved.get("vsix_sha256"), expected_vsix_sha)
+    utc = unsaved.get("utc")
+    case.assertIsInstance(utc, str)
+    case.assertTrue(bool(utc.strip()))
+    case.assertEqual(
+        set(unsaved.get("screenshots") or {}),
+        {"vscode-quick-fix-unsaved-1440x900.png"},
+        "unsaved_edit must capture vscode-quick-fix-unsaved-1440x900.png",
+    )
+    _assert_png_1440x900(
+        case,
+        "vscode-quick-fix-unsaved-1440x900.png",
+        unsaved["screenshots"]["vscode-quick-fix-unsaved-1440x900.png"],
+        evidence_dir=evidence_dir,
+    )
 
 
 class VSCodeProof(unittest.TestCase):
@@ -192,12 +234,15 @@ class VSCodeProof(unittest.TestCase):
         self.assertEqual(set(preview["screenshots"]), {"vscode-preview-1440x900.png"})
         _assert_png_1440x900(self, "vscode-preview-1440x900.png", preview["screenshots"]["vscode-preview-1440x900.png"])
 
-        _validate_gpu_triage(self, proof["gpu_triage"], sha256(VSIX.read_bytes()).hexdigest())
+        vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
+        _validate_gpu_triage(self, proof["gpu_triage"], vsix_sha)
+        _validate_unsaved_edit(self, proof.get("unsaved_edit") or {}, vsix_sha)
 
         tracked = (
             set(proof["screenshots"])
             | set(preview["screenshots"])
             | set(proof["gpu_triage"]["screenshots"])
+            | set((proof.get("unsaved_edit") or {}).get("screenshots") or {})
             | set(proof["close_vault"]["screenshots"])
         )
         on_disk = {p.name for p in EVIDENCE.glob("vscode-*.png")}
@@ -214,10 +259,13 @@ class VSCodeProof(unittest.TestCase):
     def test_verified_gpu_triage_schema_rejects_forged_or_incomplete_entries(self):
         vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
         minimal_png = PNG_SIGNATURE + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 1440, 900) + b"\x00" * 16
+        confirm_png = PNG_SIGNATURE + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 1440, 900) + b"\x01" * 16
         live_digest = sha256(minimal_png).hexdigest()
+        confirm_digest = sha256(confirm_png).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
             ev = Path(tmp)
             (ev / "vscode-gpu-1440x900.png").write_bytes(minimal_png)
+            (ev / "vscode-gpu-confirm-1440x900.png").write_bytes(confirm_png)
             base = {
                 "utc": "2027-01-02T03:00:00+00:00",
                 "status": "verified",
@@ -237,7 +285,10 @@ class VSCodeProof(unittest.TestCase):
                 "destination_disclosed": True,
                 "data_scope": "full_file",
                 "rust_block": "vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
-                "screenshots": {"vscode-gpu-1440x900.png": live_digest},
+                "screenshots": {
+                    "vscode-gpu-confirm-1440x900.png": confirm_digest,
+                    "vscode-gpu-1440x900.png": live_digest,
+                },
             }
             _validate_gpu_triage(self, base, vsix_sha, evidence_dir=ev)
 
@@ -259,8 +310,19 @@ class VSCodeProof(unittest.TestCase):
                 ("invalid_data_scope", {"data_scope": "unknown"}),
                 ("prose_in_rust_block", {"rust_block": "Use `.checked_sub(amount)` in `Cargo.toml`."}),
                 ("backtick_in_rust_block", {"rust_block": "vault.balance = `vault.balance.checked_sub(amount)`"}),
-                ("stale_untitled2_png", {"screenshots": {"vscode-gpu-1440x900.png": STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"]}}),
-                ("stale_local_label_png", {"screenshots": {"vscode-gpu-1440x900.png": STALE_LOCAL_GPU_LABEL_PNG_SHA256}}),
+                ("missing_gpu_confirm_png", {"screenshots": {"vscode-gpu-1440x900.png": live_digest}}),
+                (
+                    "duplicate_gpu_confirm_png",
+                    {"screenshots": {"vscode-gpu-confirm-1440x900.png": live_digest, "vscode-gpu-1440x900.png": live_digest}},
+                ),
+                (
+                    "stale_untitled2_png",
+                    {"screenshots": {"vscode-gpu-confirm-1440x900.png": confirm_digest, "vscode-gpu-1440x900.png": STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"]}},
+                ),
+                (
+                    "stale_local_label_png",
+                    {"screenshots": {"vscode-gpu-confirm-1440x900.png": confirm_digest, "vscode-gpu-1440x900.png": STALE_LOCAL_GPU_LABEL_PNG_SHA256}},
+                ),
             ]
             for label, patch_fields in mutations:
                 with self.subTest(case=label):
@@ -273,7 +335,13 @@ class VSCodeProof(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "Offline GPU toast PNG"):
                 _validate_gpu_triage(
                     self,
-                    dict(base, screenshots={"vscode-gpu-1440x900.png": OFFLINE_GPU_PNG_SHA256}),
+                    dict(
+                        base,
+                        screenshots={
+                            "vscode-gpu-confirm-1440x900.png": confirm_digest,
+                            "vscode-gpu-1440x900.png": OFFLINE_GPU_PNG_SHA256,
+                        },
+                    ),
                     vsix_sha,
                     evidence_dir=ev,
                 )
@@ -282,6 +350,40 @@ class VSCodeProof(unittest.TestCase):
             (ev / "vscode-gpu-offline-1440x900.png").touch()
             with self.assertRaisesRegex(AssertionError, "must remove vscode-gpu-offline"):
                 _validate_gpu_triage(self, base, vsix_sha, evidence_dir=ev)
+
+    def test_unsaved_edit_schema_rejects_missing_or_forged_entries(self):
+        vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
+        unsaved_png = PNG_SIGNATURE + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 1440, 900) + b"\x02" * 16
+        unsaved_digest = sha256(unsaved_png).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = Path(tmp)
+            (ev / "vscode-quick-fix-unsaved-1440x900.png").write_bytes(unsaved_png)
+            base = {
+                "utc": "2027-01-02T07:40:00+00:00",
+                "status": "verified",
+                "rule_id": "SOL-003",
+                "file": "vulnerable_vault.rs",
+                "line": 14,
+                "stale_quick_fix_disabled": True,
+                "reaudit_offered": True,
+                "vsix_sha256": vsix_sha,
+                "screenshots": {"vscode-quick-fix-unsaved-1440x900.png": unsaved_digest},
+            }
+            _validate_unsaved_edit(self, base, vsix_sha, evidence_dir=ev)
+            for label, patch_fields in (
+                ("missing_png_key", {"screenshots": {}}),
+                ("stale_fix_still_enabled", {"stale_quick_fix_disabled": False}),
+                ("reaudit_not_offered", {"reaudit_offered": False}),
+                ("wrong_vsix_sha", {"vsix_sha256": "0" * 64}),
+                ("bad_status", {"status": "unverified"}),
+                ("wrong_sha", {"screenshots": {"vscode-quick-fix-unsaved-1440x900.png": "f" * 64}}),
+            ):
+                with self.subTest(case=label):
+                    with self.assertRaises(AssertionError):
+                        _validate_unsaved_edit(self, dict(base, **patch_fields), vsix_sha, evidence_dir=ev)
+            (ev / "vscode-quick-fix-unsaved-1440x900.png").unlink()
+            with self.assertRaises(AssertionError):
+                _validate_unsaved_edit(self, base, vsix_sha, evidence_dir=ev)
 
     def test_saved_close_vault_is_an_independent_edit(self):
         source = SAMPLE_VULNERABLE_VAULT

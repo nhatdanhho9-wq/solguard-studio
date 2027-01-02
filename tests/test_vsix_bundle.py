@@ -259,6 +259,82 @@ if (fromSetting !== customAst) throw new Error('setting ' + fromSetting);
             )
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
+    def test_vsix_review_contract_and_atomic_file_sources(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="solguard-vsix-review-") as temp:
+            staging = pathlib.Path(temp)
+            with zipfile.ZipFile(VSIX) as archive:
+                archive.extractall(staging)
+            extension_dir = staging / "extension"
+            ws = staging / "ws"
+            ws.mkdir()
+            sample = ws / "vault.rs"
+            sample.write_text(
+                "use anchor_lang::prelude::*;\n"
+                "#[program]\n"
+                "pub mod v {\n"
+                "    use super::*;\n"
+                "    pub fn w(ctx: Context<W>, a: u64) -> Result<()> {\n"
+                "        ctx.accounts.vault.balance -= a;\n"
+                "        Ok(())\n"
+                "    }\n"
+                "}\n"
+                "#[derive(Accounts)]\n"
+                "pub struct W<'info> {\n"
+                "    #[account(mut)]\n"
+                "    pub vault: Account<'info, V>,\n"
+                "    pub authority: AccountInfo<'info>,\n"
+                "}\n"
+                "#[account]\n"
+                "pub struct V { pub authority: Pubkey, pub balance: u64 }\n",
+                encoding="utf-8",
+            )
+            script = r"""
+const Module = require('module');
+const origLoad = Module._load;
+const vscodeMock = {
+  DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+  CodeActionKind: { QuickFix: { value: 'quickfix' } },
+  Range: class { constructor(a,b,c,d){ this.start={line:a,character:b}; this.end={line:c,character:d}; } },
+  Diagnostic: class { constructor(r,m,s){ this.range=r; this.message=m; this.severity=s; } },
+};
+Module._load = function (req) { return req === 'vscode' ? vscodeMock : origLoad.apply(this, arguments); };
+const { evaluateScanReview } = require(process.argv[1]);
+const { runSolGuardScan } = require(process.argv[2]);
+const extDir = process.argv[3];
+const wsDir = process.argv[4];
+(async () => {
+  const rParse = evaluateScanReview({ files_scanned: ['bad.rs'], total_findings: 0, parse_warnings: ['bad.rs:1: syn parse error: eof'] });
+  if (!rParse.reviewRequired || !rParse.incomplete) throw new Error('parse_warnings must force review');
+  const rScope = evaluateScanReview({ files_scanned: ['notes.rs'], total_findings: 0, scope_warnings: ['notes.rs — Rust scope could not be confirmed'] });
+  if (!rScope.reviewRequired || !rScope.incomplete) throw new Error('scope_warnings must force review');
+  const rEmpty = evaluateScanReview({ files_scanned: [], total_findings: 0 });
+  if (!rEmpty.reviewRequired || !rEmpty.incomplete) throw new Error('empty files_scanned must force review');
+  const rClean = evaluateScanReview({ files_scanned: ['safe.rs'], total_findings: 0, parse_warnings: [], scope_warnings: [] });
+  if (rClean.reviewRequired) throw new Error('clean scan should not require review');
+  const rep = await runSolGuardScan(wsDir, 'python3', extDir, 'python');
+  if (!rep.file_sources || !rep.file_sources['vault.rs'] || !rep.file_sources['vault.rs'].includes('vault.balance -= a')) {
+    throw new Error('runSolGuardScan must return atomic file_sources for workspace findings');
+  }
+  console.log('vsix-review-and-sources-ok');
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+            res = subprocess.run(
+                [
+                    "node",
+                    "-e",
+                    script,
+                    str(extension_dir / "out" / "extension.js"),
+                    str(extension_dir / "out" / "scanner.js"),
+                    str(extension_dir),
+                    str(ws),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("vsix-review-and-sources-ok", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

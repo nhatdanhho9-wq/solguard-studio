@@ -80,7 +80,7 @@ Install Python 3.11+ and [download the extension from this checkout](vscode-exte
 code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
 ```
 
-Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually. When release `overflow-checks = true` suppresses `SOL-003` hits, the status bar flags review instead of clean. Unsaved edits invalidate stale Quick Fixes until you re-audit so old line offsets cannot overwrite newer edits.
+Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually. When Rust parsing fails, analysis scope is unconfirmed, or release `overflow-checks = true` suppresses `SOL-003` hits, both single-file and workspace scans flag **Review** instead of clean. File and workspace scans share monotonic scan sessions and captured input snapshots so slower workspace scans never overwrite newer saves or mismatch GPU triage sources. Unsaved edits invalidate stale Quick Fixes until you re-audit ([unsaved-edit Quick Fix menu](evidence/vscode-quick-fix-unsaved-1440x900.png)) so old line offsets cannot overwrite newer edits.
 
 Leave `solguard.engine` at `auto` and `solguard.cliDir` empty. The bundled Python scanner needs no checkout or Cargo build. Set `solguard.pythonPath` if `python3` does not point to Python 3.11+.
 
@@ -103,13 +103,13 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --format sarif --
 
 - Run `bash scripts/install-pre-commit.sh` to check staged files before commits in this checkout. Both CLI scans (whenever `--fail-on` is not `none`) and the pre-commit hook require **REVIEW** (exit 1) when workspace `[profile.release] overflow-checks = true` suppresses `SOL-003` hits, because overflow checks still panic at runtime instead of returning cleanly. Use `--fail-on none` (or `SOLGUARD_FAIL_ON=none`) to report without blocking.
 - The [SARIF workflow](.github/workflows/solguard-audit.yml) and [PR workflow](.github/workflows/solguard-pr-review.yml) share `--ci-scope`, scanning all Git-tracked `.rs` files outside `benchmark/cases/` and local scratch/corpus directories while keeping the 92-case benchmark in a separate job.
-- The PR workflow runs `pr_comment_bot.py` on changed lines only (`REQUEST_CHANGES` triggers only on blocking issues or suppressions in the diff, listing pre-existing findings separately). A review comment includes an applicable suggestion only when the diff covers the entire edit.
+- The PR workflow runs `pr_comment_bot.py` on changed lines and compares `Cargo.toml` release profile changes against `--base-ref` (`REQUEST_CHANGES` triggers on blocking issues or suppressions introduced by the diff, including Cargo-only PRs that expose `SOL-003` findings, while listing pre-existing findings separately). A review comment includes an applicable suggestion only when the diff covers the entire edit.
 
 ### Optional GPU triage
 
 In the Static Auditor, clicking **Explain with server GPU** sends the selected finding and the full source file from that audit to the Studio server at `/api/gpu-triage`. The server forwards finding details and nearby lines to the GPU service. In VS Code, GPU triage discloses the exact configured destination URL and data scope (`±12` nearby lines for direct `/triage` vs. full audited file for `/api/gpu-triage`) in a confirmation dialog before sending anything. Triage runs only on request and leaves static findings unchanged.
 
-Try **Vulnerable Vault** when the RTX 3060 is ready. The [VS Code example](evidence/vscode-gpu-1440x900.png) shows the SOL-003 explanation and suggested Rust edit in separate sections.
+Try **Vulnerable Vault** when the RTX 3060 is ready. See the [VS Code pre-send confirmation dialog](evidence/vscode-gpu-confirm-1440x900.png) and [VS Code WebviewPanel result](evidence/vscode-gpu-1440x900.png), which show the destination/scope disclosure and separate the SOL-003 explanation from the suggested Rust edit.
 
 For CLI use, run a separate local GPU service with `Qwen/Qwen2.5-Coder-3B-Instruct` on CUDA. Check that `/health` reports `ready: true` before running the second command.
 
@@ -146,8 +146,8 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --fix-preview --a
 python3 server.py --host 0.0.0.0 --port 8080
 ```
 
-- **Tab 1 — Static Auditor & Attack-Path Studio (`/`):** Toggle Python stdlib (13 rules) vs compiled Rust `syn 2.0` AST (13 rules), inspect the interactive **Account-Constraint Visualizer**, 3-step **Attack-Path** traces, side-by-side + unified **Rust Fix Diffs**, Markdown export, and opt-in RTX 3060 GPU triage.
-- **Tab 2 — Live GitHub Repo URL Auditor:** Paste any public Solana/Anchor GitHub URL (with curated Paxos, Midas, Squads v4, Jito presets) to shallow-clone and audit real code in seconds.
+- **Tab 1 — Static Auditor & Attack-Path Studio (`/`):** Toggle Python stdlib (13 rules) vs compiled Rust `syn 2.0` AST (13 rules), inspect the interactive **Account-Constraint Visualizer**, 3-step **Attack-Path** traces, side-by-side + unified **Rust Fix Diffs**, Markdown export, and opt-in RTX 3060 GPU triage. Unconfirmed non-Rust or parse-error inputs report **Review** instead of `100/100`.
+- **Tab 2 — Live GitHub Repo URL Auditor:** Paste any public Solana/Anchor GitHub URL (with curated Paxos, Midas, Squads v4, Jito presets) to shallow-clone and audit real code in seconds. Changing repository, branch, subdirectory, or engine marks previous results stale, disables stale Export, and keeps the engine badge aligned with the displayed report; clone errors guide users to verify public URLs or branch names without leaking raw Git stderr.
 - **Tab 3 — Head-to-Head Benchmarks.** Compare the two engines and five external tools on 92 cases. Clippy is marked blocked. The 111-file noise study and the timing study on eight public protocols use separate datasets.
 - **Tab 4 — Live Mainnet RPC Inspector.** Choose **PYUSD** for mint extensions or **Jupiter v6** for `ProgramData`. Filter the checks, then use **Copy for PR** or **Save Markdown**. **Copy live link** preserves the address and filter. **Export full JSON** includes every check.
 - **[Mainnet Authority Map](https://solguard.dtmino.com/inspector).** Open the standalone Authority Inspector to explore relationships by address and role. **Copy for PR** and **Save Markdown** include the visible fields. **Copy live link** runs a new lookup with the same filter. **Save JSON** keeps the full snapshot.
@@ -193,11 +193,11 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 For the build shown in the screenshots, run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
 
-The [public route capture](evidence/public-routes.json) at 2027-01-02T06:29:16Z used `curl --compressed` ([transcript](evidence/public-routes-curl.json)) and verified all four routes (`matches_local: true`): `/` `80a3be7ae138` (117,198 bytes), `/inspector` `6e64f9f62683` (29,670 bytes), `/pitch` `922b069edcee` (39,787 bytes), and `/downloads/solguard-vscode-2.0.0.vsix` `bb3de2991d4c` (74,530 bytes).
+The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z used `curl --compressed` ([transcript](evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json)). The live host differs from this checkout (`matches_local: false`) on `/` `80a3be7ae138` (117,198 bytes), `/downloads/solguard-vscode-2.0.0.vsix` `bb3de2991d4c` (74,530 bytes). Matching routes include `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`.
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 74,530-byte VSIX in this checkout has SHA-256 `bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 79,606-byte VSIX in this checkout has SHA-256 `c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab`. The live host serves `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 

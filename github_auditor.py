@@ -94,7 +94,10 @@ def parse_github_repo_url(
     else:
         if text.startswith("github.com/"):
             text = "https://" + text
-        parsed = urlparse(text)
+        try:
+            parsed = urlparse(text)
+        except ValueError:
+            return None, "Invalid GitHub URL. Use https://github.com/<owner>/<repo>."
         if parsed.scheme != "https" or parsed.netloc.lower() not in ("github.com", "www.github.com"):
             return None, "Only public https://github.com/<owner>/<repo> URLs are permitted."
         parts = [p for p in parsed.path.strip("/").split("/") if p]
@@ -112,21 +115,32 @@ def parse_github_repo_url(
         return None, "Invalid GitHub owner or repository name."
 
     # Optional `/tree/<branch>/<subdir...>`
-    if len(rest) >= 2 and rest[0] == "tree":
+    if rest:
+        if len(rest) < 2 or rest[0] != "tree":
+            return None, "Use a repository URL or a /tree/<branch> URL to select the source to audit."
         if not extracted_branch:
             extracted_branch = rest[1]
         if not extracted_subdir and len(rest) > 2:
             extracted_subdir = "/".join(rest[2:])
 
     if extracted_branch:
-        if ".." in extracted_branch or extracted_branch.startswith("-") or not _SAFE_BRANCH_RE.match(extracted_branch):
+        if (".." in extracted_branch or not _SAFE_BRANCH_RE.fullmatch(extracted_branch)
+                or extracted_branch.endswith(".") or any(
+                    not part or part.startswith(".") or part.endswith(".lock")
+                    for part in extracted_branch.split("/"))):
             return None, "Invalid git branch/ref name."
 
     if extracted_subdir:
         sub_parts = [p for p in extracted_subdir.replace("\\", "/").split("/") if p]
-        if any(p in (".", "..") or p.startswith("-") for p in sub_parts):
-            return None, "Invalid subdirectory path."
         extracted_subdir = "/".join(sub_parts)
+        try:
+            if len(extracted_subdir.encode("utf-8")) >= 4096 or any(
+                p in (".", "..") or p.startswith("-") or "\x00" in p
+                or len(p.encode("utf-8")) > 255 for p in sub_parts
+            ):
+                return None, "Invalid subdirectory path."
+        except UnicodeEncodeError:
+            return None, "Invalid subdirectory path."
 
     clone_url = f"https://github.com/{owner}/{repo}.git"
     display_url = f"https://github.com/{owner}/{repo}"
@@ -337,6 +351,21 @@ def _enrich_report(
     return report
 
 
+def _clone_error(diagnostic: str) -> str:
+    """Translate Git's English diagnostics without exposing stderr to the browser."""
+    detail = diagnostic.lower()
+    if ("remote branch " in detail and "not found" in detail) or "couldn't find remote ref" in detail:
+        return "Branch or tag not found. Check its spelling or clear Branch to use the default branch."
+    if any(marker in detail for marker in (
+        "repository not found", "authentication failed", "could not read username",
+        "could not read password", "does not appear to be a git repository",
+    )) or re.search(r"repository '[^'\n]+' not found|(?:http |returned error: )(?:401|404)\b", detail):
+        return "Repository not found or private. SolGuard can only scan public GitHub repositories."
+    if "rate limit" in detail or "returned error: 429" in detail:
+        return "GitHub rate limit reached. Please try again later."
+    return "Could not clone the repository from GitHub. Please try again later."
+
+
 def audit_github_repo(
     raw_url: str,
     branch: str = "",
@@ -362,9 +391,10 @@ def audit_github_repo(
     try:
         env = dict(os.environ)
         env["GIT_TERMINAL_PROMPT"] = "0"
-        env["GIT_ASKPASS"] = "echo"
+        env["GIT_ASKPASS"] = ""
+        env["LC_ALL"] = "C"
 
-        cmd = ["git", "clone", "--depth", "1", "--single-branch"]
+        cmd = ["git", "-c", "credential.helper=", "clone", "--depth", "1", "--single-branch"]
         if parsed["branch"]:
             cmd.extend(["--branch", parsed["branch"]])
         cmd.extend(["--", parsed["clone_url"], str(repo_dir)])
@@ -376,23 +406,21 @@ def audit_github_repo(
                 env=env,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=clone_timeout,
                 check=False,
             )
         except subprocess.TimeoutExpired:
             return {
                 "ok": False,
-                "error": f"Git clone timed out after {clone_timeout}s for {parsed['display_url']}.",
+                "error": f"Git clone timed out after {clone_timeout}s. Please try again later.",
             }
+        except OSError:
+            return {"ok": False, "error": "Git is unavailable on the Studio server. Please try again later."}
         clone_ms = round((time.perf_counter() - t_clone) * 1000, 1)
 
         if proc.returncode != 0:
-            stderr_clean = (proc.stderr or proc.stdout or "git clone failed").strip().splitlines()
-            short_err = stderr_clean[-1] if stderr_clean else "git clone failed"
-            return {
-                "ok": False,
-                "error": f"Unable to clone {parsed['display_url']}: {short_err}",
-            }
+            return {"ok": False, "error": _clone_error(proc.stderr or proc.stdout or "")}
 
         sha_proc = subprocess.run(
             ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
@@ -418,6 +446,8 @@ def audit_github_repo(
             )
         except (ValueError, FileNotFoundError) as exc:
             return {"ok": False, "error": str(exc)}
+        except (OSError, RuntimeError):
+            return {"ok": False, "error": "Could not read the selected subdirectory. Check its path."}
 
         if not files and collect_meta["truncated"]:
             return {"ok": False, "error": "No files audited. " + " ".join(collect_meta["scope_warnings"])}

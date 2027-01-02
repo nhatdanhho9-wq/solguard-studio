@@ -17,9 +17,11 @@ function createVscodeMock() {
   const diagnosticMap = new Map();
   const openedDocs = [];
   const openedPanels = [];
+  const infoMessages = [];
   const warningMessages = [];
   const warningPrompts = [];
   const statusBarItems = [];
+  const closeListeners = [];
   let nextWarningChoice = undefined;
 
   class Position {
@@ -158,7 +160,9 @@ function createVscodeMock() {
       createOutputChannel() {
         return { appendLine() {}, show() {}, dispose() {} };
       },
-      async showInformationMessage() {},
+      async showInformationMessage(msg) {
+        infoMessages.push(msg);
+      },
       async showWarningMessage(msg, ...rest) {
         warningMessages.push(msg);
         let options = undefined;
@@ -214,7 +218,8 @@ function createVscodeMock() {
       onDidSaveTextDocument() {
         return { dispose() {} };
       },
-      onDidCloseTextDocument() {
+      onDidCloseTextDocument(cb) {
+        closeListeners.push(cb);
         return { dispose() {} };
       },
       async openTextDocument(opts) {
@@ -227,9 +232,11 @@ function createVscodeMock() {
       diagnosticMap,
       openedDocs,
       openedPanels,
+      infoMessages,
       warningMessages,
       warningPrompts,
       statusBarItems,
+      closeListeners,
       setWarningChoice(choice) {
         nextWarningChoice = choice;
       },
@@ -1045,6 +1052,365 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
     !ovfStatus.includes("Clean") && ovfStatus.includes("SOL-003 suppressed") && ovfStatus.includes("Review"),
     `Status bar must never show Clean when sol003_suppressed > 0, got: ${ovfStatus}`
   );
+
+  // 12g. Verify #B1: Rust syn parse errors, empty workspace, and scope_warnings report REVIEW (never Clean or 100/100)
+  const brokenWs = path.join(tmpDir, "broken-ws");
+  fs.mkdirSync(brokenWs, { recursive: true });
+  const brokenFile = path.join(brokenWs, "broken.rs");
+  fs.writeFileSync(brokenFile, "pub fn incomplete(\n", "utf-8");
+  const brokenDoc = makeTextDocument(brokenFile, mock.Uri, mock.Position, mock.Range);
+  const savedCfgForB1 = mock.workspace.getConfiguration;
+  const savedWsFolders = mock.workspace.workspaceFolders;
+  mock.workspace.getConfiguration = () => ({
+    get(key, defVal) {
+      if (key === "cliDir") return SOLGUARD_ROOT;
+      if (key === "engine") return "rust-syn";
+      return defVal;
+    },
+  });
+  const brokenReport = await api.auditDocument(brokenDoc);
+  assert(brokenReport, "Expected report on unparseable Rust file");
+  assert(Array.isArray(brokenReport.parse_warnings) && brokenReport.parse_warnings.length >= 1, `Expected parse_warnings, got ${JSON.stringify(brokenReport)}`);
+  const brokenStatus = mock._state.statusBarItems[0].text;
+  assert(
+    brokenStatus.includes("Review") &&
+      brokenStatus.includes("parse warning") &&
+      !brokenStatus.includes("Clean") &&
+      !brokenStatus.includes("100/100"),
+    `Parse error must display Review (never Clean or 100/100), got: ${brokenStatus}`
+  );
+  const brokenDiags = mock._state.diagnosticMap.get(brokenFile) || [];
+  assert(
+    brokenDiags.some((d) => d.code === "SOL-PARSE" && d.message.includes("[REVIEW]")),
+    `Parse error must surface a [REVIEW] diagnostic in Problems, got: ${JSON.stringify(brokenDiags)}`
+  );
+
+  // Workspace scan containing broken Rust file must also report REVIEW and warn
+  mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(brokenWs), name: "broken-ws" }];
+  mock._state.warningMessages.length = 0;
+  const brokenWsReport = await api.auditWorkspace();
+  assert(brokenWsReport && brokenWsReport.parse_warnings.length >= 1, "Expected parse_warnings from workspace scan");
+  const brokenWsStatus = mock._state.statusBarItems[0].text;
+  assert(
+    brokenWsStatus.includes("Review") &&
+      brokenWsStatus.includes("parse warning") &&
+      !brokenWsStatus.includes("Clean") &&
+      !brokenWsStatus.includes("100/100"),
+    `Workspace parse error must display Review, got: ${brokenWsStatus}`
+  );
+  assert(
+    mock._state.warningMessages.some((m) => m.includes("REVIEW")),
+    `Workspace parse error must trigger REVIEW warning toast, got: ${JSON.stringify(mock._state.warningMessages)}`
+  );
+
+  // Empty workspace (0 Rust files) must also report REVIEW (incomplete scan)
+  const emptyRsWs = path.join(tmpDir, "empty-rs-ws");
+  fs.mkdirSync(emptyRsWs, { recursive: true });
+  mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(emptyRsWs), name: "empty-rs-ws" }];
+  mock._state.warningMessages.length = 0;
+  const emptyWsReport = await api.auditWorkspace();
+  assert(emptyWsReport && emptyWsReport.files_scanned.length === 0, "Expected 0 files_scanned on empty workspace");
+  const emptyWsStatus = mock._state.statusBarItems[0].text;
+  assert(
+    emptyWsStatus.includes("Review") && !emptyWsStatus.includes("Clean") && !emptyWsStatus.includes("100/100"),
+    `Empty workspace must display Review, got: ${emptyWsStatus}`
+  );
+  assert(
+    mock._state.warningMessages.some((m) => m.includes("REVIEW")),
+    "Empty workspace must emit REVIEW warning message"
+  );
+
+  // Non-Rust text under Python engine emits scope_warnings -> REVIEW in both single-file and workspace scans
+  const nonRustWs = path.join(tmpDir, "non-rust-ws");
+  fs.mkdirSync(nonRustWs, { recursive: true });
+  const nonRustFile = path.join(nonRustWs, "notes.rs");
+  fs.writeFileSync(nonRustFile, "hello world this is plain prose, not rust code\n", "utf-8");
+  const nonRustDoc = makeTextDocument(nonRustFile, mock.Uri, mock.Position, mock.Range);
+  mock.workspace.getConfiguration = () => ({
+    get(key, defVal) {
+      if (key === "cliDir") return SOLGUARD_ROOT;
+      if (key === "engine") return "python";
+      return defVal;
+    },
+  });
+  const nonRustRep = await api.auditDocument(nonRustDoc);
+  assert(nonRustRep && Array.isArray(nonRustRep.scope_warnings) && nonRustRep.scope_warnings.length >= 1, "Expected Python scope_warnings on non-Rust text");
+  const nonRustStatus = mock._state.statusBarItems[0].text;
+  assert(
+    nonRustStatus.includes("Review") && !nonRustStatus.includes("Clean") && !nonRustStatus.includes("100/100"),
+    `Non-Rust text must report Review (never Clean or 100/100), got: ${nonRustStatus}`
+  );
+  assert(
+    (mock._state.diagnosticMap.get(nonRustFile) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("[REVIEW]")),
+    "Non-Rust text must surface [REVIEW] diagnostic in Problems"
+  );
+  mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(nonRustWs), name: "non-rust-ws" }];
+  mock._state.warningMessages.length = 0;
+  await api.auditWorkspace();
+  const nonRustWsStatus = mock._state.statusBarItems[0].text;
+  assert(
+    nonRustWsStatus.includes("Review") && !nonRustWsStatus.includes("Clean") && !nonRustWsStatus.includes("100/100"),
+    `Workspace non-Rust file must report Review, got: ${nonRustWsStatus}`
+  );
+  assert(
+    (mock._state.diagnosticMap.get(nonRustFile) || []).some((d) => d.code === "SOL-REVIEW"),
+    "Workspace scan must map scope_warnings onto the affected file diagnostic"
+  );
+
+  // 12h. Verify #B2: workspace vs document scan session ordering, atomic snapshot, and GPU triage source safety
+  const raceWs = path.join(tmpDir, "race-ws");
+  fs.mkdirSync(raceWs, { recursive: true });
+  const raceVault = path.join(raceWs, "vault.rs");
+  const raceSibling = path.join(raceWs, "sibling.rs");
+  fs.writeFileSync(raceVault, vulnSrc, "utf-8");
+  fs.writeFileSync(raceSibling, vulnSrc, "utf-8");
+
+  const origRunScan = scannerMod.runSolGuardScan;
+  mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(raceWs), name: "race-ws" }];
+  mock.workspace.getConfiguration = () => ({
+    get(key, defVal) {
+      if (key === "cliDir") return SOLGUARD_ROOT;
+      if (key === "engine") return "python";
+      return defVal;
+    },
+  });
+
+  // Race A: Save/auditDocument finishes while an older auditWorkspace is in flight -> newer file result wins, sibling still updates
+  let releaseRaceA;
+  const raceAGate = new Promise((resolve) => { releaseRaceA = resolve; });
+  scannerMod.runSolGuardScan = async (...args) => {
+    const res = await origRunScan(...args);
+    if (args[0] === raceWs) {
+      await raceAGate;
+    }
+    return res;
+  };
+  try {
+    const wsPromise = api.auditWorkspace();
+    // Wait briefly so origRunScan on raceWs completes its snapshot read and pauses at raceAGate
+    await new Promise((r) => setTimeout(r, 250));
+    // Now user fixes vault.rs and runs auditDocument while wsPromise is still pending!
+    fs.writeFileSync(raceVault, secureSrc, "utf-8");
+    const fixedVaultDoc = makeTextDocument(raceVault, mock.Uri, mock.Position, mock.Range, { version: 2 });
+    const newerDocReport = await api.auditDocument(fixedVaultDoc);
+    assert.strictEqual(newerDocReport.total_findings, 0, "Newer auditDocument on fixed vault must report 0 findings");
+    const statusAfterNewerDoc = mock._state.statusBarItems[0].text;
+    assert(statusAfterNewerDoc.includes("100/100"), `Expected 100/100 status after newer doc audit, got: ${statusAfterNewerDoc}`);
+
+    // Release the older workspace scan (whose snapshot still had vulnerable vault.rs + vulnerable sibling.rs)
+    releaseRaceA();
+    await wsPromise;
+
+    assert.strictEqual(
+      (api.findingsStore.get(raceVault) || []).length,
+      0,
+      "Older workspace scan must NOT overwrite newer file findingsStore"
+    );
+    assert.strictEqual(
+      (mock._state.diagnosticMap.get(raceVault) || []).length,
+      0,
+      "Older workspace scan must NOT overwrite newer file diagnostics"
+    );
+    assert.strictEqual(
+      api.auditStateStore.get(raceVault)?.text,
+      secureSrc,
+      "Older workspace scan must NOT overwrite newer file audit snapshot"
+    );
+    assert.strictEqual(
+      mock._state.statusBarItems[0].text,
+      statusAfterNewerDoc,
+      "Older workspace scan must NOT clobber status bar from newer file audit"
+    );
+    assert(
+      (api.findingsStore.get(raceSibling) || []).length >= 3,
+      "Unaffected sibling file must still receive workspace findings"
+    );
+    assert.strictEqual(
+      api.auditStateStore.get(raceSibling)?.text,
+      vulnSrc,
+      "Unaffected sibling file must preserve exact audited input text"
+    );
+  } finally {
+    scannerMod.runSolGuardScan = origRunScan;
+  }
+
+  // Race B: File overwritten on disk DURING workspace scan (auditOnSave=false) -> snapshot keeps PRE-EDIT audited source,
+  // Quick Fix is disabled as stale, and GPU triage sends audited snapshot (never post-scan disk text)
+  const raceDiskWs = path.join(tmpDir, "race-disk-ws");
+  fs.mkdirSync(raceDiskWs, { recursive: true });
+  const raceDiskFile = path.join(raceDiskWs, "vault.rs");
+  fs.writeFileSync(raceDiskFile, vulnSrc, "utf-8");
+  const postScanDiskSrc =
+    "// POST_WORKSPACE_SCAN_SECRET_DISK_EDIT\n" +
+    vulnSrc.replace("vault.balance = vault.balance - amount;", "vault.balance = vault.balance.saturating_sub(amount);");
+
+  let gpuRaceBody = null;
+  const gpuRaceServer = http.createServer((req, res) => {
+    let chunks = "";
+    req.on("data", (d) => (chunks += d));
+    req.on("end", () => {
+      gpuRaceBody = JSON.parse(chunks || "{}");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(sampleLivePayload));
+    });
+  });
+  await new Promise((resolve) => gpuRaceServer.listen(0, "127.0.0.1", resolve));
+  const gpuRacePort = gpuRaceServer.address().port;
+  try {
+    mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(raceDiskWs), name: "race-disk-ws" }];
+    mock.workspace.getConfiguration = () => ({
+      get(key, defVal) {
+        if (key === "cliDir") return SOLGUARD_ROOT;
+        if (key === "engine") return "python";
+        if (key === "auditOnSave") return false;
+        if (key === "gpuTriageUrl") return `http://127.0.0.1:${gpuRacePort}/api/gpu-triage`;
+        return defVal;
+      },
+    });
+    scannerMod.runSolGuardScan = async (...args) => {
+      const res = await origRunScan(...args);
+      if (args[0] === raceDiskWs) {
+        // Mutate file on disk AFTER scanner read input snapshot, BEFORE auditWorkspace processes result!
+        fs.writeFileSync(raceDiskFile, postScanDiskSrc, "utf-8");
+      }
+      return res;
+    };
+    await api.auditWorkspace();
+    scannerMod.runSolGuardScan = origRunScan;
+
+    const storedSnap = api.auditStateStore.get(raceDiskFile);
+    assert(storedSnap, "Expected auditStateStore entry after workspace scan");
+    assert.strictEqual(
+      storedSnap.text,
+      vulnSrc,
+      "Workspace scan must store exact audited input snapshot, NOT re-read post-scan disk text"
+    );
+    assert(
+      !storedSnap.text.includes("POST_WORKSPACE_SCAN_SECRET_DISK_EDIT"),
+      "Post-scan disk mutation must never enter auditStateStore"
+    );
+
+    const diskUpdatedDoc = makeTextDocument(raceDiskFile, mock.Uri, mock.Position, mock.Range, {
+      version: 2,
+      isDirty: false,
+      text: postScanDiskSrc,
+    });
+    mock.workspace.textDocuments = [diskUpdatedDoc];
+    mock.window.activeTextEditor = { document: diskUpdatedDoc };
+    const wsFindings = api.findingsStore.get(raceDiskFile) || [];
+    const wsSol003 = wsFindings.find((f) => f.rule_id === "SOL-003");
+    assert(wsSol003, "Expected SOL-003 finding from workspace scan");
+    const wsActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+      diskUpdatedDoc,
+      new mock.Range(wsSol003.line - 1, 0, wsSol003.line - 1, 40),
+      { diagnostics: mock._state.diagnosticMap.get(raceDiskFile) || [] }
+    );
+    const wsQf = wsActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+    assert(wsQf && wsQf.disabled && !wsQf.edit, "Disk edit during workspace scan must disable stale Quick Fix");
+
+    mock._state.warningPrompts.length = 0;
+    mock._state.setWarningChoice(({ items }) => items[0]);
+    const triageCmd = mock._state.registeredCommands.get("solguard.aiTriageFinding");
+    await triageCmd(wsSol003, raceDiskFile);
+    assert(gpuRaceBody && gpuRaceBody.source === vulnSrc, "GPU triage after workspace scan must send exact audited snapshot");
+    assert(
+      !String(gpuRaceBody.source).includes("POST_WORKSPACE_SCAN_SECRET_DISK_EDIT"),
+      "GPU triage must never pair old workspace finding with newer post-scan disk text"
+    );
+    assert(
+      mock._state.warningPrompts[0]?.options?.detail?.includes("File changes saved after the last audit are excluded"),
+      `Expected post-audit disk change disclosure in consent modal, got: ${mock._state.warningPrompts[0]?.options?.detail}`
+    );
+  } finally {
+    scannerMod.runSolGuardScan = origRunScan;
+    mock._state.setWarningChoice(undefined);
+    await new Promise((resolve) => gpuRaceServer.close(resolve));
+  }
+
+  // Race C & D: Overlapping workspace scans (W1 slow vs W2 fast) + slow auditDocument vs fast auditWorkspace + close during scan
+  const raceOverlapWs = path.join(tmpDir, "race-overlap-ws");
+  fs.mkdirSync(raceOverlapWs, { recursive: true });
+  const overlapFile = path.join(raceOverlapWs, "vault.rs");
+  fs.writeFileSync(overlapFile, vulnSrc, "utf-8");
+  mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(raceOverlapWs), name: "race-overlap-ws" }];
+  mock.workspace.getConfiguration = () => ({
+    get(key, defVal) {
+      if (key === "cliDir") return SOLGUARD_ROOT;
+      if (key === "engine") return "python";
+      return defVal;
+    },
+  });
+
+  // Race C: W1 slow (vulnerable) vs W2 fast (secure) -> W1 resolving late is discarded
+  let releaseW1;
+  const w1Gate = new Promise((resolve) => { releaseW1 = resolve; });
+  let wsCallCount = 0;
+  scannerMod.runSolGuardScan = async (...args) => {
+    const idx = ++wsCallCount;
+    const res = await origRunScan(...args);
+    if (idx === 1) await w1Gate;
+    return res;
+  };
+  try {
+    const w1 = api.auditWorkspace();
+    await new Promise((r) => setTimeout(r, 200));
+    fs.writeFileSync(overlapFile, secureSrc, "utf-8");
+    await api.auditWorkspace(); // W2 finishes with 0 findings
+    assert.strictEqual((api.findingsStore.get(overlapFile) || []).length, 0);
+    releaseW1();
+    await w1;
+    assert.strictEqual((api.findingsStore.get(overlapFile) || []).length, 0, "Stale W1 must not overwrite newer W2");
+  } finally {
+    scannerMod.runSolGuardScan = origRunScan;
+  }
+
+  // Race D: Slow auditDocument (vulnerable) vs fast auditWorkspace (secure) -> slow auditDocument resolving late is discarded
+  let releaseSlowDoc;
+  const slowDocGate = new Promise((resolve) => { releaseSlowDoc = resolve; });
+  scannerMod.runSolGuardScan = async (...args) => {
+    const res = await origRunScan(...args);
+    if (args[0] === overlapFile) await slowDocGate;
+    return res;
+  };
+  try {
+    const slowDoc = makeTextDocument(overlapFile, mock.Uri, mock.Position, mock.Range, { version: 1, text: vulnSrc });
+    const d1 = api.auditDocument(slowDoc);
+    await new Promise((r) => setTimeout(r, 200));
+    await api.auditWorkspace(); // disk has secureSrc -> 0 findings, advances fileScanSeq
+    releaseSlowDoc();
+    await d1;
+    assert.strictEqual((api.findingsStore.get(overlapFile) || []).length, 0, "Older auditDocument must not overwrite newer auditWorkspace");
+  } finally {
+    scannerMod.runSolGuardScan = origRunScan;
+  }
+
+  // Race E: Closing a file during an in-flight auditDocument prevents resurrecting stale diagnostics
+  let releaseCloseDoc;
+  const closeDocGate = new Promise((resolve) => { releaseCloseDoc = resolve; });
+  scannerMod.runSolGuardScan = async (...args) => {
+    const res = await origRunScan(...args);
+    if (args[0] === overlapFile) await closeDocGate;
+    return res;
+  };
+  try {
+    const closingDoc = makeTextDocument(overlapFile, mock.Uri, mock.Position, mock.Range, { version: 3, text: vulnSrc });
+    const dClose = api.auditDocument(closingDoc);
+    await new Promise((r) => setTimeout(r, 200));
+    for (const listener of mock._state.closeListeners) {
+      listener(closingDoc);
+    }
+    releaseCloseDoc();
+    await dClose;
+    assert.strictEqual(mock._state.diagnosticMap.has(overlapFile), false, "Closed file must not receive stale diagnostics");
+    assert.strictEqual(api.findingsStore.has(overlapFile), false, "Closed file must not receive stale findings");
+  } finally {
+    scannerMod.runSolGuardScan = origRunScan;
+  }
+
+  mock.workspace.getConfiguration = savedCfgForB1;
+  mock.workspace.workspaceFolders = savedWsFolders;
+  mock.workspace.textDocuments = [vulnDoc];
+  mock.window.activeTextEditor = { document: vulnDoc };
 
   // 13. Verify simplified zero-cliDir Rust engine auto-discovery (solguard.rustBin, ~/.cargo/bin, workspace)
   const fakeHome = path.join(tmpDir, "fake-home");

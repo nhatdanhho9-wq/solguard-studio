@@ -3,16 +3,151 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { AuditStateStore, FindingsStore, SolGuardCodeActionProvider } from "./codeActions";
 import { SolGuardHoverProvider } from "./hover";
+import * as scanner from "./scanner";
 import {
   describeGpuTriageTarget,
   GpuTriageTarget,
-  requestGpuTriage,
   resolveRustEngineBin,
   resolveSolGuardDir,
-  runSolGuardScan,
   SolGuardFinding,
   SolGuardReport,
 } from "./scanner";
+
+export interface ScanReviewState {
+  reviewRequired: boolean;
+  incomplete: boolean;
+  suppressedCount: number;
+  parseWarnings: string[];
+  scopeWarnings: string[];
+  warnings: string[];
+}
+
+export function isScanIncomplete(report: SolGuardReport): boolean {
+  const filesScanned = Array.isArray(report.files_scanned) ? report.files_scanned : [];
+  const parseWarnings = Array.isArray(report.parse_warnings)
+    ? report.parse_warnings.filter((w) => typeof w === "string" && w.trim().length > 0)
+    : [];
+  const scopeWarnings = [
+    ...(Array.isArray(report.scope_warnings) ? report.scope_warnings : []),
+    ...(Array.isArray(report.repo?.scope_warnings) ? report.repo.scope_warnings : []),
+    ...(Array.isArray(report.review_warnings) ? report.review_warnings : []),
+  ].filter((w) => typeof w === "string" && w.trim().length > 0);
+  return Boolean(
+    filesScanned.length === 0 ||
+      parseWarnings.length > 0 ||
+      scopeWarnings.length > 0 ||
+      report.repo?.truncated === true ||
+      report.scope_confirmed === false ||
+      report.review_required === true
+  );
+}
+
+export function evaluateScanReview(report: SolGuardReport): ScanReviewState {
+  const suppressedCount = Math.max(0, Number(report.sol003_suppressed || 0) || 0);
+  const parseWarnings = Array.isArray(report.parse_warnings)
+    ? report.parse_warnings.filter((w) => typeof w === "string" && w.trim().length > 0)
+    : [];
+  const scopeWarnings = [
+    ...(Array.isArray(report.scope_warnings) ? report.scope_warnings : []),
+    ...(Array.isArray(report.repo?.scope_warnings) ? report.repo.scope_warnings : []),
+    ...(Array.isArray(report.review_warnings) ? report.review_warnings : []),
+  ].filter((w) => typeof w === "string" && w.trim().length > 0);
+  const statusReview =
+    typeof report.status === "string" && report.status.trim().toUpperCase() === "REVIEW";
+  const gradeReview =
+    typeof report.grade === "string" && report.grade.trim().toUpperCase() === "REVIEW";
+  const incomplete = isScanIncomplete(report) || statusReview || gradeReview;
+  const warnings: string[] = [];
+  if (suppressedCount > 0) {
+    warnings.push(
+      `REVIEW — SOL-003 suppressed: ${suppressedCount}. Release overflow-checks prevent wraparound but arithmetic can still panic. Use checked arithmetic.`
+    );
+  }
+  if (parseWarnings.length > 0) {
+    warnings.push(
+      `REVIEW — Incomplete scan (${parseWarnings.length} parse warning(s)): ${parseWarnings[0]}`
+    );
+  } else if (scopeWarnings.length > 0) {
+    warnings.push(`REVIEW — ${scopeWarnings[0]}`);
+  } else if (incomplete) {
+    warnings.push("REVIEW — Incomplete scan. Check file coverage and parse warnings.");
+  }
+  return {
+    reviewRequired: suppressedCount > 0 || incomplete,
+    incomplete,
+    suppressedCount,
+    parseWarnings,
+    scopeWarnings,
+    warnings,
+  };
+}
+
+function parseWarningTarget(warning: string): { file?: string; line: number; detail: string } {
+  const lineMatch = warning.match(/^([^:]+):(\d+):\s*(.+)$/);
+  if (lineMatch) {
+    const parsedLine = Math.max(1, Number.parseInt(lineMatch[2], 10) || 1);
+    return { file: lineMatch[1].trim(), line: parsedLine, detail: lineMatch[3].trim() };
+  }
+  const fileColonMatch = warning.match(/^([^:\s][^:]*\.rs):\s*(.+)$/);
+  if (fileColonMatch) {
+    return { file: fileColonMatch[1].trim(), line: 1, detail: fileColonMatch[2].trim() };
+  }
+  const fileDashMatch = warning.match(/^(.+?\.rs)\s+[—–-]\s+(.+)$/);
+  if (fileDashMatch) {
+    return { file: fileDashMatch[1].trim(), line: 1, detail: fileDashMatch[2].trim() };
+  }
+  return { line: 1, detail: warning.trim() };
+}
+
+function formatReviewSummaryParts(report: SolGuardReport, review: ScanReviewState): string[] {
+  const parts: string[] = [];
+  if (report.total_findings > 0) {
+    parts.push(`${report.total_findings} issue(s)`);
+  }
+  if (review.parseWarnings.length > 0) {
+    parts.push(`${review.parseWarnings.length} parse warning(s)`);
+  } else if (review.scopeWarnings.length > 0) {
+    parts.push("scope unconfirmed");
+  } else if (review.incomplete) {
+    parts.push("incomplete scan");
+  }
+  if (review.suppressedCount > 0) {
+    parts.push(`${review.suppressedCount} SOL-003 suppressed`);
+  }
+  return parts.length ? parts : ["review required"];
+}
+
+function buildReviewDiagnostics(
+  review: ScanReviewState,
+  lineCount: number,
+  getLineRange?: (lineIdx: number) => vscode.Range
+): vscode.Diagnostic[] {
+  if (!review.incomplete) {
+    return [];
+  }
+  const diags: vscode.Diagnostic[] = [];
+  const messages =
+    review.parseWarnings.length > 0
+      ? review.parseWarnings.map((w) => ({ code: "SOL-PARSE", raw: w }))
+      : review.scopeWarnings.length > 0
+        ? review.scopeWarnings.map((w) => ({ code: "SOL-REVIEW", raw: w }))
+        : [{ code: "SOL-REVIEW", raw: "Incomplete scan. Check file coverage and parse warnings." }];
+  for (const item of messages) {
+    const parsed = parseWarningTarget(item.raw);
+    const maxLine = Math.max(0, lineCount - 1);
+    const lineIdx = Math.max(0, Math.min(maxLine, parsed.line - 1));
+    const range = getLineRange ? getLineRange(lineIdx) : new vscode.Range(lineIdx, 0, lineIdx, 120);
+    const diag = new vscode.Diagnostic(
+      range,
+      `[REVIEW] ${item.raw}`,
+      vscode.DiagnosticSeverity.Warning
+    );
+    diag.source = "SolGuard";
+    diag.code = item.code;
+    diags.push(diag);
+  }
+  return diags;
+}
 
 export interface ExtractedRustFix {
   rustCode: string | null;
@@ -145,6 +280,7 @@ export function buildGpuConsentPrompt(
     ctxLines: number;
     usingAuditedSnapshot: boolean;
     hasUnsavedEdits: boolean;
+    hasPostAuditDiskChanges?: boolean;
   }
 ): GpuConsentPrompt {
   const fileLabel = path.basename(finding.file || "lib.rs");
@@ -169,6 +305,10 @@ export function buildGpuConsentPrompt(
   if (stats.hasUnsavedEdits) {
     detailLines.push(
       "Unsaved editor edits are excluded; the last audited snapshot will be sent. Save or re-audit to triage newer edits."
+    );
+  } else if (stats.hasPostAuditDiskChanges) {
+    detailLines.push(
+      "File changes saved after the last audit are excluded; the audited snapshot will be sent. Re-audit to triage newer edits."
     );
   }
   detailLines.push("Core deterministic static diagnostics remain unaffected.");
@@ -555,6 +695,7 @@ export function findingsToDiagnostics(
 
 export function activate(context: vscode.ExtensionContext): {
   auditDocument: (doc: vscode.TextDocument) => Promise<SolGuardReport | undefined>;
+  auditWorkspace: () => Promise<SolGuardReport | undefined>;
   findingsStore: FindingsStore;
   auditStateStore: AuditStateStore;
 } {
@@ -589,15 +730,21 @@ export function activate(context: vscode.ExtensionContext): {
     };
   };
 
-  // Only the newest scan of an open file may update Problems.
-  const pending = new Map<string, symbol>();
+  // Shared monotonic scan session sequence across single-file audits, workspace scans, and close events.
+  let nextScanSeq = 0;
+  let latestWorkspaceScanSeq = 0;
+  let latestStatusScanSeq = 0;
+  const fileScanSeq = new Map<string, number>();
+  const trackedDiagnosticPaths = new Set<string>();
+
   const auditDocument = async (doc: vscode.TextDocument): Promise<SolGuardReport | undefined> => {
     if (doc.languageId !== "rust" && !doc.fileName.endsWith(".rs")) {
       return undefined;
     }
     const cfg = getConfig();
-    const request = Symbol();
-    pending.set(doc.uri.fsPath, request);
+    const scanSeq = ++nextScanSeq;
+    latestStatusScanSeq = scanSeq;
+    fileScanSeq.set(doc.uri.fsPath, scanSeq);
     statusBar.text = "$(sync~spin) SolGuard: Auditing...";
     const auditedVersion = doc.version;
     const liveBuffer = doc.isDirty ? doc.getText() : undefined;
@@ -610,93 +757,192 @@ export function activate(context: vscode.ExtensionContext): {
             ? fs.readFileSync(doc.uri.fsPath, "utf-8")
             : "";
     try {
-      const report = await runSolGuardScan(
+      const report = await scanner.runSolGuardScan(
         doc.uri.fsPath,
         cfg.pythonPath,
         cfg.solguardDir,
         cfg.engine,
-        liveBuffer,
+        auditedText,
         cfg.rustBin
       );
-      if (pending.get(doc.uri.fsPath) !== request) return undefined;
+      if (fileScanSeq.get(doc.uri.fsPath) !== scanSeq) return undefined;
+      const review = evaluateScanReview(report);
       findingsStore.set(doc.uri.fsPath, report.findings);
       auditStateStore.set(doc.uri.fsPath, {
         version: auditedVersion,
         text: auditedText,
         lineCount: auditedText.split(/\r?\n/).length,
         auditedAt: Date.now(),
+        scanSeq,
       });
-      diagnostics.set(doc.uri, findingsToDiagnostics(doc, report.findings));
-      const suppressed = Number(report.sol003_suppressed || 0);
-      const issueLabel =
-        report.total_findings === 0
-          ? suppressed > 0
-            ? `Review (${suppressed} SOL-003 suppressed)`
-            : "Clean"
-          : suppressed > 0
-            ? `${report.total_findings} issue(s) · ${suppressed} SOL-003 suppressed`
-            : `${report.total_findings} issue(s)`;
+      const diags = [
+        ...findingsToDiagnostics(doc, report.findings),
+        ...buildReviewDiagnostics(review, doc.lineCount, (idx) => doc.lineAt(idx).range),
+      ];
+      diagnostics.set(doc.uri, diags);
+      trackedDiagnosticPaths.add(doc.uri.fsPath);
       const engineLabel = (report.engine || "").includes("rust") ? "Rust syn" : "Python";
-      statusBar.text = `$(shield) SolGuard: ${report.security_score}/100 (${report.grade}) · ${issueLabel}`;
-      const suppressTooltip =
-        suppressed > 0
-          ? ` · ${suppressed} SOL-003 suppressed via [profile.release] overflow-checks (panics in release)`
-          : "";
-      statusBar.tooltip = `Engine: ${engineLabel} (${report.engine || "python-stdlib"})${suppressTooltip} · Click to re-audit`;
+      if (scanSeq >= latestStatusScanSeq) {
+        if (review.reviewRequired) {
+          const summary = formatReviewSummaryParts(report, review).join(" · ");
+          statusBar.text = `$(warning) SolGuard: Review · ${summary}`;
+          statusBar.tooltip = `Engine: ${engineLabel} (${report.engine || "python-stdlib"}) · ${review.warnings.join(
+            " | "
+          )} · Click to re-audit`;
+        } else {
+          const issueLabel = report.total_findings === 0 ? "Clean" : `${report.total_findings} issue(s)`;
+          statusBar.text = `$(shield) SolGuard: ${report.security_score}/100 (${report.grade}) · ${issueLabel}`;
+          statusBar.tooltip = `Engine: ${engineLabel} (${report.engine || "python-stdlib"}) · Click to re-audit`;
+        }
+      }
       output.appendLine(
-        `[SolGuard:${engineLabel}] Audited ${path.basename(doc.fileName)}: score=${report.security_score}/100 findings=${report.total_findings}${
-          suppressed > 0 ? ` sol003_suppressed=${suppressed}` : ""
+        `[SolGuard:${engineLabel}] Audited ${path.basename(doc.fileName)}: ${
+          review.reviewRequired
+            ? `status=REVIEW findings=${report.total_findings} ${review.warnings.join(" | ")}`
+            : `score=${report.security_score}/100 findings=${report.total_findings}`
         }`
       );
       return report;
     } catch (err) {
-      if (pending.get(doc.uri.fsPath) !== request) return undefined;
+      if (fileScanSeq.get(doc.uri.fsPath) !== scanSeq) return undefined;
       const msg = err instanceof Error ? err.message : String(err);
-      statusBar.text = "$(warning) SolGuard: Error";
+      if (scanSeq >= latestStatusScanSeq) {
+        statusBar.text = "$(warning) SolGuard: Error";
+      }
       output.appendLine(`[SolGuard Error] ${msg}`);
       return undefined;
     }
   };
 
-  const auditWorkspace = async (): Promise<void> => {
+  const auditWorkspace = async (): Promise<SolGuardReport | undefined> => {
     const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!wsRoot) {
       await vscode.window.showWarningMessage("SolGuard: Open a Solana/Anchor workspace first.");
-      return;
+      return undefined;
     }
     const cfg = getConfig();
+    const scanSeq = ++nextScanSeq;
+    latestWorkspaceScanSeq = scanSeq;
+    latestStatusScanSeq = scanSeq;
     statusBar.text = "$(sync~spin) SolGuard: Scanning workspace...";
     try {
-      const report = await runSolGuardScan(wsRoot, cfg.pythonPath, cfg.solguardDir, cfg.engine, undefined, cfg.rustBin);
-      diagnostics.clear();
-      findingsStore.clear();
-      auditStateStore.clear();
+      const report = await scanner.runSolGuardScan(
+        wsRoot,
+        cfg.pythonPath,
+        cfg.solguardDir,
+        cfg.engine,
+        undefined,
+        cfg.rustBin
+      );
+      if (latestWorkspaceScanSeq !== scanSeq) {
+        return undefined;
+      }
+
+      const resolveAbs = (relOrAbs: string): string =>
+        path.isAbsolute(relOrAbs) ? path.normalize(relOrAbs) : path.normalize(path.join(wsRoot, relOrAbs));
+
+      const review = evaluateScanReview(report);
       const byFile = new Map<string, SolGuardFinding[]>();
       for (const f of report.findings) {
-        const abs = path.isAbsolute(f.file) ? f.file : path.join(wsRoot, f.file);
+        const abs = resolveAbs(f.file);
         const list = byFile.get(abs) || [];
         list.push(f);
         byFile.set(abs, list);
       }
+
+      const reviewWarningsByFile = new Map<string, { parse: string[]; scope: string[] }>();
+      const pushFileWarning = (warning: string, kind: "parse" | "scope") => {
+        const parsed = parseWarningTarget(warning);
+        if (!parsed.file) return;
+        const abs = resolveAbs(parsed.file);
+        const bucket = reviewWarningsByFile.get(abs) || { parse: [], scope: [] };
+        bucket[kind].push(warning);
+        reviewWarningsByFile.set(abs, bucket);
+      };
+      for (const warning of review.parseWarnings) {
+        pushFileWarning(warning, "parse");
+      }
+      for (const warning of review.scopeWarnings) {
+        pushFileWarning(warning, "scope");
+      }
+
+      const auditedSources = new Map<string, string>();
+      if (report.file_sources && typeof report.file_sources === "object") {
+        for (const [rel, text] of Object.entries(report.file_sources)) {
+          if (typeof text === "string") {
+            auditedSources.set(resolveAbs(rel), text);
+          }
+        }
+      }
+
       const openDocs = new Map<string, vscode.TextDocument>();
       for (const d of vscode.workspace.textDocuments || []) {
-        openDocs.set(d.uri.fsPath, d);
+        openDocs.set(path.normalize(d.uri.fsPath), d);
       }
-      for (const [absPath, items] of byFile.entries()) {
+
+      const activeWorkspaceTargets = new Set<string>([...byFile.keys(), ...reviewWarningsByFile.keys()]);
+
+      // Clear stale results ONLY for files without a newer per-file scan or close event.
+      const existingPaths = new Set<string>([
+        ...trackedDiagnosticPaths,
+        ...findingsStore.keys(),
+        ...auditStateStore.keys(),
+      ]);
+      for (const existingPath of existingPaths) {
+        if (activeWorkspaceTargets.has(existingPath)) continue;
+        if ((fileScanSeq.get(existingPath) ?? 0) > scanSeq) continue;
+        fileScanSeq.set(existingPath, scanSeq);
+        findingsStore.delete(existingPath);
+        auditStateStore.delete(existingPath);
+        diagnostics.delete(vscode.Uri.file(existingPath));
+        trackedDiagnosticPaths.delete(existingPath);
+      }
+
+      for (const scannedRel of report.files_scanned || []) {
+        const abs = resolveAbs(scannedRel);
+        if (activeWorkspaceTargets.has(abs)) continue;
+        if ((fileScanSeq.get(abs) ?? 0) > scanSeq) continue;
+        fileScanSeq.set(abs, scanSeq);
+        findingsStore.delete(abs);
+        auditStateStore.delete(abs);
+        diagnostics.delete(vscode.Uri.file(abs));
+        trackedDiagnosticPaths.delete(abs);
+      }
+
+      let skippedNewerFiles = 0;
+      for (const absPath of activeWorkspaceTargets) {
+        if ((fileScanSeq.get(absPath) ?? 0) > scanSeq) {
+          skippedNewerFiles += 1;
+          continue;
+        }
+        fileScanSeq.set(absPath, scanSeq);
+        const items = byFile.get(absPath) || [];
+        const fileWarnBucket = reviewWarningsByFile.get(absPath);
         findingsStore.set(absPath, items);
-        if (fs.existsSync(absPath)) {
-          const diskText = fs.readFileSync(absPath, "utf-8");
-          const openDoc = openDocs.get(absPath);
-          const openMatchesDisk = Boolean(openDoc && typeof openDoc.getText === "function" && openDoc.getText() === diskText);
+        const auditedText = auditedSources.get(absPath);
+        const openDoc = openDocs.get(absPath);
+        if (typeof auditedText === "string") {
+          const openMatchesSnapshot = Boolean(
+            openDoc && typeof openDoc.getText === "function" && openDoc.getText() === auditedText
+          );
           auditStateStore.set(absPath, {
-            version: openMatchesDisk ? openDoc?.version : undefined,
-            text: diskText,
-            lineCount: diskText.split(/\r?\n/).length,
+            version: openMatchesSnapshot ? openDoc?.version : undefined,
+            text: auditedText,
+            lineCount: auditedText.split(/\r?\n/).length,
             auditedAt: Date.now(),
+            scanSeq,
           });
+        } else {
+          auditStateStore.delete(absPath);
         }
         const uri = vscode.Uri.file(absPath);
-        const diags = items.map((f) => {
+        const lineCount =
+          typeof auditedText === "string"
+            ? auditedText.split(/\r?\n/).length
+            : openDoc
+              ? openDoc.lineCount
+              : 1;
+        const findingDiags = items.map((f) => {
           const lineIdx = Math.max(0, (f.line || 1) - 1);
           const d = new vscode.Diagnostic(
             new vscode.Range(lineIdx, 0, lineIdx, 120),
@@ -707,25 +953,61 @@ export function activate(context: vscode.ExtensionContext): {
           d.code = f.rule_id;
           return d;
         });
-        diagnostics.set(uri, diags);
+        const warnDiags =
+          fileWarnBucket && (fileWarnBucket.parse.length || fileWarnBucket.scope.length)
+            ? buildReviewDiagnostics(
+                {
+                  ...review,
+                  incomplete: true,
+                  parseWarnings: fileWarnBucket.parse,
+                  scopeWarnings: fileWarnBucket.scope,
+                },
+                lineCount
+              )
+            : [];
+        diagnostics.set(uri, [...findingDiags, ...warnDiags]);
+        trackedDiagnosticPaths.add(absPath);
       }
-      const suppressed = Number(report.sol003_suppressed || 0);
-      const statusSummary =
-        report.total_findings === 0 && suppressed > 0
-          ? `Review · ${suppressed} SOL-003 suppressed`
-          : suppressed > 0
-            ? `${report.total_findings} issues · ${suppressed} SOL-003 suppressed`
-            : `${report.total_findings} issues`;
-      statusBar.text = `$(shield) SolGuard Workspace: ${report.security_score}/100 (${statusSummary})`;
-      const suppressInfo =
-        suppressed > 0
-          ? `; ${suppressed} SOL-003 suppressed via overflow-checks (review required — release builds panic instead of wrapping)`
-          : "";
-      await vscode.window.showInformationMessage(
-        `SolGuard scanned ${report.files_scanned.length} Rust files: score ${report.security_score}/100 (${report.total_findings} findings${suppressInfo}).`
-      );
+
+      const engineLabel = (report.engine || "").includes("rust") ? "Rust syn" : "Python";
+      const filesCount = Array.isArray(report.files_scanned) ? report.files_scanned.length : 0;
+      if (scanSeq >= latestStatusScanSeq) {
+        if (review.reviewRequired) {
+          const summary = formatReviewSummaryParts(report, review).join(" · ");
+          statusBar.text = `$(warning) SolGuard Workspace: Review (${summary})`;
+          statusBar.tooltip = `Engine: ${engineLabel} (${report.engine || "python-stdlib"}) · ${review.warnings.join(
+            " | "
+          )} · Click to re-audit`;
+        } else {
+          const statusSummary = report.total_findings === 0 ? "Clean" : `${report.total_findings} issue(s)`;
+          statusBar.text = `$(shield) SolGuard Workspace: ${report.security_score}/100 (${statusSummary})`;
+          statusBar.tooltip = `Engine: ${engineLabel} (${report.engine || "python-stdlib"}) · Click to re-audit`;
+        }
+      }
+      if (skippedNewerFiles > 0) {
+        output.appendLine(
+          `[SolGuard:${engineLabel}] Workspace scan #${scanSeq} preserved ${skippedNewerFiles} file(s) with newer per-file audits.`
+        );
+      }
+      if (review.reviewRequired) {
+        await vscode.window.showWarningMessage(
+          `SolGuard Workspace REVIEW (${filesCount} Rust file(s), ${report.total_findings} finding(s)): ${review.warnings.join(
+            " "
+          )}`
+        );
+      } else {
+        await vscode.window.showInformationMessage(
+          `SolGuard scanned ${filesCount} Rust files: score ${report.security_score}/100 (${report.total_findings} findings).`
+        );
+      }
+      return report;
     } catch (err) {
+      if (latestWorkspaceScanSeq !== scanSeq) return undefined;
+      if (scanSeq >= latestStatusScanSeq) {
+        statusBar.text = "$(warning) SolGuard: Error";
+      }
       await vscode.window.showErrorMessage(`SolGuard workspace audit failed: ${String(err)}`);
+      return undefined;
     }
   };
 
@@ -816,11 +1098,24 @@ export function activate(context: vscode.ExtensionContext): {
     let sourceForTriage = "";
     let usingAuditedSnapshot = false;
     let hasUnsavedEdits = false;
+    let hasPostAuditDiskChanges = false;
     if (snapshot) {
       sourceForTriage = snapshot.text;
       usingAuditedSnapshot = true;
       if (openDoc && typeof openDoc.getText === "function" && openDoc.getText() !== snapshot.text) {
-        hasUnsavedEdits = true;
+        if (openDoc.isDirty) {
+          hasUnsavedEdits = true;
+        } else {
+          hasPostAuditDiskChanges = true;
+        }
+      } else if (!openDoc && fsPath && fs.existsSync(fsPath)) {
+        try {
+          if (fs.readFileSync(fsPath, "utf-8") !== snapshot.text) {
+            hasPostAuditDiskChanges = true;
+          }
+        } catch {
+          // Keep audited snapshot if disk file is unavailable.
+        }
       }
     } else if (openDoc && typeof openDoc.getText === "function") {
       sourceForTriage = openDoc.getText();
@@ -844,6 +1139,7 @@ export function activate(context: vscode.ExtensionContext): {
       ctxLines,
       usingAuditedSnapshot,
       hasUnsavedEdits,
+      hasPostAuditDiskChanges,
     });
     const choice = await vscode.window.showWarningMessage(
       consentPrompt.message,
@@ -856,7 +1152,7 @@ export function activate(context: vscode.ExtensionContext): {
     }
 
     try {
-      const res = await requestGpuTriage(
+      const res = await scanner.requestGpuTriage(
         cfg.gpuTriageUrl,
         finding,
         ctxText,
@@ -913,8 +1209,10 @@ export function activate(context: vscode.ExtensionContext): {
       }
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => {
-      pending.delete(doc.uri.fsPath);
+      const closeSeq = ++nextScanSeq;
+      fileScanSeq.set(doc.uri.fsPath, closeSeq);
       diagnostics.delete(doc.uri);
+      trackedDiagnosticPaths.delete(doc.uri.fsPath);
       findingsStore.delete(doc.uri.fsPath);
       auditStateStore.delete(doc.uri.fsPath);
     })
@@ -927,7 +1225,7 @@ export function activate(context: vscode.ExtensionContext): {
     }
   }
 
-  return { auditDocument, findingsStore, auditStateStore };
+  return { auditDocument, auditWorkspace, findingsStore, auditStateStore };
 }
 
 export function deactivate(): void {

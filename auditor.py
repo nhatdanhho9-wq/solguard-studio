@@ -1594,6 +1594,11 @@ def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None
             kept.append(finding)
         findings = kept
     report = _finalize(findings, files, total_lines, next(iter(files)))
+    report["scope_warnings"] = [
+        f"{name} — Rust scope could not be confirmed ({parsed['scope_problem']}). "
+        "Check the source or rerun with Rust syn."
+        for name, parsed in parsed_map.items() if parsed["scope_problem"]
+    ]
     if covered:
         # Silent wrap is the SOL-003 threat. Release overflow-checks panic instead.
         report["release_overflow_checks"] = True

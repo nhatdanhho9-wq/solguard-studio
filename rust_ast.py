@@ -8,7 +8,11 @@ from typing import Any, Dict, List, Tuple
 
 
 def strip_comments_and_strings(source: str, keep_strings: bool = False) -> str:
-    """Remove Rust line/block comments and (unless keep_strings=True) string/char literals, preserving length & newlines."""
+    return _strip_literals(source, keep_strings)[0]
+
+
+def _strip_literals(source: str, keep_strings: bool = False) -> tuple[str, bool]:
+    """Mask comments and optionally literals, returning whether the lexer finished cleanly."""
     out: List[str] = []
     i = 0
     n = len(source)
@@ -155,7 +159,7 @@ def strip_comments_and_strings(source: str, keep_strings: bool = False) -> str:
                         is_char = True
                         break
                     k += 1
-            elif j < n and source[j] not in (" ", "\t", "\n", "(", ")", ",", ";", "<", ">"):
+            elif j < n and source[j] != "\n":
                 # look ahead for closing quote within 2 chars (e.g. 'a')
                 if j + 1 < n and source[j + 1] == "'":
                     is_char = True
@@ -171,7 +175,40 @@ def strip_comments_and_strings(source: str, keep_strings: bool = False) -> str:
         out.append(ch)
         i += 1
 
-    return "".join(out)
+    return "".join(out), state in ("code", "line_comment")
+
+
+# A conservative coverage check for the stdlib scanner, not a Rust grammar.
+# Require a declaration, not just an attribute, a keyword or an example in a comment.
+_RUST_ITEM = re.compile(
+    r"\b(?:fn\s+(?:r#)?\w+\s*(?:<[^;{}]*>)?\s*\("
+    r"|(?:struct|enum|mod|union|trait)\s+(?:r#)?\w+\s*[<({;:]"
+    r"|impl\s*(?:<|\w)|(?:type|const|static)\s+(?:mut\s+)?\w+\s*[<:=]"
+    r"|use\s+(?:::)?(?:\w+\s*(?:::|;|as\s+\w+\s*;)|\{)"
+    r"|extern\s+crate\s+\w+|macro_rules!\s*\w+\s*[{(]"
+    r"|\w+!\s*[(\[{])"
+)
+
+
+def _scope_problem(source: str, clean: str, complete: bool) -> str:
+    if not complete or "\ufffd" in clean or "\0" in clean:
+        return "incomplete literal, comment or invalid encoding"
+    stack = []
+    pairs = {")": "(", "]": "[", "}": "{"}
+    for token in re.findall(r"[][{}()]", clean):
+        if token not in pairs:
+            stack.append(token)
+        elif not stack or stack.pop() != pairs[token]:
+            return "mismatched Rust delimiters"
+    if stack:
+        return "unclosed Rust delimiters"
+    if not clean.rstrip().endswith(("}", ";")) or not _RUST_ITEM.search(clean):
+        return "no complete Rust declaration recognized"
+    for match in re.finditer(r"\blet\s+(?:mut\s+)?\w+\s*=(\s*);", clean):
+        # Literals are blanked out in clean, so check the original span for a value.
+        if not strip_comments_and_strings(source[match.start(1):match.end(1)], keep_strings=True).strip():
+            return "missing initializer"
+    return ""
 
 
 def _line_starts(source: str) -> List[int]:
@@ -528,7 +565,7 @@ def scan_project_dir(path: str) -> Dict[str, str]:
     files: Dict[str, str] = {}
     base = os.path.abspath(path)
     if os.path.isfile(base):
-        with open(base, "r", encoding="utf-8", errors="ignore") as f:
+        with open(base, "r", encoding="utf-8", errors="replace") as f:
             return {os.path.basename(base): f.read()}
     for root, _dirs, filenames in os.walk(base):
         # skip common build dirs
@@ -542,7 +579,7 @@ def scan_project_dir(path: str) -> Dict[str, str]:
             full = os.path.join(root, fn)
             rel = os.path.relpath(full, base)
             try:
-                with open(full, "r", encoding="utf-8", errors="ignore") as f:
+                with open(full, "r", encoding="utf-8", errors="replace") as f:
                     files[rel] = f.read()
             except OSError:
                 continue
@@ -551,8 +588,9 @@ def scan_project_dir(path: str) -> Dict[str, str]:
 
 def parse_source(source: str, filename: str = "lib.rs") -> Dict[str, Any]:
     """Parse a single Rust source into structural components."""
-    clean = strip_comments_and_strings(source)
+    clean, complete = _strip_literals(source)
     return {
+        "scope_problem": _scope_problem(source, clean, complete),
         "filename": filename,
         "source": source,
         "clean": clean,

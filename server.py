@@ -305,7 +305,10 @@ def _valid_export_report(report: object) -> bool:
     if (not isinstance(repo, dict) or not isinstance(repo.get("truncated", False), bool)
             or not isinstance(repo.get("scope_warnings", []), list)
             or not all(isinstance(w, str) for w in repo.get("scope_warnings", []))
-            or not isinstance(report.get("parse_warnings", []), list)):
+            or not isinstance(report.get("scope_warnings", []), list)
+            or not all(isinstance(w, str) for w in report.get("scope_warnings", []))
+            or not isinstance(report.get("parse_warnings", []), list)
+            or not all(isinstance(w, str) for w in report.get("parse_warnings", []))):
         return False
     counts = dict.fromkeys(("CRITICAL", "HIGH", "MEDIUM", "LOW"), 0)
     for f in findings:
@@ -320,8 +323,8 @@ def _valid_export_report(report: object) -> bool:
 
 def format_markdown_report(report: dict) -> str:
     """Render a deterministic SolGuard audit dict into a structured Markdown report."""
-    files_scanned = report.get("files_scanned") or [report.get("filename") or "lib.rs"]
-    primary = report.get("filename") or files_scanned[0]
+    files_scanned = report.get("files_scanned") or []
+    primary = report.get("filename") or (files_scanned[0] if files_scanned else "<empty>")
     score = report.get("security_score", 0)
     grade = report.get("grade", "F")
     lines_scanned = report.get("lines_scanned", 0)
@@ -362,6 +365,8 @@ def format_markdown_report(report: dict) -> str:
     target_label = (
         f"`{primary}`" if len(files_scanned) == 1 else f"{len(files_scanned)} files (`{primary}` + {len(files_scanned) - 1} more)"
     )
+    if not files_scanned:
+        target_label = "No source files"
     repo_meta = report.get("repo") if isinstance(report.get("repo"), dict) else None
     repo_line = None
     if repo_meta and repo_meta.get("slug"):
@@ -372,11 +377,15 @@ def format_markdown_report(report: dict) -> str:
         sha_part = f" @ `{r_sha}`" if r_sha else ""
         repo_line = f"- **Repository**: [`{r_slug}`]({r_url}){sha_part} (subdir: `{r_sub}`)"
     warnings = []
+    if not files_scanned:
+        warnings.append("No Rust files were scanned. Check the target and rerun.")
     if repo_meta and (repo_meta.get("truncated") or repo_meta.get("scope_warnings")):
         reason = " ".join(repo_meta.get("scope_warnings") or [])
         warnings.append("Partial audit. " + (reason or "Some repository files were skipped.") + " Scan the full checkout locally.")
     elif repo_meta is not None and "truncated" not in repo_meta:
         warnings.append("Repository coverage unknown. Run a new audit to verify scope.")
+    if report.get("scope_warnings"):
+        warnings.extend(f"Partial audit. {warning}" for warning in report["scope_warnings"])
     if report.get("parse_warnings"):
         warnings.append(f"Partial audit. Rust parsing warnings: {len(report['parse_warnings'])}. Check syntax and rerun.")
     suppressed = report.get("sol003_suppressed", 0)

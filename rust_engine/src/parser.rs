@@ -1623,7 +1623,9 @@ pub fn parse_rust_source(source: &str, filename: &str) -> ParsedFile {
                 accounts_structs,
                 state_structs,
                 functions,
-                parse_warning: None,
+                parse_warning: file_ast.items.is_empty().then(|| {
+                    format!("{}: no Rust items found. Check the source and rerun.", filename)
+                }),
             }
         }
         Err(err) => ParsedFile {

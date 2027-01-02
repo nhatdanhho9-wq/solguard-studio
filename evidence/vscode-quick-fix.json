@@ -1,17 +1,17 @@
 {
-  "utc": "2027-01-02T06:16:29.203635+00:00",
+  "utc": "2027-01-02T07:48:22.511860+00:00",
   "vscode": "1.151.1",
   "version": "2.0.0",
   "engine": "python",
-  "vsix_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
+  "vsix_sha256": "c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab",
   "installed": {
-    "extension/auditor.py": "d313217ba9dbb2e6358d82f5d1b391f4098e5b2b1b116c5bbca0572d3799fcce",
+    "extension/auditor.py": "1b2dfb7476cba5d2edfd26d313591b9e1a9072ba2ac5252fe852aa9902360051",
     "extension/out/codeActions.js": "db67799cb93e7c0699b454572120ae62fde7855813e70461b3647be417f1b23e",
-    "extension/out/extension.js": "71447f9a6ca933b71f6762c559480f951c5cc9627b8cb0e2e5b32cb2ce89e519",
+    "extension/out/extension.js": "7468958bff5181ddb1a76686af99d7664f2339a386125cf653d0f1c18fea3d11",
     "extension/out/hover.js": "5ddc89d1a8b1958fd8563a9f4c38a99b256eddcfdfa157dcea0469f358326ee4",
-    "extension/out/scanner.js": "69bb295a73302cc2afc07463287a5b680cef8fa55e30bddacbcebc264d15d3a8",
+    "extension/out/scanner.js": "0ca53a4bc30e4b1b75bab07befe054f633ed86d6d39f84c773c23fd9cc800fa7",
     "extension/patch_suggester.py": "aeb89621340d5bd7b6154b9db0e34f20e8650841d60bf18cb8a84a0fd386c6b7",
-    "extension/rust_ast.py": "a79515888f45956c049f9997277a89a5f9617aed32a66bdd5b7f16d2a99fecd1",
+    "extension/rust_ast.py": "4b6551697a085c8675b29a760badb294dc8f960a24a6803d3aed6ccce8b898f3",
     "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23"
   },
   "before_sha256": "64c35ed16f1345f26e349bf70b40ac80c59d1c31479d6647694a18775ba4d4e4",
@@ -37,12 +37,12 @@
   "screenshots": {
     "vscode-ready-1440x900.png": "d48a4e40d8822a44c41df49e2cf56b7a9a04006d8002759689a57719223bee57",
     "vscode-installed-1440x900.png": "0cb94895268d5e47b42908e38c12380e945643ef1f092c3a140786a9a3182c27",
-    "vscode-hover-1440x900.png": "03ae0864363aaee325d3077e27db6459e4099768a9b99411d8bfaa93e854cc7c",
+    "vscode-hover-1440x900.png": "c038e6edf35c38eac3ab05d3a2b82e853660641b0e5a15b6fcebaba5b62ade50",
     "vscode-quick-fix-1440x900.png": "b37b6d9a54277648f7abd12aab9278b811b0c397fdc6908d8625f458e7821384",
     "vscode-fixed-1440x900.png": "e30ebaffe87558e443cf1678b22c30a65a64ceca41d7b73118f90c387a3d1be3"
   },
   "preview_diff": {
-    "utc": "2027-01-02T06:16:29.203635+00:00",
+    "utc": "2027-01-02T07:48:22.511860+00:00",
     "rule_id": "SOL-003",
     "file": "vulnerable_vault.rs",
     "line": 14,
@@ -56,24 +56,25 @@
   "gpu_triage": {
     "triage_verdict": "TRUE_POSITIVE",
     "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
-    "latency_ms": 8864.2,
+    "latency_ms": 8492.2,
     "cost_usd": 0.0,
     "deterministic_engine_untouched": true,
-    "response_sha256": "e8fcb751e043131dc18c967076eb85a15c3cb1bb1d44ae31e8878d28030c3c45",
+    "response_sha256": "d09981d4b4792b3781067e72ebbc33d505f49c9f5edb5f60db89225f87e8787f",
     "rendered_in_webview": true,
     "rust_block": "vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
     "destination_disclosed": true,
     "data_scope": "full_file",
-    "utc": "2027-01-02T06:16:29.203635+00:00",
+    "utc": "2027-01-02T07:48:22.511860+00:00",
     "status": "verified",
     "verified": true,
     "gpu_name": "NVIDIA GeForce RTX 3060",
     "rule_id": "SOL-003",
     "file": "vulnerable_vault.rs",
     "line": 14,
-    "vsix_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
+    "vsix_sha256": "c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab",
     "screenshots": {
-      "vscode-gpu-1440x900.png": "1bd48bf462652b5618272a80b240f1082ce010fc2817039426a67d3f8e7b03db"
+      "vscode-gpu-confirm-1440x900.png": "81b6cc2e4291b58c18856160c215c8f48bf3cfaafd124ca375723fe342652cac",
+      "vscode-gpu-1440x900.png": "4f85274c51e72e8fc4166911385382dde5ff61f9ed6c7cde751fe5ecf6172672"
     }
   },
   "close_vault": {
@@ -99,5 +100,18 @@
       }
     ]
   },
-  "vsix_bytes": 74530
+  "vsix_bytes": 79606,
+  "unsaved_edit": {
+    "utc": "2027-01-02T07:48:23.257352+00:00",
+    "rule_id": "SOL-003",
+    "file": "vulnerable_vault.rs",
+    "line": 14,
+    "status": "verified",
+    "stale_quick_fix_disabled": true,
+    "reaudit_offered": true,
+    "vsix_sha256": "c35029d636a6f6d5c64a668da31fe048544dce853f53cc451056fccc6828f1ab",
+    "screenshots": {
+      "vscode-quick-fix-unsaved-1440x900.png": "16b4bcc12128d8e80ad3c44f4e1d20357858a437cd83143c88cffe614023b3d0"
+    }
+  }
 }

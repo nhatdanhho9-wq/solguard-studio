@@ -74,13 +74,13 @@ jobs:
           FAIL_ON: ${{ inputs.fail_on || 'high' }}
           TARGET_PATH: ${{ inputs.target_path || '.' }}
         run: |
-          git -c core.quotePath=false diff --no-color --no-ext-diff --unified=0 "$BASE_SHA...$PR_HEAD_SHA" -- '*.rs' > pr_diff.patch
+          git -c core.quotePath=false diff --no-color --no-ext-diff --text --unified=0 --no-renames "$BASE_SHA...$PR_HEAD_SHA" -- '*.rs' 'Cargo.toml' '*/Cargo.toml' > pr_diff.patch
           mode=--dry-run
           if [[ -n "$GITHUB_TOKEN" ]]; then
             mode=--post
           fi
           python3 pr_comment_bot.py "$TARGET_PATH" \
             --report-json solguard-report.json \
-            --diff-file pr_diff.patch \
+            --diff-file pr_diff.patch --base-ref "$BASE_SHA" \
             --fail-on "$FAIL_ON" \
             "$mode"

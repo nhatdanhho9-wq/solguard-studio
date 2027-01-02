@@ -222,3 +222,122 @@ class StudioSnapshot(unittest.TestCase):
             self.assertIn("Partial audit", md)
             self.assertNotIn("PASS", md)
             self.assertEqual(self.console, [])
+
+    def test_python_non_rust_input_reports_review_not_100_pass(self):
+        p = self.page
+        p.click("#engBtnPython")
+        expect(self.meta).to_contain_text("python-stdlib")
+        for non_rust in ("hello world this is not rust", "// only a comment\n/* nothing here */"):
+            with self.subTest(text=non_rust[:24]):
+                p.fill("#code", non_rust)
+                p.click("#btnRunAudit")
+                expect(self.meta).to_contain_text("Review required")
+                expect(p.locator("#scoreNum")).to_have_text("--")
+                expect(p.locator("#scoreGrade")).to_have_text("Review")
+                expect(p.locator("#sevCounts")).not_to_contain_text("PASSED")
+                expect(p.locator("#findingsList")).not_to_contain_text("Zero Critical")
+                expect(p.locator("#findingsList")).to_contain_text("Review required")
+                self.assertEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                with p.expect_download() as dl:
+                    self.export.click()
+                md = dl.value.path().read_text()
+                self.assertIn("REVIEW", md)
+                self.assertNotIn("100/100", md)
+                self.assertNotIn("PASS", md)
+        self.assertEqual(self.console, [])
+
+    def test_tab2_input_changes_mark_report_stale_disable_export_and_keep_engine_pill_honest(self):
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(size=f"{width}x{height}"):
+                ctx, p, console, errors = self.studio._new_tracked_page(width, height)
+                self.addCleanup(ctx.close)
+                self.addCleanup(lambda e=errors, c=console: self.assertEqual(e + c, []))
+                p.set_default_timeout(5000)
+                p.goto(self.studio.base_url, wait_until="networkidle")
+                p.click("#tabBtnGithub")
+
+                rust_report = server.audit_anchor_source("fn safe() {}")
+                rust_report.update(
+                    ok=True,
+                    files_count=1,
+                    engine_used="solguard-ast-rust-syn-2.0",
+                    repo={"slug": "example/program", "subdir": "programs", "branch": "main", "truncated": False},
+                )
+                py_report = server.audit_anchor_source("fn safe() {}")
+                py_report.update(
+                    ok=True,
+                    files_count=1,
+                    engine_used="python-stdlib",
+                    repo={"slug": "example/program", "subdir": "programs", "branch": "main", "truncated": False},
+                )
+
+                def respond(route):
+                    req_body = route.request.post_data_json or {}
+                    payload = rust_report if req_body.get("engine") == "rust-syn" else py_report
+                    route.fulfill(json=payload)
+
+                p.route("**/api/audit-github", respond)
+                p.fill("#ghUrl", "example/program")
+                p.fill("#ghSubdir", "programs")
+                p.fill("#ghBranch", "main")
+                if p.locator("#engBtnRust").is_enabled():
+                    p.select_option("#ghEngine", "rust-syn")
+                    p.click("#btnAuditGithub")
+                    expect(p.locator("#ghStatusMsg")).to_contain_text("solguard-ast-rust-syn-2.0")
+                    expect(p.locator("#rustEnginePill")).to_contain_text("Active: Rust syn 2.0 AST")
+                    expect(p.locator("#ghAuditChanged")).to_be_hidden()
+                    expect(p.locator("#btnExportGhMd")).to_be_enabled()
+
+                    # Switching Rust -> Python without re-auditing must NOT contradict the displayed Rust report
+                    p.select_option("#ghEngine", "python")
+                    expect(p.locator("#ghAuditChanged")).to_be_visible()
+                    expect(p.locator("#btnExportGhMd")).to_be_disabled()
+                    expect(p.locator("#rustEnginePill")).to_contain_text("Report: Rust syn 2.0 AST (re-audit for Python)")
+                    self.assertEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+
+                    # Reverting engine restores fresh state
+                    p.select_option("#ghEngine", "rust-syn")
+                    expect(p.locator("#ghAuditChanged")).to_be_hidden()
+                    expect(p.locator("#btnExportGhMd")).to_be_enabled()
+                    expect(p.locator("#rustEnginePill")).to_contain_text("Active: Rust syn 2.0 AST")
+
+                # Changing repo URL, subdir, or branch immediately marks stale & disables Export
+                for selector, orig_val, new_val in (
+                    ("#ghUrl", "example/program", "example/other-repo"),
+                    ("#ghSubdir", "programs", "crates"),
+                    ("#ghBranch", "main", "develop"),
+                ):
+                    p.fill(selector, new_val)
+                    expect(p.locator("#ghAuditChanged")).to_be_visible()
+                    expect(p.locator("#btnExportGhMd")).to_be_disabled()
+                    self.assertTrue(p.locator("#ghSummaryGrid").evaluate("el => el.classList.contains('stale-report')"))
+                    self.assertEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                    p.fill(selector, orig_val)
+                    expect(p.locator("#ghAuditChanged")).to_be_hidden()
+                    expect(p.locator("#btnExportGhMd")).to_be_enabled()
+
+                # Switching Python -> Rust after a Python audit must NOT falsely claim fallback
+                p.select_option("#ghEngine", "python")
+                p.click("#btnAuditGithub")
+                expect(p.locator("#ghStatusMsg")).to_contain_text("python-stdlib")
+                expect(p.locator("#btnExportGhMd")).to_be_enabled()
+                if p.locator("#engBtnRust").is_enabled():
+                    p.select_option("#ghEngine", "rust-syn")
+                    expect(p.locator("#ghAuditChanged")).to_be_visible()
+                    expect(p.locator("#btnExportGhMd")).to_be_disabled()
+                    expect(p.locator("#rustEnginePill")).to_contain_text("Report: Python stdlib (re-audit for Rust)")
+                    expect(p.locator("#rustEnginePill")).not_to_contain_text("fallback")
+
+                # Editing ghUrl while a GitHub request is in flight immediately flags stale upon arrival
+                held = []
+                p.unroute("**/api/audit-github")
+                p.route("**/api/audit-github", lambda route: held.append(route), times=1)
+                p.select_option("#ghEngine", "python")
+                p.click("#btnAuditGithub")
+                p.wait_for_function("() => document.getElementById('btnAuditGithub').disabled")
+                p.fill("#ghUrl", "example/edited-while-inflight")
+                held.pop().fulfill(json=py_report)
+                expect(p.locator("#ghSummaryGrid")).to_be_visible()
+                expect(p.locator("#ghAuditChanged")).to_be_visible()
+                expect(p.locator("#btnExportGhMd")).to_be_disabled()
+                self.assertEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)

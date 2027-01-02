@@ -1,0 +1,14 @@
+HTTP/2 200 
+cache-control: no-store
+content-disposition: attachment; filename="solguard-vscode-2.0.0.vsix"
+content-type: application/vsix
+date: Sat, 02 Jan 2027 07:49:32 GMT
+server: cloudflare
+x-content-type-options: nosniff
+alt-svc: h3=":443"; ma=86400
+cf-cache-status: DYNAMIC
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=lDqpD8sdM879hGAvto7nb0l8mulCQ4IARFVoaB8WetGpDwbseR1X%2FETAiMg8vKSIAlBUrEjxBvz%2Bq7wxO8LKzDEQjC0J1rmnvyzQ9UJZ5sN3HZ0GMCFKjVpYn5Imr78xhPyIeqBM"}]}
+cf-ray: a7382aed1c49853f-HKG
+content-length: 74530
+

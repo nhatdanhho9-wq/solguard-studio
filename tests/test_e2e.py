@@ -7,6 +7,7 @@ Set SOLGUARD_BROWSER_PROOF to an empty staging directory to capture live journey
 Copy its evidence/ and screenshots/ into the checkout only after all tests pass.
 The archive-only retry check never stands in for a live RPC request.
 """
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from playwright.sync_api import expect
 
@@ -74,6 +76,10 @@ class Gallery(unittest.TestCase):
             if path.name.startswith("dx-"):
                 self.assertEqual(row["info"], f"{VSIX} sha256 {package_hash}",
                                  "Refresh the DX download evidence after rebuilding the VSIX.")
+            if path.name.startswith("studio-github-clone-error-"):
+                self.assertEqual(row["source"], "live-http-400")
+                self.assertIn("Repository not found or private", row["info"])
+                self.assertNotRegex(row["info"], "(?i)authentication failed|fatal:|username")
             self.assertEqual(row["errors"], [], path)
             self.assertEqual(row["overflow_px"], 0, path)
             for name in (row["file"], *row["aliases"]):
@@ -146,7 +152,7 @@ class BrowserJourneys(unittest.TestCase):
         self.page = page
         return page
 
-    def check_frame(self, state, *, info="", full=True, source="live", through=None):
+    def check_frame(self, state, *, info="", full=True, source="live", through=None, expected_http=()):
         page = self.page
         # Only the secondary case matrices can scroll independently on mobile.
         self.harness._assert_no_horizontal_overflow(page, state, allow_table_scroll=self.size == "390x844")
@@ -154,6 +160,8 @@ class BrowserJourneys(unittest.TestCase):
             self.assertEqual(page.eval_on_selector("#benchToolsTableWrap", "el => el.scrollWidth-el.clientWidth"), 0)
         overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         self.assertEqual(overflow, 0, state)
+        self.assertEqual(self.console, list(expected_http), state)
+        self.assertEqual(self.exceptions, [], state)
         if OUTPUT and (self.size != "1920x1080" or state in
                        ("benchmark", "rpc", "dx", "inspector-filter", "invalid-address")):
             if full:
@@ -180,9 +188,12 @@ class BrowserJourneys(unittest.TestCase):
                 (Path(OUTPUT) / "evidence" / alias).write_bytes(png)
                 names.append(alias)
             self.actions.append(dict(file=file, aliases=names[1:], sha256=sha256(png).hexdigest(),
-                                     source=source, info=info, errors=self.console + self.exceptions,
+                                     source=source, info=info, errors=self.console[len(expected_http):] + self.exceptions,
                                      overflow_px=overflow))
-        self.assertEqual(self.console + self.exceptions, [], state)
+            if expected_http:
+                self.actions[-1]["expected_http_errors"] = list(expected_http)
+        self.assertEqual(self.console, list(expected_http), state)
+        self.assertEqual(self.exceptions, [], state)
 
     def check_text_bounds(self, selector, single_line=False):
         # An overflow:auto link can lose the final glyphs while the page fits perfectly.
@@ -399,36 +410,40 @@ class BrowserJourneys(unittest.TestCase):
                 self.assertIn("GitHub", page.inner_text("#ghFindingsList"))
                 self.assertTrue(page.is_enabled("#btnAuditGithub"))
                 self.check_frame("studio-github-error", info=page.inner_text("#ghFindingsList"))
-                # #B3: Verify real HTTP 400 clone error on the server, then capture UI error state cleanly.
-                from urllib.error import HTTPError
-                from urllib.request import Request, urlopen
-
-                req = Request(
-                    self.harness.base_url + "/api/audit-github",
-                    data=json.dumps({"url": "https://github.com/nhatdanhho9-wq/solguard-nonexistent-repo-404-check", "engine": "python"}).encode(),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                try:
-                    with urlopen(req, timeout=20) as resp:
-                        clone_err = json.loads(resp.read().decode())
-                except HTTPError as exc:
-                    self.assertEqual(exc.code, 400)
-                    clone_err = json.loads(exc.read().decode())
-                self.assertFalse(clone_err.get("ok"))
-                self.assertTrue(clone_err.get("error"))
-                page.route("**/api/audit-github", lambda r: r.fulfill(status=200, json=clone_err), times=1)
-                page.fill("#ghUrl", "https://github.com/nhatdanhho9-wq/solguard-nonexistent-repo-404-check")
+                # Use real Git and a real HTTP 400. Keep ordinary verification offline.
+                url = "https://github.com/nhatdanhho9-wq/solguard-nonexistent-repo-404-check"
+                page.fill("#ghUrl", url)
                 page.fill("#ghSubdir", "")
-                page.click("#btnAuditGithub")
+                expected_http = []
+
+                def record_http_error(msg):
+                    if (msg.type == "error" and msg.location["url"] == self.harness.base_url + "/api/audit-github"
+                            and msg.text == "Failed to load resource: the server responded with a status of 400 (Bad Request)"):
+                        expected_http.append(msg.text)
+
+                page.on("console", record_http_error)
+                with tempfile.TemporaryDirectory() as tmp:
+                    missing = (Path(tmp) / "missing.git").as_uri()
+                    local = patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_COUNT="1",
+                                       GIT_CONFIG_KEY_0=f"url.{missing}.insteadOf", GIT_CONFIG_VALUE_0=url + ".git")
+                    git_env = nullcontext() if OUTPUT else local
+                    with git_env, page.expect_response("**/api/audit-github", timeout=60000) as response:
+                        page.click("#btnAuditGithub")
+                        page.wait_for_selector("#ghFindingsList .finding", timeout=60000)
+                self.assertEqual(response.value.status, 400)
+                clone_err = response.value.json()
+                self.assertFalse(clone_err["ok"])
+                self.assertIn("Repository not found or private", clone_err["error"])
+                self.assertNotRegex(clone_err["error"], "(?i)authentication failed|fatal:|username")
                 expect(page.locator("#ghFindingsList")).to_contain_text("GitHub Audit Error")
+                expect(page.locator("#ghFindingsList")).to_contain_text(clone_err["error"])
                 expect(page.locator("#ghFindingsList")).to_contain_text("Check the public repository URL")
                 self.assertTrue(page.is_enabled("#btnAuditGithub"))
-                self.check_frame(
-                    "studio-github-clone-error",
-                    source="live-http-400-replay",
-                    info=page.inner_text("#ghFindingsList"),
-                )
+                self.assertFalse(page.is_visible("#ghToolbar"))
+                self.assertLessEqual(len(expected_http), 1)
+                # Chromium logs the deliberate 400 as a console message. Preserve it separately.
+                self.check_frame("studio-github-clone-error", source="live-http-400" if OUTPUT else "local-git-400",
+                                 info=page.inner_text("#ghFindingsList"), expected_http=expected_http)
                 page.context.close()
 
     def test_catalog(self):

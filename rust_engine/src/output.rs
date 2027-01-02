@@ -80,12 +80,21 @@ pub fn render_sarif(report: &AuditReport) -> Value {
     });
     let run = &mut sarif["runs"][0];
     run["properties"] = json!({"sol003_suppressed": report.sol003_suppressed});
+    let incomplete = report.files_scanned.is_empty() || !report.parse_warnings.is_empty();
+    let mut notices = Vec::new();
     if report.sol003_suppressed > 0 {
+        notices.push(json!({"level": "warning", "message": {"text": suppression_notice(report)}}));
+    }
+    if incomplete {
+        notices.push(json!({
+            "level": "warning",
+            "message": {"text": "REVIEW — Incomplete scan. Check file coverage and parse warnings."}
+        }));
+    }
+    if !notices.is_empty() {
         run["invocations"] = json!([{
-            "executionSuccessful": true,
-            "toolExecutionNotifications": [{
-                "level": "warning", "message": {"text": suppression_notice(report)}
-            }]
+            "executionSuccessful": !incomplete,
+            "toolExecutionNotifications": notices
         }]);
     }
     sarif
@@ -116,10 +125,11 @@ pub fn render_text(report: &AuditReport, show_diff: bool) -> String {
     if !report.parse_warnings.is_empty() {
         out.push_str(&format!("Parse warnings: {}\n", report.parse_warnings.len()));
     }
+    if incomplete {
+        out.push_str("REVIEW: incomplete scan.\n");
+    }
     if report.findings.is_empty() {
-        if incomplete {
-            out.push_str("REVIEW: incomplete scan.\n");
-        } else if report.sol003_suppressed == 0 {
+        if !incomplete && report.sol003_suppressed == 0 {
             out.push_str("PASS: 0 security findings detected.\n");
         }
         return out;

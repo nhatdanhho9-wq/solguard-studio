@@ -16,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -61,6 +62,16 @@ def parse_unified_diff_lines(diff_text: str) -> Dict[str, Set[int]]:
         elif raw.startswith("diff --git "):
             saw_header = True
             current_file = None
+            # Git emits no ---/+++ lines for addition or deletion of an empty
+            # file. Even an empty manifest changes which profile is nearest.
+            manifest = re.fullmatch(r"diff --git a/((?:.*/)?Cargo\.toml) b/\1", raw)
+            if manifest:
+                changed.setdefault(manifest[1], set())
+        elif raw.startswith("--- a/"):
+            # Also retain a deleted manifest, whose destination is /dev/null.
+            old_name = raw[6:].split("\t", 1)[0]
+            if pathlib.PurePosixPath(old_name).name == "Cargo.toml":
+                changed.setdefault(old_name, set())
         elif raw.startswith("+++ "):
             saw_header = True
             name = raw[4:].split("\t", 1)[0]
@@ -91,7 +102,8 @@ def get_git_diff(base_ref: str = "HEAD~1", head_ref: str = "HEAD", cwd: Optional
     """An empty diff is valid. A failed comparison must stop the review."""
     return subprocess.run(
         ["git", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
-         "--unified=0", "--end-of-options", f"{base_ref}...{head_ref}", "--", "*.rs"],
+         "--text", "--unified=0", "--no-renames", "--end-of-options", f"{base_ref}...{head_ref}",
+         "--", "*.rs", "Cargo.toml", "*/Cargo.toml"],
         cwd=cwd, capture_output=True, text=True, timeout=15, check=True,
     ).stdout
 
@@ -126,12 +138,58 @@ def _read_source_for_finding(target_path: str, finding_file: str) -> str:
     return ""
 
 
+def _cargo_changed(changes: Optional[Dict[str, Set[int]]]) -> bool:
+    return any(pathlib.PurePosixPath(name).name == "Cargo.toml" for name in changes or {})
+
+
+def _base_profile_report(base_ref: str, target: str, head: Dict[str, Any]) -> Dict[str, Any]:
+    """Isolate Cargo's effect by scanning the same head lines with the merge-base manifests.
+
+    Never check out or execute code from the base revision. Only materialize regular
+    manifest blobs and the tracked head sources in a private, bounded source root.
+    """
+    def git(*args: str) -> bytes:
+        return subprocess.check_output(["git", *args], timeout=30)
+
+    base = git("merge-base", "--", base_ref, "HEAD").decode().strip()
+    sources = ci_sources(target)
+    if set(sources) != set(head["files_scanned"]):
+        raise ValueError("Report file set differs from the checked out CI sources")
+    scope = pathlib.Path(os.path.abspath(target))
+    prefix = (scope.parent if scope.is_file() else scope).relative_to(pathlib.Path.cwd())
+    with tempfile.TemporaryDirectory(prefix="solguard-profile-") as tmp:
+        root = pathlib.Path(tmp)
+        (root / ".git").mkdir()  # stop both engines at this repository boundary
+        for entry in git("ls-tree", "-rz", base).split(b"\0"):
+            if not entry:
+                continue
+            meta, name = entry.split(b"\t", 1)
+            if name.split(b"/")[-1] != b"Cargo.toml":
+                continue
+            mode, kind, oid = meta.split()
+            path = pathlib.Path(name.decode())
+            if (path.is_absolute() or ".." in path.parts or kind != b"blob"
+                    or mode not in (b"100644", b"100755")):
+                raise ValueError("Expected a regular Cargo.toml in the base revision")
+            dest = root / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(git("cat-file", "blob", oid.decode()))
+        for name, text in sources.items():
+            dest = root / prefix / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8")
+        engine = str(head.get("engine_used") or head.get("engine") or "python")
+        scan = audit_with_rust_engine if "rust" in engine.lower() else audit_anchor_project
+        return scan(sources, source_root=str(root / prefix))
+
+
 def build_pr_review_payload(
     report: Dict[str, Any],
     target_path: str = ".",
     changed_lines: Optional[Dict[str, Set[int]]] = None,
     fail_on: str = "high",
     max_inline_comments: int = 25,
+    base_profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Build GitHub Pull Request Review API payload (summary body + inline comments)."""
     counts = report.get("counts", {})
@@ -141,6 +199,7 @@ def build_pr_review_payload(
     threshold = {"none": 99, "critical": 4, "high": 3, "medium": 2}.get(fail_on.lower(), 3)
     scoped = []
     inline_comments: List[Dict[str, Any]] = []
+    cargo_changed = _cargo_changed(changed_lines)
     source_cache: Dict[str, str] = {}
     for f in findings:
         raw_file = str(f.get("file") or report.get("filename") or "lib.rs")
@@ -275,17 +334,31 @@ def build_pr_review_payload(
             loc["line"] in changed_lines.get(_normalize_rel(target_path, loc["file"]), set())
             for loc in locations
         )
-    changed_blocker = (bool(scoped_suppressed) and fail_on != "none") or any(
-        SEV_RANK.get(str(f.get("severity", "")).upper(), 0) >= threshold for f in scoped
+    # Profile changes can expose HIGH findings or suppress them on unchanged lines.
+    # Keep these out of inline comments, which GitHub permits only on the diff.
+    profile_findings = []
+    profile_suppressed = []
+    unknown_profile = cargo_changed and (base_profile is None or scan_incomplete(base_profile))
+    if unknown_profile:
+        warnings.append("REVIEW — Cannot compare Cargo profiles. Run with --base-ref and complete sources.")
+    elif cargo_changed and base_profile is not None:
+        old = {(f["file"], f["line"]) for f in base_profile["findings"] if f["rule_id"] == "SOL-003"}
+        hidden = {(f["file"], f["line"]) for f in base_profile.get("sol003_suppressed_locations", [])}
+        profile_findings = [f for f in findings if f["rule_id"] == "SOL-003"
+                            and (f["file"], f["line"]) not in old and f not in scoped]
+        profile_suppressed = [loc for loc in locations if (loc["file"], loc["line"]) not in hidden]
+    changed_blocker = (bool(scoped_suppressed or profile_suppressed) and fail_on != "none") or any(
+        SEV_RANK.get(str(f.get("severity", "")).upper(), 0) >= threshold for f in scoped + profile_findings
     )
-    has_blocking = changed_blocker or ((scan_incomplete(report) or missing_locations) and fail_on != "none")
+    incomplete = scan_incomplete(report) or missing_locations or unknown_profile
+    has_blocking = changed_blocker or (incomplete and fail_on != "none")
     event = "REQUEST_CHANGES" if changed_blocker else "COMMENT"
     if has_blocking:
         status_badge = "❌ Action Required"
     elif warnings:
         status_badge = "⚠️ Review required"
     elif findings:
-        status_badge = "⚠️ Advisories" if scoped else "No findings on changed lines"
+        status_badge = "⚠️ Advisories" if scoped or profile_findings else "No findings on changed lines"
     else:
         status_badge = "✅ Clean Pass"
 
@@ -309,14 +382,22 @@ def build_pr_review_payload(
         if suppressed:
             summary_lines.append("**Suppressed locations unavailable.**" if missing_locations else
                                  f"**Suppressed on changed lines:** {scoped_suppressed}")
-    if scoped:
+        if cargo_changed and not unknown_profile:
+            summary_lines.append(
+                f"**Cargo profile comparison** · {len(profile_findings)} newly visible SOL-003 outside "
+                f"the Rust diff · {len(profile_suppressed)} newly suppressed."
+            )
+            for loc in profile_suppressed[:30]:
+                path = _normalize_rel(target_path, loc["file"])
+                summary_lines.append(f"- SOL-003 suppressed at `{path}:{loc['line']}`")
+    if scoped or profile_findings:
         summary_lines.extend(
             [
                 "| Severity | Rule | Location | Issue |",
                 "|---|---|---|---|",
             ]
         )
-        for f in scoped[:30]:
+        for f in (profile_findings + scoped)[:30]:
             sev = str(f.get("severity", "MEDIUM")).upper()
             rel = _normalize_rel(target_path, str(f.get("file") or report.get("filename") or "lib.rs"))
             title = str(f.get("title", f.get("rule_id", ""))).replace("|", "\\|")
@@ -343,6 +424,8 @@ def build_pr_review_payload(
             "grade": grade,
             "total_findings": len(findings),
             "scoped_findings": len(scoped),
+            "cargo_new_findings": len(profile_findings),
+            "cargo_new_suppressions": len(profile_suppressed),
             "sol003_suppressed": suppressed,
             "scoped_sol003_suppressed": scoped_suppressed,
             "inline_comments_count": len(inline_comments),
@@ -399,6 +482,12 @@ def _valid_review_report(report: Any) -> bool:
         return False
     if any(not isinstance(name, str) or not name or pathlib.Path(name).is_absolute()
            or ".." in pathlib.Path(name).parts for name in files):
+        return False
+    for field in ("scope_warnings", "parse_warnings"):
+        warnings = report.get(field, [])
+        if not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings):
+            return False
+    if "repo" in report and not isinstance(report["repo"], dict):
         return False
     counts = dict.fromkeys(SEV_RANK, 0)
     for item in findings + locations:
@@ -467,19 +556,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("Error: invalid or incomplete SolGuard report.", file=sys.stderr)
         return 2
     changed_lines = None
+    base_profile = None
     try:
         if args.diff_file:
             changed_lines = parse_unified_diff_lines(pathlib.Path(args.diff_file).read_text(encoding="utf-8"))
         elif args.base_ref:
             changed_lines = parse_unified_diff_lines(get_git_diff(base_ref=args.base_ref))
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
-        print(f"Error reading PR diff: {exc}", file=sys.stderr)
+        if args.base_ref and _cargo_changed(changed_lines):
+            base_profile = _base_profile_report(args.base_ref, args.target, report)
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(f"Error reading PR diff or Cargo baseline: {exc}", file=sys.stderr)
         return 2
 
     payload = build_pr_review_payload(
         report,
         target_path=args.target,
         changed_lines=changed_lines,
+        base_profile=base_profile,
         fail_on=args.fail_on,
     )
 

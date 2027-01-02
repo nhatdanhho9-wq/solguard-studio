@@ -8,6 +8,7 @@ export interface DocumentAuditSnapshot {
   text: string;
   lineCount: number;
   auditedAt: number;
+  scanSeq?: number;
 }
 
 export type AuditStateStore = Map<string, DocumentAuditSnapshot>;

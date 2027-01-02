@@ -475,6 +475,14 @@
     font-family: var(--mono); font-size: 11px; color: var(--sol);
     background: #0B2019; border: 1px solid #1D4B3A; border-radius: 6px; padding: 3px 8px;
   }
+  .stale-banner {
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+    background: rgba(245, 158, 11, 0.12);
+    border-top: 1px solid rgba(245, 158, 11, 0.35);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+    color: var(--high); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
+  }
+  .stale-report { opacity: 0.72; transition: opacity 0.15s ease; }
   .cmd-box {
     background: #060A10; border: 1px solid var(--border); border-radius: 8px;
     padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; color: #C9DBF2;
@@ -694,22 +702,23 @@
       </div>
       <div class="input-row repo-fields">
         <label for="ghUrl">Public GitHub repository
-          <input class="txt" id="ghUrl" value="paxosglobal/solana-programs" placeholder="owner/repo or GitHub URL" />
+          <input class="txt" id="ghUrl" value="paxosglobal/solana-programs" placeholder="owner/repo or GitHub URL" oninput="onGithubInputChange()" />
         </label>
         <label for="ghSubdir">Subdirectory filter (optional)
-          <input class="txt" id="ghSubdir" value="programs" placeholder="Entire repository" />
+          <input class="txt" id="ghSubdir" value="programs" placeholder="Entire repository" oninput="onGithubInputChange()" />
         </label>
         <label for="ghBranch">Branch (optional)
-          <input class="txt" id="ghBranch" placeholder="Default branch" />
+          <input class="txt" id="ghBranch" placeholder="Default branch" oninput="onGithubInputChange()" />
         </label>
         <label for="ghEngine">Audit engine
-          <select class="sel" id="ghEngine" onchange="updateEngineHeaderPill()">
+          <select class="sel" id="ghEngine" onchange="onGithubInputChange()">
             <option value="rust-syn">Rust syn 2.0 AST (13 rules)</option>
             <option value="python">Python stdlib (13 rules)</option>
           </select>
         </label>
         <button type="button" class="btn primary" id="btnAuditGithub" onclick="runGithubAudit()">Clone &amp; Audit Repo</button>
       </div>
+      <div id="ghAuditChanged" class="stale-banner hidden" role="status"></div>
       <div class="kpi-grid hidden" id="ghSummaryGrid"></div>
       <div id="ghToolbar" class="card-head hidden" style="background:#0B111B">
         <span id="ghStatusMsg" style="font-family:var(--mono);font-size:12px;color:var(--muted)"></span>
@@ -1031,7 +1040,29 @@ function updateEngineHeaderPill() {
   const github = !document.getElementById('panel-github').classList.contains('hidden');
   const report = github ? LAST_GITHUB_REPORT : LAST_AUDIT_REPORT;
   const selected = github ? document.getElementById('ghEngine').value : ACTIVE_ENGINE;
-  if (selected === 'rust-syn' && report && !isRustReport(report)) {
+  if (github && report) {
+    const reportRust = isRustReport(report);
+    const requestedEngine = report.requestInputs ? report.requestInputs.engine : selected;
+    if (selected !== requestedEngine) {
+      const reportLabel = reportRust ? 'Rust syn 2.0 AST' : 'Python stdlib';
+      const pendingLabel = selected === 'rust-syn' ? 'Rust' : 'Python';
+      rustPill.innerHTML = `<span class="dot ${reportRust ? 'violet' : ''}"></span>Report: ${reportLabel} (re-audit for ${pendingLabel})`;
+      return;
+    }
+    if (requestedEngine === 'rust-syn' && !reportRust) {
+      rustPill.innerHTML = '<span class="dot"></span>Active: Python stdlib (fallback)';
+      return;
+    }
+    if (reportRust) {
+      rustPill.innerHTML = `<span class="dot violet"></span>Active: Rust syn 2.0 AST (${RUST_RULES_COUNT} rules)`;
+    } else if (RUST_ENGINE_AVAILABLE) {
+      rustPill.innerHTML = `<span class="dot"></span>Active: Python stdlib (Rust AST ready)`;
+    } else {
+      rustPill.innerHTML = `<span class="dot muted"></span>Active: Python stdlib (13 rules)`;
+    }
+    return;
+  }
+  if (!github && report && (report.requestedEngine || selected) === 'rust-syn' && !isRustReport(report)) {
     rustPill.innerHTML = '<span class="dot"></span>Active: Python stdlib (fallback)';
     return;
   }
@@ -1655,6 +1686,9 @@ function auditWarnings(report) {
     const reason = report.repo.scope_warnings?.join(' ') || 'Some repository files were skipped.';
     warnings.push('Partial audit. ' + reason + ' Scan the full checkout locally.');
   }
+  if (report.scope_warnings?.length) {
+    warnings.push('Review required. ' + report.scope_warnings.join(' '));
+  }
   if (report.parse_warnings?.length) {
     warnings.push('Partial audit. Rust parsing warnings: ' + report.parse_warnings.length + '. Check syntax and rerun.');
   }
@@ -1679,7 +1713,8 @@ async function readAudit(response) {
       !validCount(report.lines_scanned) || !validCount(report.security_score) || report.security_score > 100 ||
       !validCount(report.sol003_suppressed ?? 0) || !report.grade ||
       typeof report.engine_used !== 'string' || !report.engine_used ||
-      (report.parse_warnings !== undefined && !Array.isArray(report.parse_warnings))) {
+      (report.parse_warnings !== undefined && (!Array.isArray(report.parse_warnings) || !report.parse_warnings.every(w => typeof w === 'string'))) ||
+      (report.scope_warnings !== undefined && (!Array.isArray(report.scope_warnings) || !report.scope_warnings.every(w => typeof w === 'string')))) {
     throw new Error('Incomplete audit response. Run the audit again.');
   }
   return report;
@@ -1725,7 +1760,7 @@ async function runAudit() {
     if (scanned.size !== files.length || files.some(f => !scanned.has(f.filename))) {
       throw new Error('File list does not match the request. Run the audit again.');
     }
-    LAST_AUDIT_REPORT = {...report, requestId, file_sources: Object.fromEntries(files.map(f => [f.filename, f.source]))};
+    LAST_AUDIT_REPORT = {...report, requestId, requestedEngine: engine, file_sources: Object.fromEntries(files.map(f => [f.filename, f.source]))};
     showAudit(LAST_AUDIT_REPORT);
     updateEngineHeaderPill();
     updateAuditChanged();
@@ -1763,14 +1798,14 @@ function showAudit(d) {
 async function exportMarkdownReport(github = false) {
   const current = () => github ? LAST_GITHUB_REPORT : LAST_AUDIT_REPORT;
   const snapshot = current();
-  if (!snapshot) return;
+  if (!snapshot || (github && isGithubReportStale())) return;
   const btn = document.getElementById(github ? 'btnExportGhMd' : 'btnExportMarkdown');
   const status = document.getElementById(github ? 'ghExportStatus' : 'exportStatus');
   btn.disabled = true;
   status.classList.add('hidden');
   try {
     // Send only the scanned report. Markdown needs neither full source nor the graph.
-    const {file_sources, account_graph, requestId, ...report} = snapshot;
+    const {file_sources, account_graph, requestId, requestInputs, requestedEngine, ...report} = snapshot;
     const r = await fetch('/api/export-markdown', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -1778,7 +1813,7 @@ async function exportMarkdownReport(github = false) {
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const blob = await r.blob();
-    if (snapshot !== current()) return;
+    if (snapshot !== current() || (github && isGithubReportStale())) return;
     if (!blob.size || !blob.type.startsWith('text/markdown')) throw new Error('Invalid Markdown response.');
     const disp = r.headers.get('Content-Disposition') || '';
     const a = document.createElement('a');
@@ -1791,25 +1826,72 @@ async function exportMarkdownReport(github = false) {
     btn.dataset.lastExport = a.download;
     status.textContent = `Exported ${a.download} (${blob.size.toLocaleString()} B)`;
   } catch (error) {
-    if (snapshot === current()) status.textContent = 'Export failed. ' + error.message;
+    if (snapshot === current() && !(github && isGithubReportStale())) status.textContent = 'Export failed. ' + error.message;
   } finally {
     if (snapshot === current()) {
-      btn.disabled = false;
-      status.classList.remove('hidden');
+      const stale = Boolean(github && isGithubReportStale());
+      btn.disabled = stale;
+      if (!stale) status.classList.remove('hidden');
     }
   }
 }
 
 /* ==================== TAB 2: LIVE GITHUB REPO AUDITOR ==================== */
+function getCurrentGithubInputs() {
+  return {
+    url: document.getElementById('ghUrl').value.trim(),
+    subdir: document.getElementById('ghSubdir').value.trim(),
+    branch: document.getElementById('ghBranch').value.trim(),
+    engine: document.getElementById('ghEngine').value,
+  };
+}
+
+function isGithubReportStale() {
+  if (!LAST_GITHUB_REPORT || !LAST_GITHUB_REPORT.requestInputs) return false;
+  const cur = getCurrentGithubInputs();
+  const prev = LAST_GITHUB_REPORT.requestInputs;
+  return cur.url !== prev.url || cur.subdir !== prev.subdir || cur.branch !== prev.branch || cur.engine !== prev.engine;
+}
+
+function updateGithubChanged() {
+  const banner = document.getElementById('ghAuditChanged');
+  const exportBtn = document.getElementById('btnExportGhMd');
+  const exportStatus = document.getElementById('ghExportStatus');
+  const grid = document.getElementById('ghSummaryGrid');
+  const list = document.getElementById('ghFindingsList');
+  if (!banner || !exportBtn) return;
+  const stale = isGithubReportStale();
+  banner.classList.toggle('hidden', !stale);
+  if (grid) grid.classList.toggle('stale-report', stale);
+  if (list) list.classList.toggle('stale-report', stale);
+  if (stale) {
+    const prev = LAST_GITHUB_REPORT.requestInputs;
+    const prevEngine = LAST_GITHUB_REPORT.engine_used || prev.engine;
+    const prevRepo = (LAST_GITHUB_REPORT.repo && LAST_GITHUB_REPORT.repo.slug) || prev.url;
+    banner.textContent = `Inputs changed since last audit (${prevRepo} · ${prevEngine}). Displayed report is stale and Export is disabled — click Clone & Audit Repo to audit the updated target.`;
+    exportBtn.disabled = true;
+    exportBtn.title = 'Inputs changed — click Clone & Audit Repo before exporting';
+    if (exportStatus) exportStatus.classList.add('hidden');
+  } else {
+    banner.textContent = '';
+    exportBtn.disabled = !LAST_GITHUB_REPORT;
+    exportBtn.title = '';
+  }
+}
+
+function onGithubInputChange() {
+  updateGithubChanged();
+  updateEngineHeaderPill();
+}
+
 async function runGithubAudit() {
   const requestId = ++githubRequest;
   LAST_GITHUB_REPORT = null;
+  updateGithubChanged();
   updateEngineHeaderPill();
   document.getElementById('ghExportStatus').classList.add('hidden');
-  const url = document.getElementById('ghUrl').value.trim();
-  const subdir = document.getElementById('ghSubdir').value.trim();
-  const branch = document.getElementById('ghBranch').value.trim();
-  const engine = document.getElementById('ghEngine').value;
+  const requestInputs = getCurrentGithubInputs();
+  const { url, subdir, branch, engine } = requestInputs;
   const btn = document.getElementById('btnAuditGithub');
   const grid = document.getElementById('ghSummaryGrid');
   const toolbar = document.getElementById('ghToolbar');
@@ -1864,9 +1946,9 @@ async function runGithubAudit() {
     toolbar.classList.remove('hidden');
     document.getElementById('ghStatusMsg').textContent = `Engine: ${d.engine_used} · Branch: ${repo.branch || 'default'} · CRITICAL ${d.counts.CRITICAL || 0} · HIGH ${d.counts.HIGH || 0} · MEDIUM ${d.counts.MEDIUM || 0}`;
     renderFindingsInto('ghFindingsList', d, 'gh');
-    LAST_GITHUB_REPORT = d;
+    LAST_GITHUB_REPORT = { ...d, requestInputs };
+    updateGithubChanged();
     updateEngineHeaderPill();
-    document.getElementById('btnExportGhMd').disabled = false;
   } catch (e) {
     if (requestId !== githubRequest) return;
     grid.classList.add('hidden');

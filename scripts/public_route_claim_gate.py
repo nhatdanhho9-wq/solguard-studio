@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 
@@ -98,6 +99,154 @@ def status_of(row: dict) -> int | None:
     return None
 
 
+_CURL_FILE = "public-routes-curl.json"
+_SHA_PREFIX = re.compile(r"(?<![0-9a-f])([0-9a-f]{12,64})(?![0-9a-f])")
+_UTC_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+_LIVE_SHA = re.compile(
+    r"live host (?:still )?serves `([0-9a-f]{8,64})`(?: \(([0-9,]+) bytes\))?",
+    re.IGNORECASE,
+)
+_LIVE_SENTENCE = re.compile(
+    r"The live host (?:still )?serves `[0-9a-f]{8,64}` \([0-9,]+ bytes\)\."
+)
+_HISTORICAL = ("SUPERSEDED", "overwritten", "đã ghi đè", "không còn", "body-less", "unbodied")
+
+
+def line_is_historical(line: str) -> bool:
+    lowered = line.lower()
+    return any(token.lower() in lowered for token in _HISTORICAL)
+
+
+def resolve_sibling(log_path: Path, rel: object) -> Path | None:
+    """Resolve a transcript sidecar. Reject absolute paths and any '..' segment."""
+    if not isinstance(rel, str) or not rel or rel.startswith(("/", "\\")) or "\\" in rel:
+        return None
+    parts = Path(rel).parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return None
+    root = log_path.parent.resolve()
+    path = (root / rel).resolve()
+    if path != root and root not in path.parents:
+        return None
+    return path
+
+
+def header_status(text: str) -> int | None:
+    found = None
+    for line in text.splitlines():
+        match = re.match(r"HTTP/\d+(?:\.\d+)?\s+(\d{3})\b", line.strip())
+        if match:
+            found = int(match.group(1))
+    return found
+
+
+def content_length_ok(header_text: str, size: int) -> bool:
+    """Decompressed curl bodies disagree with Content-Length. Check only the raw block."""
+    blocks = [block for block in re.split(r"\r?\n\r?\n", header_text.strip()) if block.strip()]
+    text = blocks[-1] if blocks else header_text
+    if re.search(r"(?im)^content-encoding:", text):
+        return True
+    length = None
+    for line in text.splitlines():
+        match = re.match(r"(?i)content-length:\s*(\d+)\s*$", line.strip())
+        if match:
+            length = int(match.group(1))
+    return True if length is None else length == size
+
+
+def argv_is_curl(doc: dict, row: dict) -> bool:
+    argv = row.get("argv") if isinstance(row.get("argv"), list) else doc.get("argv")
+    if not isinstance(argv, list) or len(argv) < 2 or not all(isinstance(item, str) for item in argv):
+        return False
+    return Path(argv[0]).name == "curl" and "--compressed" in argv
+
+
+def transcript_proves(log_path: Path, doc: dict, row: dict, label: str, route: str, sha: str, status: int | None) -> bool:
+    """True only when argv, headers, and sha256(body) agree. A hash-only row proves nothing."""
+    if "body_file" not in row and "header_file" not in row and "argv" not in row:
+        return False
+    body_path = resolve_sibling(log_path, row.get("body_file"))
+    header_path = resolve_sibling(log_path, row.get("header_file"))
+    if body_path is None or not body_path.is_file():
+        raise ValueError(f"{label} {route} body_file is missing")
+    if header_path is None or not header_path.is_file():
+        raise ValueError(f"{label} {route} header_file is missing")
+    blob = body_path.read_bytes()
+    actual = hashlib.sha256(blob).hexdigest()
+    if actual != sha:
+        raise ValueError(f"{label} {route} body sha256 {actual[:12]} != remote {sha[:12]}")
+    remote_bytes = row.get("remote_bytes", row.get("bytes"))
+    if isinstance(remote_bytes, int) and remote_bytes != len(blob):
+        raise ValueError(f"{label} {route} body length {len(blob)} != {remote_bytes}")
+    if not argv_is_curl(doc, row):
+        raise ValueError(f"{label} {route} body transcript argv is not curl --compressed")
+    header_text = header_path.read_text(encoding="utf-8", errors="replace")
+    observed = header_status(header_text)
+    if observed != status:
+        raise ValueError(f"{label} {route} header HTTP {observed} != status {status}")
+    if not content_length_ok(header_text, len(blob)):
+        raise ValueError(f"{label} {route} content-length does not match the body")
+    return status == 200
+
+
+def check_canonical_docs(docs: list[Path], claims: list[tuple[Path, dict]]) -> list[str]:
+    """Fail when README.md, evidence/README.md, or PROJECT_BRAIN.md cites another live SHA."""
+    errors: list[str] = []
+    allowed: list[str] = []
+    by_bytes: dict[int, str] = {}
+    claim_times: list[str] = []
+    for path, doc in claims:
+        try:
+            claim_times.append(doc_time(doc, str(path)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        for row in rows_of(doc) or []:
+            if not isinstance(row, dict):
+                continue
+            try:
+                sha = remote_sha(row, str(path))
+            except ValueError:
+                continue
+            allowed.append(sha)
+            if type(row.get("bytes")) is int:
+                by_bytes[row["bytes"]] = sha
+    if not allowed:
+        return errors
+    for path in docs:
+        if not path.is_file():
+            errors.append(f"missing canonical doc {path}")
+            continue
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line_is_historical(line):
+                continue
+            live = _LIVE_SHA.search(line)
+            if live:
+                prefix, nbytes = live.group(1), live.group(2)
+                if nbytes is not None:
+                    size = int(nbytes.replace(",", ""))
+                    expected = by_bytes.get(size)
+                    if expected is None or not expected.startswith(prefix):
+                        errors.append(
+                            f"{path}:{lineno} cites live SHA {prefix} for {size} bytes, claim does not"
+                        )
+                elif not any(sha.startswith(prefix) for sha in allowed):
+                    errors.append(f"{path}:{lineno} cites live SHA {prefix}, claim does not")
+            if _CURL_FILE not in line:
+                continue
+            for stamp in _UTC_STAMP.findall(line):
+                if stamp not in claim_times:
+                    errors.append(
+                        f"{path}:{lineno} binds {_CURL_FILE} to {stamp}, claim time is {claim_times[0]}"
+                    )
+            for prefix in _SHA_PREFIX.findall(line):
+                if not any(sha.startswith(prefix) for sha in allowed):
+                    errors.append(
+                        f"{path}:{lineno} cites {prefix} for {_CURL_FILE}, claim live SHA differs"
+                    )
+    return errors
+
+
 def load_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -143,8 +292,30 @@ def collect_logs(paths: list[Path], folders: list[Path], claims: set[Path]) -> t
     return found, errors
 
 
+def check_capture(path: Path, claim: dict, log_path: Path, log: dict) -> None:
+    """The named measurement must describe both sides of the comparison, including mismatches."""
+    if path.resolve() == log_path.resolve() or not is_curl_log(log):
+        raise ValueError("Claim requires an independent curl transcript")
+    if doc_time(claim, str(path)) != doc_time(log, str(log_path)) or claim.get("origin") != log.get("origin"):
+        raise ValueError("Claim and transcript differ in time or origin")
+    rows = rows_of(log) or []
+    measured = {row["route"]: row for row in rows if isinstance(row, dict) and "route" in row}
+    if len(measured) != len(rows) or len(rows) != len(claim["responses"]):
+        raise ValueError("Missing or duplicate transcript routes")
+    for row in claim["responses"]:
+        route = row["route"]
+        capture = measured.get(route)
+        if not capture or any(capture.get(k) != row.get(v) for k, v in (
+            ("remote_sha256", "sha256"), ("local_sha256", "local_sha256"),
+            ("remote_bytes", "bytes"), ("local_bytes", "local_bytes"), ("status", "http"),
+        )) or bool_field(capture, route) != bool_field(row, route):
+            raise ValueError(f"{route} differs from the named capture. Rerun curl on the current checkout.")
+        if not transcript_proves(log_path, log, capture, str(log_path), route, row["sha256"], row["http"]):
+            raise ValueError(f"{route} lacks a successful body-backed transcript")
+
+
 def evaluate(claim_paths: list[Path], log_paths: list[Path], log_dirs: list[Path] | None = None,
-             assets: dict[str, Path] | None = None) -> dict:
+             assets: dict[str, Path] | None = None, docs: list[Path] | None = None) -> dict:
     report: dict = {"ok": False, "errors": [], "routes": [], "ignored_logs": []}
     claims = []
     claim_ids: set[Path] = set()
@@ -177,8 +348,12 @@ def evaluate(claim_paths: list[Path], log_paths: list[Path], log_dirs: list[Path
                 if matched and status not in (None, 200):
                     raise ValueError(f"{label} {route} match true with HTTP {status}")
                 local = digest(row["local_sha256"], f"{label} {route} local") if "local_sha256" in row else None
+                proved = transcript_proves(path, doc, row, label, route, sha, status) if matched else False
+                if not matched and ("body_file" in row or "header_file" in row or "argv" in row):
+                    transcript_proves(path, doc, row, label, route, sha, status)
                 parsed_rows.append({
-                    "route": route, "match": matched, "sha256": sha, "status": status, "local_sha256": local,
+                    "route": route, "match": matched, "sha256": sha, "status": status,
+                    "local_sha256": local, "body_proved": proved,
                 })
             parsed_logs.append({"path": label, "when": when, "rows": parsed_rows})
         except ValueError as exc:
@@ -229,9 +404,9 @@ def evaluate(claim_paths: list[Path], log_paths: list[Path], log_dirs: list[Path
                     if last_false is not None and not log["when"] > last_false:
                         continue
                     for logged in log["rows"]:
-                        if logged["route"] != route or not logged["match"]:
+                        if logged["route"] != route or not logged["match"] or not logged["body_proved"]:
                             continue
-                        if logged["status"] not in (None, 200) or logged["sha256"] != sha:
+                        if logged["status"] != 200 or logged["sha256"] != sha:
                             continue
                         if local is not None and logged["local_sha256"] not in (None, local):
                             continue
@@ -249,8 +424,15 @@ def evaluate(claim_paths: list[Path], log_paths: list[Path], log_dirs: list[Path
                     "proof_at": proof["when"].strftime("%Y-%m-%dT%H:%M:%SZ") if proof else None,
                     "last_false_at": last_false.strftime("%Y-%m-%dT%H:%M:%SZ") if last_false else None,
                 })
-        except ValueError as exc:
+            if "transcript" in doc:
+                source = resolve_sibling(path, doc["transcript"])
+                if source is None:
+                    raise ValueError("Invalid claim transcript path")
+                check_capture(path, doc, source, load_json(source))
+        except (ValueError, OSError, TypeError, KeyError) as exc:
             report["errors"].append(str(exc))
+    if docs:
+        report["errors"].extend(check_canonical_docs(docs, claims))
     report["ok"] = not report["errors"]
     return report
 
@@ -340,17 +522,32 @@ def self_test() -> None:
         asset = tmp / "index.html"
         asset.write_bytes(b"solg")
         asset_sha = hashlib.sha256(b"solg").hexdigest()
+        (tmp / "rooted.body").write_bytes(b"solg")
+        (tmp / "rooted.headers").write_text("HTTP/2 200 \n", encoding="utf-8")
+        curl_argv = ["curl", "--silent", "--show-error", "--compressed", "--output", "rooted.body",
+                     "--dump-header", "rooted.headers", "https://example.test/"]
         rooted = _write(tmp, "rooted.json", {
             "utc": "2027-01-02T06:04:26Z",
             "responses": [{
                 "route": "/", "http": 200, "matches_local": True,
-                "sha256": asset_sha, "local_sha256": asset_sha,
+                "sha256": asset_sha, "local_sha256": asset_sha, "bytes": 4,
             }],
         })
         rooted_log = _write(tmp, "rooted-log.json", {
             "measured_at": "2027-01-02T06:05:00Z",
             "method": "curl --compressed",
-            "routes": [{"route": "/", "match": True, "remote_sha256": asset_sha, "local_sha256": asset_sha, "status": 200}],
+            "routes": [{
+                "route": "/", "match": True, "remote_sha256": asset_sha, "local_sha256": asset_sha,
+                "status": 200, "remote_bytes": 4, "body_file": "rooted.body",
+                "header_file": "rooted.headers", "argv": curl_argv,
+            }],
+        })
+        backed_claim = _write(tmp, "backed-claim.json", {
+            "utc": "2027-01-02T06:04:26Z",
+            "responses": [{
+                "route": "/", "http": 200, "matches_local": True,
+                "sha256": asset_sha, "local_sha256": asset_sha, "bytes": 4,
+            }],
         })
         checks = (
             (False, evaluate([claim], [])),
@@ -361,7 +558,8 @@ def self_test() -> None:
             (False, evaluate([claim], [false_log, denied])),
             (False, evaluate([claim], [broken])),
             (False, evaluate([self_claim], [self_claim])),
-            (True, evaluate([claim], [false_log, good])),
+            (False, evaluate([claim], [false_log, good])),
+            (True, evaluate([backed_claim], [false_log, rooted_log])),
             (True, evaluate([honest], [])),
             (False, evaluate([claim], [], [junk_dir])),
             (True, evaluate([rooted], [rooted_log], assets={"/": asset})),
@@ -376,18 +574,121 @@ def self_test() -> None:
                 "sha256": sha_a, "local_sha256": sha_a,
             }],
         })
-        if evaluate([drifted], [good], assets={"/": asset})["ok"]:
+        if evaluate([drifted], [rooted_log], assets={"/": asset})["ok"]:
             raise SystemExit("file hash drift was accepted")
         later_false = _write(tmp, "later-false.json", {
             "measured_at": "2027-01-02T06:30:00Z",
             "method": "curl --compressed",
-            "routes": [{"route": "/", "match": False, "remote_sha256": sha_b, "local_sha256": sha_a, "status": 200}],
+            "routes": [{"route": "/", "match": False, "remote_sha256": sha_b, "local_sha256": asset_sha, "status": 200}],
         })
-        if evaluate([claim], [good, later_false])["ok"] or evaluate([claim], [later_false, good])["ok"]:
+        if evaluate([backed_claim], [rooted_log, later_false])["ok"] or evaluate([backed_claim], [later_false, rooted_log])["ok"]:
             raise SystemExit("a newer curl mismatch did not invalidate the earlier match")
         empty = _write(tmp, "empty.json", {"utc": "2027-01-02T06:00:00Z", "responses": []})
         if evaluate([empty], [])["ok"]:
             raise SystemExit("empty claim was accepted")
+        (tmp / "lie.body").write_bytes(b"solg")
+        (tmp / "lie.headers").write_text("HTTP/2 200 \ncontent-length: 1\n", encoding="utf-8")
+        lie = _write(tmp, "lie.json", {
+            "measured_at": "2027-01-02T06:06:00Z",
+            "method": "curl --compressed",
+            "routes": [{
+                "route": "/", "match": True, "remote_sha256": asset_sha, "status": 200, "remote_bytes": 4,
+                "body_file": "lie.body", "header_file": "lie.headers", "argv": curl_argv,
+            }],
+        })
+        if evaluate([backed_claim], [lie])["ok"]:
+            raise SystemExit("content-length mismatch was accepted")
+        (tmp / "zstd.headers").write_text("HTTP/2 200 \ncontent-encoding: zstd\ncontent-length: 1\n", encoding="utf-8")
+        zstd = _write(tmp, "zstd.json", {
+            "measured_at": "2027-01-02T06:06:30Z",
+            "method": "curl --compressed",
+            "routes": [{
+                "route": "/", "match": True, "remote_sha256": asset_sha, "local_sha256": asset_sha,
+                "status": 200, "remote_bytes": 4, "body_file": "rooted.body", "header_file": "zstd.headers",
+                "argv": curl_argv,
+            }],
+        })
+        if not evaluate([backed_claim], [false_log, zstd])["ok"]:
+            raise SystemExit("decoded content-encoding body was rejected")
+        (tmp / "deny.headers").write_text("HTTP/2 403 \n", encoding="utf-8")
+        denied_body = _write(tmp, "denied-body.json", {
+            "measured_at": "2027-01-02T06:07:00Z",
+            "method": "curl --compressed",
+            "routes": [{
+                "route": "/", "match": True, "remote_sha256": asset_sha, "status": 200, "remote_bytes": 4,
+                "body_file": "rooted.body", "header_file": "deny.headers", "argv": curl_argv,
+            }],
+        })
+        if evaluate([backed_claim], [denied_body])["ok"]:
+            raise SystemExit("header status 403 was accepted as HTTP 200")
+        escaped = _write(tmp, "escaped.json", {
+            "measured_at": "2027-01-02T06:08:00Z",
+            "method": "curl --compressed",
+            "routes": [{
+                "route": "/", "match": True, "remote_sha256": asset_sha, "status": 200,
+                "body_file": "../rooted.body", "header_file": "rooted.headers", "argv": curl_argv,
+            }],
+        })
+        if evaluate([backed_claim], [escaped])["ok"]:
+            raise SystemExit("path traversal body_file was accepted")
+        plain_argv = _write(tmp, "plain-argv.json", {
+            "measured_at": "2027-01-02T06:08:30Z",
+            "method": "curl --compressed",
+            "routes": [{
+                "route": "/", "match": True, "remote_sha256": asset_sha, "status": 200, "remote_bytes": 4,
+                "body_file": "rooted.body", "header_file": "rooted.headers",
+                "argv": ["curl", "--silent", "https://example.test/"],
+            }],
+        })
+        if evaluate([backed_claim], [plain_argv])["ok"]:
+            raise SystemExit("argv without --compressed was accepted")
+        (tmp / "false.body").write_bytes(b"xxxx")
+        (tmp / "false.headers").write_text("HTTP/2 200 \n", encoding="utf-8")
+        false_body = _write(tmp, "false-body.json", {
+            "measured_at": "2027-01-02T06:09:00Z",
+            "method": "curl --compressed",
+            "routes": [{
+                "route": "/", "match": False, "remote_sha256": sha_b, "status": 200, "remote_bytes": 4,
+                "body_file": "false.body", "header_file": "false.headers", "argv": curl_argv,
+            }],
+        })
+        if evaluate([honest], [false_body])["ok"]:
+            raise SystemExit("match false body hash was not checked")
+        readme = tmp / "README.md"
+        readme.write_text(
+            "The live host still serves `" + ("b" * 12) + "` (67,469 bytes).\n",
+            encoding="utf-8",
+        )
+        if evaluate([backed_claim], [rooted_log], docs=[readme])["ok"]:
+            raise SystemExit("canonical sentence cited a different live SHA")
+        readme.write_text(
+            f"The live host serves `{asset_sha[:12]}` (4 bytes).\n"
+            f"Transcript evidence/public-routes-curl.json at 2027-01-02T06:29:16Z `{asset_sha[:12]}`.\n",
+            encoding="utf-8",
+        )
+        if evaluate([backed_claim], [rooted_log], docs=[readme])["ok"]:
+            raise SystemExit("stale transcript timestamp was accepted")
+        readme.write_text(
+            f"The live host serves `{asset_sha[:12]}` (4 bytes).\n"
+            f"Transcript evidence/public-routes-curl.json at 2027-01-02T06:04:26Z `{asset_sha[:12]}`.\n"
+            f"[SUPERSEDED] evidence/public-routes-curl.json at 2027-01-02T05:19:17Z served `{'c' * 12}`.\n",
+            encoding="utf-8",
+        )
+        aligned = evaluate([backed_claim], [rooted_log], docs=[readme])
+        if not aligned["ok"]:
+            raise SystemExit(json.dumps(aligned, ensure_ascii=False))
+        readme.write_text(
+            f"The live host still serves `{sha_a[:12]}` (4 bytes).\n",
+            encoding="utf-8",
+        )
+        if evaluate([honest], [], docs=[readme])["ok"]:
+            raise SystemExit("false claim accepted the checkout SHA as the live SHA")
+        readme.write_text(
+            f"The live host still serves `{sha_b[:12]}` (3 bytes).\n",
+            encoding="utf-8",
+        )
+        if not evaluate([honest], [], docs=[readme])["ok"]:
+            raise SystemExit("honest live SHA sentence was rejected")
     print("SELF_TEST_OK")
 
 
@@ -402,14 +703,17 @@ ASSETS = (
 def _readme_paragraph(claim: dict) -> str:
     rows = claim["responses"]
     utc = claim["utc"]
-    transcript = "[transcript](evidence/public-routes-curl.json)"
+    transcript = f"[transcript](evidence/{claim['transcript']})"
     if all(row["matches_local"] for row in rows):
-        bits = ", ".join(f"`{row['route']}` `{row['sha256'][:12]}`" for row in rows)
+        bits = ", ".join(
+            f"`{row['route']}` `{row['sha256'][:12]}` ({row['bytes']:,} bytes)" for row in rows
+        )
         return (
             f"The [public route capture](evidence/public-routes.json) at {utc} "
-            f"used `curl --compressed` ({transcript}) and is `matches_local: true`: {bits}."
+            f"used `curl --compressed` ({transcript}). All routes match this checkout "
+            f"(`matches_local: true`). The response hashes and sizes were {bits}."
         )
-    drifted = "; ".join(
+    drifted = ", ".join(
         f"`{row['route']}` `{row['sha256'][:12]}` ({row['bytes']:,} bytes)"
         for row in rows if not row["matches_local"]
     )
@@ -420,8 +724,8 @@ def _readme_paragraph(claim: dict) -> str:
     github = f" GitHub `{commit[:12]}` matches the live host." if commit else ""
     return (
         f"The [public route capture](evidence/public-routes.json) at {utc} "
-        f"used `curl --compressed` ({transcript}) and is `matches_local: false`. "
-        f"Live bytes differ on {drifted}. Still equal on {held}.{github}"
+        f"used `curl --compressed` ({transcript}). The live host differs from this checkout "
+        f"(`matches_local: false`) on {drifted}. Matching routes include {held}.{github}"
     )
 
 
@@ -436,6 +740,10 @@ def _replace_paragraph(path: Path, prefix: str, paragraph: str) -> None:
 
 def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | None,
                 evidence_readme: Path | None, github_commit: str) -> dict:
+    if claim_path.exists():
+        previous = load_json(claim_path)
+        if previous.get("immutable") or previous.get("body_backed") or "routes" in previous:
+            raise ValueError("Refusing to overwrite a measurement with a claim")
     log = load_json(log_path)
     if not is_curl_log(log):
         raise ValueError("refusing to stamp from a log that is not curl --compressed")
@@ -453,18 +761,28 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
         logged = logged_rows[route]
         blob = blobs[route]
         local_sha = before[route]
-        remote_sha = digest(logged["remote_sha256"], route)
+        remote = digest(logged["remote_sha256"], route)
+        if "body_file" in logged:
+            body_path = resolve_sibling(log_path, logged.get("body_file"))
+            if body_path is None or not body_path.is_file():
+                raise ValueError(f"{route} transcript body missing")
+            remote_blob = body_path.read_bytes()
+            if hashlib.sha256(remote_blob).hexdigest() != remote:
+                raise ValueError(f"{route} transcript body sha256 differs from remote_sha256")
+            if logged.get("remote_bytes") != len(remote_blob):
+                raise ValueError(f"{route} transcript body length differs")
+            remote = hashlib.sha256(remote_blob).hexdigest()
         status = status_of(logged)
         if status is None:
             raise ValueError(f"{route} log missing status")
-        matched = status == 200 and local_sha == remote_sha and len(blob) == logged["remote_bytes"]
+        matched = status == 200 and local_sha == remote and len(blob) == logged["remote_bytes"]
         item = {
             "route": route,
             "http": status,
             "bytes": logged["remote_bytes"],
             "local_bytes": len(blob),
             "matches_local": matched,
-            "sha256": remote_sha,
+            "sha256": remote,
             "local_sha256": local_sha,
         }
         if route in ("/", "/inspector") and b"/pitch" in blob:
@@ -476,7 +794,7 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
         "utc": log["measured_at"],
         "origin": log["origin"],
         "method": log["method"],
-        "transcript": log_path.name,
+        "transcript": log_path.resolve().relative_to(claim_path.parent.resolve()).as_posix(),
         "github_commit": github_commit,
         "health": {
             "route": "/api/health",
@@ -502,6 +820,7 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
         again = hashlib.sha256((root / rel).read_bytes()).hexdigest()
         if again != before[route]:
             raise ValueError(f"{rel} changed while stamping; rerun the curl log")
+    check_capture(claim_path, claim, log_path, log)
     text = json.dumps(claim, indent=2) + "\n"
     claim_path.write_text(text, encoding="utf-8")
     if readme is not None:
@@ -513,7 +832,8 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
         )
         paragraph = (
             "Public route telemetry in [public-routes.json](public-routes.json) records live HTTPS responses "
-            "(`curl --compressed`, transcript [public-routes-curl.json](public-routes-curl.json)), both remote and "
+            f"(`curl --compressed`, transcript [public-routes-curl.json]({claim['transcript']}), "
+            f"measured {log['measured_at']}), both remote and "
             "local SHA-256 digests, and live GPU readiness (`gpu_triage.ready: true` on **NVIDIA GeForce RTX 3060** "
             f"/ `Qwen/Qwen2.5-Coder-3B-Instruct`, `$0.00`). Live host bytes in that transcript: {live}. "
             "Checkout digests are the `local_sha256` fields."
@@ -523,7 +843,18 @@ def stamp_claim(root: Path, log_path: Path, claim_path: Path, readme: Path | Non
             "Public route telemetry in [public-routes.json](public-routes.json)",
             paragraph,
         )
+        _sync_live_sentence(evidence_readme, claim)
     return claim
+
+
+def _sync_live_sentence(path: Path, claim: dict) -> None:
+    vsix = next(row for row in claim["responses"] if str(row["route"]).endswith(".vsix"))
+    sentence = f"The live host serves `{vsix['sha256'][:12]}` ({vsix['bytes']:,} bytes)."
+    text = path.read_text(encoding="utf-8")
+    updated, count = _LIVE_SENTENCE.subn(sentence, text, count=1)
+    if count != 1:
+        raise ValueError(f"{path} expected one live-host SHA sentence, found {count}")
+    path.write_text(updated, encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -562,7 +893,13 @@ def main(argv: list[str] | None = None) -> int:
     if not args.claim:
         print(json.dumps({"ok": False, "errors": ["pass --claim"]}))
         return 1
-    report = evaluate(args.claim, args.log, args.log_dir, assets or None)
+    log_dirs = list(args.log_dir)
+    transcripts = args.root / "evidence" / "transcripts"
+    if transcripts.is_dir() and all(path.resolve() != transcripts.resolve() for path in log_dirs):
+        log_dirs.append(transcripts)
+    doc_names = ("README.md", "evidence/README.md", "PROJECT_BRAIN.md")
+    docs = [args.root / name for name in doc_names]
+    report = evaluate(args.claim, args.log, log_dirs, assets or None, docs if any(path.is_file() for path in docs) else None)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["ok"] else 1
 

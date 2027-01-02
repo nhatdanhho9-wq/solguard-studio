@@ -89,6 +89,51 @@ def validate_verify_clean_log(
     return errors
 
 
+REQUIRED_VSCODE_STATE_SHOTS = (
+    ("gpu_triage", "vscode-gpu-confirm-1440x900.png"),
+    ("unsaved_edit", "vscode-quick-fix-unsaved-1440x900.png"),
+)
+
+
+def check_required_vscode_states(root: Path = ROOT) -> list[str]:
+    """Verify required interactive VS Code proof states exist, are valid PNGs, and are linked."""
+    errors: list[str] = []
+    evidence_dir = root / "evidence"
+    vscode = json.loads((evidence_dir / "vscode-quick-fix.json").read_text(encoding="utf-8"))
+    evidence_readme = (evidence_dir / "README.md").read_text(encoding="utf-8")
+    gpu_shots = vscode.get("gpu_triage", {}).get("screenshots", {})
+    unsaved_shots = vscode.get("unsaved_edit", {}).get("screenshots", {})
+
+    for section_key, req_name in REQUIRED_VSCODE_STATE_SHOTS:
+        bucket = (vscode.get(section_key) or {}).get("screenshots") or {}
+        if req_name not in bucket:
+            errors.append(f"missing manifest entry {section_key}.screenshots[{req_name}]")
+            continue
+        png_path = evidence_dir / req_name
+        if not png_path.is_file():
+            errors.append(f"missing PNG on disk: {req_name}")
+            continue
+        raw = png_path.read_bytes()
+        if not (raw.startswith(PNG_SIG) and raw.endswith(PNG_IEND)):
+            errors.append(f"corrupt/truncated PNG: {req_name}")
+        elif sha256(raw).hexdigest() != bucket[req_name]:
+            errors.append(f"sha256 mismatch: {req_name}")
+        if f"]({req_name})" not in evidence_readme:
+            errors.append(f"evidence/README.md missing link to {req_name}")
+
+    confirm_sha = gpu_shots.get("vscode-gpu-confirm-1440x900.png")
+    result_sha = gpu_shots.get("vscode-gpu-1440x900.png")
+    if confirm_sha and result_sha and confirm_sha == result_sha:
+        errors.append("vscode-gpu-confirm-1440x900.png duplicates vscode-gpu-1440x900.png")
+
+    unsaved_sha = unsaved_shots.get("vscode-quick-fix-unsaved-1440x900.png")
+    clean_menu_sha = (vscode.get("screenshots") or {}).get("vscode-quick-fix-1440x900.png")
+    if unsaved_sha and clean_menu_sha and unsaved_sha == clean_menu_sha:
+        errors.append("vscode-quick-fix-unsaved-1440x900.png duplicates vscode-quick-fix-1440x900.png")
+
+    return errors
+
+
 def _canonical_pitch_name(filename: str) -> str | None:
     if not filename.startswith("pitch-") or not filename.endswith(".png"):
         return None
@@ -143,6 +188,7 @@ def audit_evidence_tree(root: Path = ROOT) -> dict[str, list[str]]:
         vscode.get("screenshots", {}),
         vscode.get("preview_diff", {}).get("screenshots", {}),
         vscode.get("gpu_triage", {}).get("screenshots", {}),
+        vscode.get("unsaved_edit", {}).get("screenshots", {}),
         vscode.get("close_vault", {}).get("screenshots", {}),
     ):
         for name in section:
@@ -239,6 +285,71 @@ class TestEvidenceHygiene(unittest.TestCase):
                 f"{offline_name} must be visually distinct from {home_name}",
             )
             self.assertIn(f"]({offline_name})", evidence_readme)
+
+        vscode_state_errors = check_required_vscode_states(ROOT)
+        self.assertEqual(vscode_state_errors, [], f"Required VS Code state errors: {vscode_state_errors}")
+
+    def test_required_vscode_states_gate_rejects_missing_or_duplicate_pngs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ev = root / "evidence"
+            ev.mkdir(parents=True)
+            confirm = PNG_SIG + b"gpu-confirm-dialog" + PNG_IEND
+            gpu_res = PNG_SIG + b"gpu-webview-result" + PNG_IEND
+            clean_qf = PNG_SIG + b"clean-quick-fix-menu" + PNG_IEND
+            unsaved_qf = PNG_SIG + b"unsaved-quick-fix-menu" + PNG_IEND
+            for fname, blob in (
+                ("vscode-gpu-confirm-1440x900.png", confirm),
+                ("vscode-gpu-1440x900.png", gpu_res),
+                ("vscode-quick-fix-1440x900.png", clean_qf),
+                ("vscode-quick-fix-unsaved-1440x900.png", unsaved_qf),
+            ):
+                (ev / fname).write_bytes(blob)
+            (ev / "README.md").write_text(
+                "[Confirm](vscode-gpu-confirm-1440x900.png) [Unsaved](vscode-quick-fix-unsaved-1440x900.png)\n",
+                encoding="utf-8",
+            )
+            base_manifest = {
+                "screenshots": {"vscode-quick-fix-1440x900.png": sha256(clean_qf).hexdigest()},
+                "gpu_triage": {
+                    "screenshots": {
+                        "vscode-gpu-confirm-1440x900.png": sha256(confirm).hexdigest(),
+                        "vscode-gpu-1440x900.png": sha256(gpu_res).hexdigest(),
+                    }
+                },
+                "unsaved_edit": {
+                    "screenshots": {
+                        "vscode-quick-fix-unsaved-1440x900.png": sha256(unsaved_qf).hexdigest(),
+                    }
+                },
+            }
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(base_manifest), encoding="utf-8")
+            self.assertEqual(check_required_vscode_states(root), [])
+
+            # Missing gpu-confirm from manifest
+            bad1 = json.loads(json.dumps(base_manifest))
+            bad1["gpu_triage"]["screenshots"].pop("vscode-gpu-confirm-1440x900.png")
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(bad1), encoding="utf-8")
+            self.assertTrue(any("vscode-gpu-confirm-1440x900.png" in e for e in check_required_vscode_states(root)))
+
+            # Missing unsaved-edit PNG on disk
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(base_manifest), encoding="utf-8")
+            (ev / "vscode-quick-fix-unsaved-1440x900.png").unlink()
+            self.assertTrue(any("missing PNG on disk: vscode-quick-fix-unsaved-1440x900.png" in e for e in check_required_vscode_states(root)))
+            (ev / "vscode-quick-fix-unsaved-1440x900.png").write_bytes(unsaved_qf)
+
+            # Duplicate PNG bytes for pre-send modal and post-send webview
+            bad_dup = json.loads(json.dumps(base_manifest))
+            (ev / "vscode-gpu-confirm-1440x900.png").write_bytes(gpu_res)
+            bad_dup["gpu_triage"]["screenshots"]["vscode-gpu-confirm-1440x900.png"] = sha256(gpu_res).hexdigest()
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(bad_dup), encoding="utf-8")
+            self.assertTrue(any("duplicates" in e for e in check_required_vscode_states(root)))
+            (ev / "vscode-gpu-confirm-1440x900.png").write_bytes(confirm)
+
+            # Missing README link
+            (ev / "vscode-quick-fix.json").write_text(json.dumps(base_manifest), encoding="utf-8")
+            (ev / "README.md").write_text("[Confirm](vscode-gpu-confirm-1440x900.png)\n", encoding="utf-8")
+            self.assertTrue(any("README.md missing link" in e for e in check_required_vscode_states(root)))
 
     def test_audit_catches_orphans_stale_aliases_grok2_and_source_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

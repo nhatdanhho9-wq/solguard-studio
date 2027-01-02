@@ -54,7 +54,8 @@ fn collect_rs_files(target: &Path) -> Result<Vec<(String, String)>, String> {
             true
         }
     });
-    for entry in walker.flatten() {
+    for entry in walker {
+        let entry = entry.map_err(|e| format!("Failed walking Rust sources: {}", e))?;
         if entry.file_type().is_file() {
             if entry.path().extension().and_then(|s| s.to_str()) == Some("rs") {
                 paths.push(entry.into_path());
@@ -70,9 +71,9 @@ fn collect_rs_files(target: &Path) -> Result<Vec<(String, String)>, String> {
             .unwrap_or(&p)
             .to_string_lossy()
             .replace('\\', "/");
-        if let Ok(content) = fs::read_to_string(&p) {
-            files.push((rel, content));
-        }
+        let content = fs::read_to_string(&p)
+            .map_err(|e| format!("Failed reading {}: {}", rel, e))?;
+        files.push((rel, content));
     }
     Ok(files)
 }
