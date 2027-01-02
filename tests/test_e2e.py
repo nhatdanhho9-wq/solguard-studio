@@ -16,6 +16,7 @@ import tempfile
 import unittest
 
 from auditor import SAMPLE_SECURE_VAULT, SAMPLE_VULNERABLE_VAULT
+from server import SAMPLE_TOKEN2022_MULTIFILE
 import test_ui_playwright as ui
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +50,7 @@ class Gallery(unittest.TestCase):
                          "../screenshots/inspector-program", "../screenshots/inspector-fields",
                          "../screenshots/studio-github", "../screenshots/studio-github-error",
                          "../screenshots/studio-github-findings", "../screenshots/studio-attack-path-gpu",
-                         "../screenshots/studio-rules"):
+                         "../screenshots/studio-rules", "../screenshots/studio-preset-multifile"):
                 self.assertIn(f"{name}-{w}x{h}.png", files)
         for row in report["actions"]:
             path = folder / row["file"]
@@ -188,6 +189,46 @@ class BrowserJourneys(unittest.TestCase):
         with self.page.expect_download() as dl:
             self.page.click(selector)
         return dl.value.path().read_bytes()
+
+    def test_mobile_file_selection_and_wrapped_diffs(self):
+        page = self.visit(390, 844)
+        with page.expect_response("**/api/audit") as audit:
+            page.goto(self.harness.base_url)
+        page.wait_for_selector("#findingsList .diff-pre")
+        with self.subTest(preset="vault"):
+            patch = audit.value.json()["findings"][0]["patch"]["unified_diff"]
+            self.assertIn("has_one = authority", patch)
+            self.assertIn("Signer<'info>", patch)
+            self.assertIn("UncheckedAccount<'info>", patch)
+            self.check_visible_patch(patch)
+
+        page.click("#engBtnRust")
+        page.wait_for_selector("#sevCounts .b-rust")
+        with page.expect_response("**/api/audit-project") as project:
+            page.click("#btnLoadMultiFile")
+        page.wait_for_selector("#sevCounts .b-file")
+        with self.subTest(preset="multifile"):
+            self.check_visible_patch(project.value.json()["findings"][0]["patch"]["unified_diff"])
+        tabs = page.locator("#fileTabsBar .file-tab")
+        self.assertEqual(tabs.all_inner_texts(), [f["filename"] for f in SAMPLE_TOKEN2022_MULTIFILE])
+        self.check_text_bounds("#fileTabsBar .file-tab", single_line=True)
+        self.assertIn("Scroll", page.inner_text("#sourceHint"))
+        for index in (1, 0):
+            tabs.nth(index).click()
+            selected = SAMPLE_TOKEN2022_MULTIFILE[index]
+            self.assertEqual(page.inner_text(".file-tab.active"), selected["filename"])
+            self.assertEqual(page.input_value("#code"), selected["source"])
+            self.check_text_bounds("#fileTabsBar, #fileTabsBar .file-tab, #sourceHint")
+        self.harness._assert_no_horizontal_overflow(page, "mobile project")
+        self.assertEqual(self.console + self.exceptions, [])
+
+    def check_visible_patch(self, patch):
+        panel = self.page.locator("#findingsList .diff-panel:visible").first
+        self.assertEqual(panel.locator(".diff-pre").inner_text().rstrip("\n"), patch)
+        self.check_text_bounds("#findingsList .diff-pre:visible, #findingsList .diff-col pre:visible")
+        panel.get_by_role("button", name="Copy Unified Diff").click()
+        panel.get_by_text("Copied!", exact=True).wait_for()
+        self.assertEqual(self.page.evaluate("navigator.clipboard.readText()"), patch)
 
     def test_archived_authority_map_and_retry(self):
         for width, height in VIEWPORTS:
@@ -362,21 +403,28 @@ class BrowserJourneys(unittest.TestCase):
                 }""")
                 self.assertNotRegex(page.inner_text("#panel-tests"), r"Errno|URLError|Connection refused")
                 self.check_text_bounds("#panel-tests .cmd-box, #testOutput")
-                for button in page.locator("#panel-tests .copy-command").all():
-                    command = button.evaluate("b => b.previousElementSibling.textContent")
-                    button.click()
-                    page.wait_for_function("async s => await navigator.clipboard.readText() === s", arg=command)
                 trial = page.inner_text("#cliTrial")
                 self.assertLess(trial.index("cargo build --release"), trial.index("--engine rust-syn"))
                 self.assertNotIn("install-pre-commit", trial)
                 self.assertNotIn("pr_comment_bot", trial)
-                page.click("#optionalHook summary")
-                self.assertIn("bash scripts/install-pre-commit.sh", page.inner_text("#optionalHook"))
-                page.click("#optionalHook summary")
+                for title, command in [
+                    ("Export SARIF", "--format sarif --output solguard.sarif"),
+                    ("Install pre-commit hook", "bash scripts/install-pre-commit.sh"),
+                    ("GitHub PR bot", "pr_comment_bot.py --base-ref HEAD~1 --dry-run"),
+                ]:
+                    details = page.locator("#panel-tests details").filter(has_text=title)
+                    details.locator("summary").click()
+                    self.assertIn(command, details.locator("code").inner_text())
+                self.assertEqual(page.locator("#panel-tests details[open] code:visible").count(), 3)
+                self.check_text_bounds("#panel-tests details code")
                 archive = self.download("#btnDownloadVsix")
                 self.assertEqual(archive, (ROOT / "vscode-extension" / VSIX).read_bytes())
                 page.eval_on_selector("#testOutput", "el => el.scrollTop=el.scrollHeight")
                 self.check_frame("dx", info=VSIX + " sha256 " + sha256(archive).hexdigest())
+                for button in page.locator("#panel-tests .copy-command").all():
+                    command = button.evaluate("b => b.previousElementSibling.textContent")
+                    button.click()
+                    page.wait_for_function("async s => await navigator.clipboard.readText() === s", arg=command)
                 page.context.close()
 
     def live_inspector(self):

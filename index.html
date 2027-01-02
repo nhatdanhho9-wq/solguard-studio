@@ -159,13 +159,13 @@
   .seg-btn.active.rust { color: #D8C4FF; background: #21173B; }
 
   .file-tabs {
-    display: flex; align-items: center; gap: 6px; padding: 8px 14px;
-    border-bottom: 1px solid var(--border); background: #0A0F18; overflow-x: auto;
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px;
+    border-bottom: 1px solid var(--border); background: #0A0F18;
   }
   .file-tab {
     border: 1px solid var(--border); background: #101723; color: var(--muted);
     padding: 5px 11px; border-radius: 6px; font-family: var(--mono); font-size: 11.5px;
-    cursor: pointer; white-space: nowrap;
+    cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left;
   }
   .file-tab.active { border-color: var(--sol); color: var(--sol); background: #0C1F1A; }
 
@@ -285,6 +285,7 @@
   /* Side-by-Side / Unified Diff */
   .diff-panel {
     margin-top: 10px; border: 1px solid #22354D; border-radius: 8px; background: #060A10; overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .diff-head {
     display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -294,7 +295,7 @@
   .diff-sbs {
     display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #182334;
   }
-  .diff-col { min-width: 0; overflow-x: auto; padding: 8px 10px; font-family: var(--mono); font-size: 12px; }
+  .diff-col { min-width: 0; padding: 8px 10px; font-family: var(--mono); font-size: 12px; }
   .diff-col.before { background: rgba(255, 77, 109, 0.06); border-right: 1px solid #1D2A3F; }
   .diff-col.after { background: rgba(20, 241, 149, 0.06); }
   .diff-col-lbl { font-size: 10.5px; font-weight: 700; margin-bottom: 4px; }
@@ -302,11 +303,11 @@
   .diff-col.after .diff-col-lbl { color: var(--sol); }
   pre.diff-pre {
     margin: 0; padding: 9px 11px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
-    overflow-x: auto; color: #C5D5E8;
+    white-space: pre-wrap; color: #C5D5E8;
   }
-  .dl-add { color: #7AF6BE; background: rgba(20, 241, 149, 0.11); display: block; padding: 0 4px; }
-  .dl-del { color: #FF94A8; background: rgba(255, 77, 109, 0.13); display: block; padding: 0 4px; }
-  .dl-hunk { color: #9CB4D4; display: block; }
+  .dl-add { color: #7AF6BE; background: rgba(20, 241, 149, 0.11); }
+  .dl-del { color: #FF94A8; background: rgba(255, 77, 109, 0.13); }
+  .dl-hunk { color: #9CB4D4; }
 
   /* Opt-In GPU Triage Box */
   .gpu-box {
@@ -485,6 +486,7 @@
     .card-head h2, .card-head h3 { font-size: 13.5px; }
     .btn-row { gap: 5px; }
     .engine-bar { padding: 7px 12px; gap: 6px; }
+    .file-tab { flex-basis: 100%; min-height: 40px; }
     .seg-btn { padding: 4px 8px; font-size: 11px; }
     .card-body { padding: 10px 10px; }
     .findings { padding: 10px 12px; max-height: none; }
@@ -588,7 +590,7 @@
         <span id="engineMetaHint" class="muted" style="font-family:var(--mono);font-size:11.5px">100% deterministic · zero LLM mutation</span>
       </div>
       <div id="fileTabsBar" class="file-tabs hidden"></div>
-      <div id="sourceHint" class="muted">Scroll inside the editor to read more ↓</div>
+      <div id="sourceHint" class="muted">Scroll down inside the editor for more code ↓</div>
       <textarea id="code" aria-describedby="sourceHint" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
     </div>
 
@@ -1168,7 +1170,7 @@ function renderFileTabs() {
   }
   bar.classList.remove('hidden');
   bar.innerHTML = PROJECT_FILES.map((f, idx) => `
-    <button type="button" class="file-tab ${idx === ACTIVE_FILE_IDX ? 'active' : ''}" onclick="selectProjectFile(${idx})">
+    <button type="button" class="file-tab ${idx === ACTIVE_FILE_IDX ? 'active' : ''}" aria-pressed="${idx === ACTIVE_FILE_IDX}" onclick="selectProjectFile(${idx})">
       ${escapeHtml(f.filename)}
     </button>
   `).join('');
@@ -1297,8 +1299,8 @@ function renderUnifiedDiffHtml(diffText) {
     }
     if (line.startsWith('+')) return `<span class="dl-add">${esc}</span>`;
     if (line.startsWith('-')) return `<span class="dl-del">${esc}</span>`;
-    return `${esc}\n`;
-  }).join('');
+    return esc;
+  }).join('\n');
 }
 
 function inlineCode(value) {
@@ -1413,7 +1415,7 @@ function toggleNode(id) {
 function copyPatchDiff(uid, btn) {
   const pre = document.getElementById('difftext_' + uid);
   if (!pre) return;
-  const text = pre.innerText || pre.textContent || '';
+  const text = pre.textContent;
   const markCopied = () => {
     if (!btn) return;
     const prev = btn.dataset.origLabel || btn.textContent;
