@@ -162,7 +162,7 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 ## Public host
 
-On January 2, 2027, the [Pitch Deck](https://solguard.dtmino.com/pitch), [Inspector](https://solguard.dtmino.com/inspector) and [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) matched this checkout. [Live Studio](https://solguard.dtmino.com) and GitHub commit `3e0c377` still served the previous home page. For the mobile file tabs and wrapped diffs, see the [current screenshots](evidence/README.md). The [earlier route snapshot](evidence/public-routes.json) compares against the home page at the time of capture.
+On January 2, 2027 (2027-01-02T03:25Z), [Live Studio](https://solguard.dtmino.com), [Pitch Deck](https://solguard.dtmino.com/pitch), [Inspector](https://solguard.dtmino.com/inspector), and the [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) all matched this checkout byte-for-byte (`index.html` SHA-256 `f183a9989375`, `matches_local: true` across all 4 routes in [public-routes.json](evidence/public-routes.json)), with live opt-in RTX 3060 GPU AI Triage (`Qwen/Qwen2.5-Coder-3B-Instruct`, `$0.00`) reporting `ready: true` on `/api/health` and verified in VS Code ([current screenshots](evidence/README.md)).
 
 The 57,853-byte VSIX has SHA-256 `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 

@@ -54,15 +54,22 @@
     }
   },
   "gpu_triage": {
-    "utc": "2027-01-02T02:16:45+00:00",
+    "triage_verdict": "TRUE_POSITIVE",
+    "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+    "latency_ms": 8752.6,
+    "cost_usd": 0.0,
+    "deterministic_engine_untouched": true,
+    "response_sha256": "b35024ea6c3aca87423778b8e365c1c5cc0c7c1da00a974cc4faa3338581883c",
+    "utc": "2027-01-02T03:20:39.468690+00:00",
+    "status": "verified",
+    "verified": true,
+    "gpu_name": "NVIDIA GeForce RTX 3060",
     "rule_id": "SOL-003",
-    "endpoint": "http://127.0.0.1:8100",
-    "status": "offline",
-    "verified": false,
-    "error": "connect ECONNREFUSED 127.0.0.1:8100",
-    "note": "Offline fail-closed notification only; live RTX 3060 GPU verdict remains UNVERIFIED until REQUIRE_LIVE_GPU_TRIAGE=1 passes.",
+    "file": "vulnerable_vault.rs",
+    "line": 14,
+    "vsix_sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33",
     "screenshots": {
-      "vscode-gpu-offline-1440x900.png": "220244a60eb527b0053e37eea9ed9cce3a6d310b72f03728ba686be7f06899d6"
+      "vscode-gpu-1440x900.png": "37dc982783ef4461e6df4b6efe43f7f028b47488c6148eb485a8efba0121ddc7"
     }
   },
   "close_vault": {

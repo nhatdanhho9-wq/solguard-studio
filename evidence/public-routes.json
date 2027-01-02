@@ -1,5 +1,5 @@
 {
-  "utc": "2027-01-02T00:11:26.268200+00:00",
+  "utc": "2027-01-02T03:25:02.110853+00:00",
   "origin": "https://solguard.dtmino.com",
   "browser": "Google Chrome 159.0.8154.112",
   "health": {
@@ -14,10 +14,10 @@
     {
       "route": "/",
       "http": 200,
-      "bytes": 101019,
+      "bytes": 101046,
       "matches_local": true,
-      "sha256": "0a363b0a17aa0ed447738c216cfd8862d1b0685c0a9948d6819f69bfe22d847d",
-      "local_sha256": "0a363b0a17aa0ed447738c216cfd8862d1b0685c0a9948d6819f69bfe22d847d",
+      "sha256": "f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2",
+      "local_sha256": "f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2",
       "pitch_link": true
     },
     {
@@ -49,8 +49,11 @@
   "gpu": {
     "route": "/api/gpu-health",
     "http": 200,
-    "ready": false,
-    "reachable": false,
-    "status": "offline"
+    "ready": true,
+    "reachable": true,
+    "status": "ready",
+    "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+    "gpu_name": "",
+    "cost_usd": 0.0
   }
 }
