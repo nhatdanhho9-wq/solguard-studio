@@ -2,6 +2,7 @@ import * as cp from "child_process";
 import * as fs from "fs";
 import * as http from "http";
 import * as https from "https";
+import * as os from "os";
 import * as path from "path";
 
 export interface AttackPathInfo {
@@ -48,6 +49,7 @@ export interface SolGuardFinding {
 
 export interface SolGuardReport {
   engine?: string;
+  rust_bin?: string;
   security_score: number;
   grade: string;
   total_findings: number;
@@ -64,6 +66,31 @@ function hasAuditorModules(dir: string): boolean {
     fs.existsSync(path.join(dir, "rust_engine_bridge.py")) &&
     fs.existsSync(path.join(dir, "rust_ast.py"))
   );
+}
+
+function expandHome(rawPath: string, homeDir: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed) return "";
+  if (trimmed === "~") return homeDir;
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return path.join(homeDir, trimmed.slice(2));
+  }
+  return trimmed;
+}
+
+function isExecutableFile(candidate: string): boolean {
+  if (!candidate) return false;
+  try {
+    if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
+      return false;
+    }
+    if (process.platform !== "win32") {
+      fs.accessSync(candidate, fs.constants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function resolveSolGuardDir(configuredDir: string, extensionPath: string, workspaceRoot?: string): string {
@@ -85,15 +112,105 @@ export function resolveSolGuardDir(configuredDir: string, extensionPath: string,
   return candidates[0] || process.cwd();
 }
 
+export function resolveRustEngineBin(
+  configuredBin: string = "",
+  solguardDir: string = "",
+  extensionPath: string = "",
+  workspaceRoot?: string,
+  envOverride?: Record<string, string | undefined>
+): string | undefined {
+  const env = envOverride || process.env;
+  const homeDir = (env.HOME || env.USERPROFILE || os.homedir() || "").trim();
+  const binNames = process.platform === "win32" ? ["solguard-ast.exe", "solguard-ast"] : ["solguard-ast"];
+  const candidates: string[] = [];
+
+  const pushFile = (p: string | undefined) => {
+    if (!p) return;
+    const expanded = expandHome(p, homeDir);
+    if (expanded && !candidates.includes(expanded)) {
+      candidates.push(expanded);
+    }
+  };
+
+  const pushInDir = (dir: string | undefined) => {
+    if (!dir) return;
+    const expandedDir = expandHome(dir, homeDir);
+    if (!expandedDir) return;
+    for (const name of binNames) {
+      pushFile(path.join(expandedDir, name));
+    }
+  };
+
+  // 1. Explicit setting and environment override
+  pushFile(configuredBin);
+  pushFile(env.SOLGUARD_AST_BIN);
+
+  // 2. Extension-local bin/ or active SolGuard checkout release build
+  if (extensionPath) {
+    pushInDir(path.join(extensionPath, "bin"));
+  }
+  if (solguardDir) {
+    pushInDir(path.join(solguardDir, "rust_engine", "target", "release"));
+  }
+
+  // 3. Open workspace builds (works even with bundled Python and empty solguard.cliDir)
+  if (workspaceRoot) {
+    pushInDir(path.join(workspaceRoot, "rust_engine", "target", "release"));
+    pushInDir(path.join(workspaceRoot, "target", "release"));
+    pushInDir(path.join(workspaceRoot, "solguard-studio", "rust_engine", "target", "release"));
+  }
+
+  // 4. Process PATH entries
+  for (const entry of (env.PATH || "").split(path.delimiter)) {
+    pushInDir(entry);
+  }
+
+  // 5. Standard user/system Rust install dirs (GUI VS Code often omits ~/.cargo/bin from PATH)
+  if (env.CARGO_HOME) {
+    pushInDir(path.join(env.CARGO_HOME, "bin"));
+  }
+  if (homeDir) {
+    pushInDir(path.join(homeDir, ".cargo", "bin"));
+    pushInDir(path.join(homeDir, ".local", "bin"));
+  }
+  pushInDir("/usr/local/bin");
+  pushInDir("/opt/evo-arsenal/bin");
+
+  // 6. Debug builds as final fallback
+  if (solguardDir) {
+    pushInDir(path.join(solguardDir, "rust_engine", "target", "debug"));
+  }
+  if (workspaceRoot) {
+    pushInDir(path.join(workspaceRoot, "rust_engine", "target", "debug"));
+  }
+
+  for (const cand of candidates) {
+    if (isExecutableFile(cand)) {
+      return cand;
+    }
+  }
+  return undefined;
+}
+
 export function runSolGuardScan(
   targetPath: string,
   pythonPath: string,
   solguardDir: string,
   engine: string = "auto",
-  sourceOverride?: string
+  sourceOverride?: string,
+  rustBinPath?: string
 ): Promise<SolGuardReport> {
   return new Promise((resolve, reject) => {
     const useStdin = typeof sourceOverride === "string";
+    const resolvedRustBin =
+      engine === "python"
+        ? undefined
+        : rustBinPath || resolveRustEngineBin("", solguardDir, solguardDir);
+    const childEnv: Record<string, string | undefined> = { ...process.env };
+    if (resolvedRustBin) {
+      childEnv.SOLGUARD_AST_BIN = resolvedRustBin;
+    }
+
     const helperCode = [
       "import json, os, pathlib, sys",
       "sg_dir, target, eng, use_stdin = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == '1'",
@@ -106,11 +223,13 @@ export function runSolGuardScan(
       "if eng in ('rust', 'rust-syn', 'auto'):",
       "    try:",
       "        from rust_engine_bridge import audit_source_with_rust_engine, audit_with_rust_engine, find_rust_engine_bin",
-      "        if find_rust_engine_bin():",
+      "        bin_path = find_rust_engine_bin()",
+      "        if bin_path:",
       "            report = audit_source_with_rust_engine(src_override, rel_name) if use_stdin else audit_with_rust_engine(target, fmt='json')",
       "            report.setdefault('engine', 'solguard-ast-rust-syn-2.0')",
+      "            report['rust_bin'] = bin_path",
       "        elif eng in ('rust', 'rust-syn'):",
-      "            raise RuntimeError('Compiled solguard-ast binary not found')",
+      "            raise RuntimeError('Compiled solguard-ast binary not found. Install onto PATH or ~/.cargo/bin (cargo install --git https://github.com/nhatdanhho9-wq/solguard-studio solguard-ast), set solguard.rustBin, or switch solguard.engine to auto/python.')",
       "    except Exception:",
       "        if eng in ('rust', 'rust-syn'):",
       "            raise",
@@ -134,7 +253,7 @@ export function runSolGuardScan(
     const child = cp.execFile(
       pythonPath,
       ["-c", helperCode, solguardDir, targetPath, engine, useStdin ? "1" : "0"],
-      { maxBuffer: 16 * 1024 * 1024, timeout: 30000 },
+      { maxBuffer: 16 * 1024 * 1024, timeout: 30000, env: childEnv },
       (err, stdout, stderr) => {
         if (err) {
           reject(new Error(`SolGuard scan failed: ${stderr || err.message}`));
@@ -157,11 +276,23 @@ export function runSolGuardScan(
 export function requestGpuTriage(
   baseUrl: string,
   finding: SolGuardFinding,
-  sourceContext: string
+  sourceContext: string,
+  fullSource?: string
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const target = new URL("/triage", baseUrl);
-    const body = JSON.stringify({
+    let parsedBase: URL;
+    try {
+      parsedBase = new URL(baseUrl.trim());
+    } catch {
+      reject(new Error(`Invalid GPU triage URL: ${baseUrl}`));
+      return;
+    }
+
+    const cleanPath = parsedBase.pathname.replace(/\/+$/, "");
+    const isStudioProxy = cleanPath.endsWith("/api/gpu-triage");
+    const target = isStudioProxy ? parsedBase : new URL("/triage", parsedBase.protocol + "//" + parsedBase.hostname + (parsedBase.port ? ":" + parsedBase.port : ""));
+
+    const findingPayload = {
       rule_id: finding.rule_id,
       severity: finding.severity,
       title: finding.title,
@@ -170,8 +301,17 @@ export function requestGpuTriage(
       snippet: finding.snippet,
       root_cause: finding.root_cause,
       fix: finding.fix,
-      source_context: sourceContext,
-    });
+    };
+
+    const body = isStudioProxy
+      ? JSON.stringify({
+          finding: findingPayload,
+          source: fullSource || sourceContext,
+        })
+      : JSON.stringify({
+          ...findingPayload,
+          source_context: sourceContext,
+        });
 
     const transport = target.protocol === "https:" ? https : http;
     const defaultPort = target.protocol === "https:" ? 443 : 80;
@@ -183,6 +323,8 @@ export function requestGpuTriage(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0 SolGuard-VSCode/2.0.0",
           "Content-Length": Buffer.byteLength(body),
         },
         timeout: 45000,
@@ -191,11 +333,46 @@ export function requestGpuTriage(
         let chunks = "";
         res.on("data", (d) => (chunks += String(d)));
         res.on("end", () => {
+          const status = res.statusCode || 0;
+          let parsed: Record<string, unknown> | null = null;
           try {
-            resolve(JSON.parse(chunks) as Record<string, unknown>);
+            const rawObj = JSON.parse(chunks);
+            if (rawObj && typeof rawObj === "object" && !Array.isArray(rawObj)) {
+              parsed = rawObj as Record<string, unknown>;
+            }
           } catch {
-            reject(new Error(`Invalid JSON from GPU triage (${res.statusCode}): ${chunks.slice(0, 300)}`));
+            parsed = null;
           }
+
+          if (status < 200 || status >= 300) {
+            const detail = parsed && typeof parsed.error === "string"
+              ? parsed.error
+              : parsed && typeof parsed.detail === "string"
+                ? parsed.detail
+                : chunks.trim().slice(0, 180);
+            reject(new Error(`HTTP ${status}${detail ? `: ${detail}` : ""}`));
+            return;
+          }
+
+          if (!parsed) {
+            reject(new Error(`Invalid JSON from GPU triage (HTTP ${status})`));
+            return;
+          }
+
+          if (parsed.ok === false) {
+            reject(new Error(String(parsed.error || "GPU triage service returned ok=false")));
+            return;
+          }
+
+          const verdict = typeof parsed.triage_verdict === "string" ? parsed.triage_verdict.trim() : "";
+          const model = typeof parsed.model === "string" ? parsed.model.trim() : "";
+          const riskSummary = typeof parsed.risk_summary === "string" ? parsed.risk_summary.trim() : "";
+          if (!verdict || !model || model === "local-gpu" || !riskSummary) {
+            reject(new Error("Incomplete GPU triage response (missing verdict, model, or risk_summary)"));
+            return;
+          }
+
+          resolve(parsed);
         });
       }
     );

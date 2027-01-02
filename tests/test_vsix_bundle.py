@@ -102,9 +102,64 @@ if (missing !== extensionDir) throw new Error('fallback ' + missing);
 
     def test_package_manifest_describes_the_bundle(self) -> None:
         package = json.loads((ROOT / "vscode-extension" / "package.json").read_text(encoding="utf-8"))
-        description = package["contributes"]["configuration"]["properties"]["solguard.cliDir"]["description"]
+        props = package["contributes"]["configuration"]["properties"]
+        description = props["solguard.cliDir"]["description"]
         self.assertIn("bundled", description)
         self.assertIn("auditor.py", description)
+        self.assertIn("solguard.rustBin", props)
+        self.assertIn("PATH", props["solguard.rustBin"]["description"])
+        self.assertIn("~/.cargo/bin", props["solguard.rustBin"]["description"])
+        commands = {c["command"] for c in package["contributes"]["commands"]}
+        self.assertIn("solguard.selectEngine", commands)
+
+    def test_vsix_auto_discovers_rust_bin_without_clidir(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            staging = pathlib.Path(temp)
+            with zipfile.ZipFile(VSIX) as archive:
+                archive.extractall(staging)
+            extension_dir = staging / "extension"
+            fake_home = staging / "home"
+            cargo_bin = fake_home / ".cargo" / "bin"
+            cargo_bin.mkdir(parents=True)
+            cargo_ast = cargo_bin / "solguard-ast"
+            cargo_ast.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            cargo_ast.chmod(0o755)
+            custom_ast = staging / "solguard-ast-custom"
+            custom_ast.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            custom_ast.chmod(0o755)
+            empty_ws = staging / "empty-ws"
+            empty_ws.mkdir()
+
+            script = r"""
+const { resolveRustEngineBin } = require(process.argv[1]);
+const extDir = process.argv[2];
+const ws = process.argv[3];
+const home = process.argv[4];
+const cargoAst = process.argv[5];
+const customAst = process.argv[6];
+const env = { HOME: home, PATH: '' };
+const fromCargo = resolveRustEngineBin('', extDir, extDir, ws, env);
+if (fromCargo !== cargoAst) throw new Error('cargo ' + fromCargo);
+const fromSetting = resolveRustEngineBin(customAst, extDir, extDir, ws, env);
+if (fromSetting !== customAst) throw new Error('setting ' + fromSetting);
+"""
+            res = subprocess.run(
+                [
+                    "node",
+                    "-e",
+                    script,
+                    str(extension_dir / "out" / "scanner.js"),
+                    str(extension_dir),
+                    str(empty_ws),
+                    str(fake_home),
+                    str(cargo_ast),
+                    str(custom_ast),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 
 if __name__ == "__main__":

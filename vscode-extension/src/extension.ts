@@ -5,11 +5,17 @@ import { FindingsStore, SolGuardCodeActionProvider } from "./codeActions";
 import { SolGuardHoverProvider } from "./hover";
 import {
   requestGpuTriage,
+  resolveRustEngineBin,
   resolveSolGuardDir,
   runSolGuardScan,
   SolGuardFinding,
   SolGuardReport,
 } from "./scanner";
+
+export interface ExtractedRustFix {
+  rustCode: string | null;
+  aiGuidance: string | null;
+}
 
 function mapSeverity(sev: string): vscode.DiagnosticSeverity {
   switch (sev.toUpperCase()) {
@@ -21,6 +27,421 @@ function mapSeverity(sev: string): vscode.DiagnosticSeverity {
     default:
       return vscode.DiagnosticSeverity.Information;
   }
+}
+
+export function dedentLines(text: string): string {
+  const rawLines = text.replace(/\r\n/g, "\n").split("\n");
+  while (rawLines.length > 0 && rawLines[0].trim() === "") rawLines.shift();
+  while (rawLines.length > 0 && rawLines[rawLines.length - 1].trim() === "") rawLines.pop();
+  if (!rawLines.length) return "";
+  let minIndent = Infinity;
+  for (const line of rawLines) {
+    if (line.trim() === "") continue;
+    const match = line.match(/^[ \t]*/);
+    const indent = match ? match[0].length : 0;
+    if (indent < minIndent) minIndent = indent;
+  }
+  if (!Number.isFinite(minIndent) || minIndent <= 0) {
+    return rawLines.join("\n");
+  }
+  return rawLines.map((line) => (line.trim() === "" ? "" : line.slice(minIndent))).join("\n");
+}
+
+export function isCompilableRustSnippet(candidate: string): boolean {
+  const trimmed = dedentLines(candidate);
+  if (!trimmed) return false;
+  // Backticks are Markdown inline code delimiters and illegal Rust syntax.
+  if (trimmed.includes("`")) return false;
+
+  const codeLines = trimmed
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("//"));
+  if (!codeLines.length) return false;
+
+  const first = codeLines[0];
+  const isRustUseStmt = /^use\s+[a-zA-Z_][a-zA-Z0-9_]*::/.test(first);
+  if (
+    !isRustUseStmt &&
+    /^(?:Use|Add|Ensure|Replace|Set|Verify|Check|Upgrade|Never|Always|Avoid|Consider|Update|Make\s+sure|You\s+should|To\s+fix|Wrap|Convert|Change|Enforce|Require|Insert|Apply|Enable|Switch)\b/i.test(
+      first
+    )
+  ) {
+    return false;
+  }
+
+  const joined = codeLines.join("\n");
+  if (/\b(?:and\s+set|in\s+Cargo\.toml|should\s+be|instead\s+of|to\s+prevent|make\s+sure)\b/i.test(joined)) {
+    return false;
+  }
+
+  // Require clear Rust syntax signals so plain English sentences never enter a ```rust block.
+  return /(;|#\[|::|\blet\b|\bpub\b|\bfn\b|\bstruct\b|\bimpl\b|\breturn\b|\brequire!\b|\bchecked_(?:add|sub|mul|div)\b|=>|->|\.(?:ok_or|unwrap|key)\()/.test(
+    joined
+  );
+}
+
+export function extractCompilableRustFix(rawFix: unknown, finding: SolGuardFinding): ExtractedRustFix {
+  const raw = typeof rawFix === "string" ? rawFix.trim() : "";
+
+  const fenceMatch = raw.match(/```(?:rust|rs)?\s*\n([\s\S]*?)```/i);
+  if (fenceMatch) {
+    const fencedCode = dedentLines(fenceMatch[1]);
+    const outside = raw.replace(fenceMatch[0], "").trim();
+    if (isCompilableRustSnippet(fencedCode)) {
+      return { rustCode: fencedCode, aiGuidance: outside || null };
+    }
+  }
+
+  if (raw && isCompilableRustSnippet(raw)) {
+    return { rustCode: dedentLines(raw), aiGuidance: null };
+  }
+
+  const cleanedGuidance = raw
+    .replace(/```(?:rust|rs)?\s*\n?/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  const aiGuidance = cleanedGuidance || null;
+  if (finding.patch && Array.isArray(finding.patch.patched_lines) && finding.patch.patched_lines.length > 0) {
+    const deterministicPatch = dedentLines(finding.patch.patched_lines.join("\n"));
+    if (isCompilableRustSnippet(deterministicPatch)) {
+      return { rustCode: deterministicPatch, aiGuidance };
+    }
+  }
+
+  return { rustCode: null, aiGuidance: aiGuidance || finding.fix || null };
+}
+
+function getGpuName(res: Record<string, unknown>): string {
+  const gpu = res.gpu;
+  if (gpu && typeof gpu === "object" && !Array.isArray(gpu)) {
+    const name = (gpu as Record<string, unknown>).gpu_name;
+    if (typeof name === "string" && name.trim()) return name.trim();
+  }
+  return "";
+}
+
+function getExploitSteps(res: Record<string, unknown>): string[] {
+  if (!Array.isArray(res.exploit_path_steps)) return [];
+  return res.exploit_path_steps
+    .map((step) => (typeof step === "string" ? step.trim() : ""))
+    .filter((step) => step.length > 0);
+}
+
+export function formatGpuTriageMarkdown(finding: SolGuardFinding, res: Record<string, unknown>): string {
+  const verdict = String(res.triage_verdict || "UNKNOWN").trim();
+  const confidence = res.confidence !== undefined && res.confidence !== null ? String(res.confidence) : "?";
+  const model = String(res.model || "local-gpu").trim();
+  const latency = res.latency_ms !== undefined && res.latency_ms !== null ? String(res.latency_ms) : "0";
+  const gpuName = getGpuName(res);
+  const disclaimer = String(res.disclaimer || "Opt-in local GPU layer; deterministic engine untouched.").trim();
+  const riskSummary = String(res.risk_summary || finding.root_cause || "").trim();
+  const fixExplanation = typeof res.fix_explanation === "string" ? res.fix_explanation.trim() : "";
+  const exploitSteps = getExploitSteps(res);
+  const { rustCode, aiGuidance } = extractCompilableRustFix(res.recommended_rust_fix, finding);
+
+  const lines: string[] = [
+    `# SolGuard Local GPU AI Triage — ${finding.rule_id}`,
+    "",
+    `- **Target:** \`${path.basename(finding.file)}:${finding.line}\``,
+    `- **Verdict:** \`${verdict}\` (confidence: \`${confidence}\`)`,
+    `- **Model:** \`${model}\`${gpuName ? ` · **GPU:** \`${gpuName}\`` : ""} · **Cost:** \`$0.00\` · **Latency:** \`${latency} ms\``,
+    `- **Note:** ${disclaimer}`,
+    "",
+    "## Risk Summary",
+    riskSummary,
+  ];
+
+  if (exploitSteps.length > 0) {
+    lines.push("", "## Exploit Path");
+    exploitSteps.forEach((step, idx) => {
+      lines.push(`${idx + 1}. ${step}`);
+    });
+  }
+
+  if (aiGuidance || fixExplanation) {
+    lines.push("", "## AI Fix Guidance");
+    if (aiGuidance) lines.push(aiGuidance);
+    if (fixExplanation && fixExplanation !== aiGuidance) {
+      if (aiGuidance) lines.push("");
+      lines.push(fixExplanation);
+    }
+  }
+
+  if (rustCode) {
+    lines.push("", "## Recommended Anchor Rust Fix", "```rust", rustCode, "```");
+  }
+
+  return lines.join("\n");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderInlineMarkdown(value: string): string {
+  const escaped = escapeHtml(value);
+  return escaped
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+
+export function renderGpuTriageHtml(finding: SolGuardFinding, res: Record<string, unknown>): string {
+  const verdict = String(res.triage_verdict || "UNKNOWN").trim();
+  const confidence = res.confidence !== undefined && res.confidence !== null ? String(res.confidence) : "?";
+  const model = String(res.model || "local-gpu").trim();
+  const latency = res.latency_ms !== undefined && res.latency_ms !== null ? String(res.latency_ms) : "0";
+  const gpuName = getGpuName(res) || "Local GPU";
+  const disclaimer = String(res.disclaimer || "Opt-in local GPU layer; deterministic engine untouched.").trim();
+  const riskSummary = String(res.risk_summary || finding.root_cause || "").trim();
+  const fixExplanation = typeof res.fix_explanation === "string" ? res.fix_explanation.trim() : "";
+  const exploitSteps = getExploitSteps(res);
+  const { rustCode, aiGuidance } = extractCompilableRustFix(res.recommended_rust_fix, finding);
+  const targetLabel = `${path.basename(finding.file)}:${finding.line}`;
+
+  const verdictClass =
+    verdict === "TRUE_POSITIVE"
+      ? "badge-danger"
+      : verdict === "LIKELY_FALSE_POSITIVE"
+        ? "badge-safe"
+        : "badge-warn";
+
+  const exploitSection =
+    exploitSteps.length > 0
+      ? `<section class="card">
+          <h2>Exploit Path</h2>
+          <ol class="steps">${exploitSteps.map((step) => `<li>${renderInlineMarkdown(step)}</li>`).join("")}</ol>
+        </section>`
+      : "";
+
+  const guidanceParts: string[] = [];
+  if (aiGuidance) guidanceParts.push(`<p>${renderInlineMarkdown(aiGuidance)}</p>`);
+  if (fixExplanation && fixExplanation !== aiGuidance) {
+    guidanceParts.push(`<p class="muted">${renderInlineMarkdown(fixExplanation)}</p>`);
+  }
+  const guidanceSection =
+    guidanceParts.length > 0
+      ? `<section class="card">
+          <h2>AI Fix Guidance</h2>
+          ${guidanceParts.join("\n")}
+        </section>`
+      : "";
+
+  const rustSection = rustCode
+    ? `<section class="card code-card">
+        <div class="section-head">
+          <h2>Recommended Anchor Rust Fix</h2>
+          <span class="lang-tag">Rust · Copy-paste ready</span>
+        </div>
+        <pre class="rust-code" data-lang="rust"><code>${escapeHtml(rustCode)}</code></pre>
+      </section>`
+    : "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+<title>SolGuard Local GPU AI Triage — ${escapeHtml(finding.rule_id)}</title>
+<style>
+  :root {
+    color-scheme: dark light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 26px 28px;
+    font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--vscode-editor-foreground, #e5e7eb);
+    background: var(--vscode-editor-background, #1e1e1e);
+    max-width: 1180px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.14));
+    margin-bottom: 14px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .target-chip {
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 12.5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--vscode-badge-background, rgba(96, 165, 250, 0.16));
+    color: var(--vscode-badge-foreground, #dbeafe);
+  }
+  .meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    background: var(--vscode-textBlockQuote-background, rgba(255,255,255,0.05));
+    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.12));
+  }
+  .meta-label {
+    opacity: 0.72;
+    font-weight: 600;
+  }
+  .meta-value {
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+  .badge-danger {
+    border-color: rgba(248, 113, 113, 0.55);
+    background: rgba(248, 113, 113, 0.14);
+  }
+  .badge-safe {
+    border-color: rgba(52, 211, 153, 0.55);
+    background: rgba(52, 211, 153, 0.14);
+  }
+  .badge-warn {
+    border-color: rgba(251, 191, 36, 0.55);
+    background: rgba(251, 191, 36, 0.14);
+  }
+  .card {
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    background: var(--vscode-sideBar-background, rgba(255,255,255,0.03));
+    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.12));
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  h2 {
+    margin: 0 0 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .section-head h2 {
+    margin: 0;
+  }
+  .lang-tag {
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.15);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+    font-weight: 600;
+  }
+  p {
+    margin: 0 0 8px;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+  p.muted {
+    opacity: 0.85;
+  }
+  code {
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 12.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--vscode-textPreformat-foreground, #f3f4f6);
+    background: var(--vscode-textCodeBlock-background, rgba(255,255,255,0.09));
+  }
+  ol.steps {
+    margin: 0;
+    padding-left: 20px;
+  }
+  ol.steps li {
+    margin-bottom: 6px;
+  }
+  ol.steps li:last-child {
+    margin-bottom: 0;
+  }
+  pre.rust-code {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 6px;
+    overflow-x: auto;
+    background: var(--vscode-textCodeBlock-background, #141414);
+    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.16));
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  pre.rust-code code {
+    padding: 0;
+    background: transparent;
+    color: var(--vscode-editor-foreground, #f3f4f6);
+    font-size: inherit;
+    white-space: pre;
+  }
+  footer.note {
+    margin-top: 12px;
+    font-size: 12px;
+    opacity: 0.78;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>SolGuard Local GPU AI Triage — ${escapeHtml(finding.rule_id)}</h1>
+    <span class="target-chip">${escapeHtml(targetLabel)}</span>
+  </header>
+  <div class="meta-bar">
+    <span class="meta-pill ${verdictClass}"><span class="meta-label">Verdict</span><span class="meta-value">${escapeHtml(verdict)}</span></span>
+    <span class="meta-pill"><span class="meta-label">Confidence</span><span class="meta-value">${escapeHtml(confidence)}</span></span>
+    <span class="meta-pill"><span class="meta-label">Model</span><span class="meta-value">${escapeHtml(model)}</span></span>
+    <span class="meta-pill"><span class="meta-label">GPU</span><span class="meta-value">${escapeHtml(gpuName)}</span></span>
+    <span class="meta-pill"><span class="meta-label">Cost</span><span class="meta-value">$0.00</span></span>
+    <span class="meta-pill"><span class="meta-label">Latency</span><span class="meta-value">${escapeHtml(latency)} ms</span></span>
+  </div>
+  <section class="card">
+    <h2>Risk Summary</h2>
+    <p>${renderInlineMarkdown(riskSummary)}</p>
+  </section>
+  ${exploitSection}
+  ${guidanceSection}
+  ${rustSection}
+  <footer class="note">${escapeHtml(disclaimer)}</footer>
+</body>
+</html>`;
+}
+
+export function formatGpuOfflineMessage(baseUrl: string, err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const target = baseUrl.trim() || "http://127.0.0.1:8100";
+  if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ECONNRESET/i.test(raw)) {
+    return `SolGuard Local GPU Triage unavailable at ${target} (service is offline). Start the local RTX 3060 service or configure solguard.gpuTriageUrl in Settings. Deterministic diagnostics remain active.`;
+  }
+  if (/timed out|ETIMEDOUT/i.test(raw)) {
+    return `SolGuard Local GPU Triage unavailable at ${target} (request timed out). Deterministic diagnostics remain active.`;
+  }
+  const cleanReason = raw.replace(/^Error:\s*/i, "").trim() || "unexpected response";
+  return `SolGuard Local GPU Triage unavailable at ${target} (${cleanReason}). Deterministic diagnostics remain active.`;
 }
 
 export function findingsToDiagnostics(
@@ -61,9 +482,17 @@ export function activate(context: vscode.ExtensionContext): {
   const getConfig = () => {
     const cfg = vscode.workspace.getConfiguration("solguard");
     const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const solguardDir = resolveSolGuardDir(cfg.get<string>("cliDir", ""), context.extensionPath, wsRoot);
+    const rustBin = resolveRustEngineBin(
+      cfg.get<string>("rustBin", ""),
+      solguardDir,
+      context.extensionPath,
+      wsRoot
+    );
     return {
       pythonPath: cfg.get<string>("pythonPath", "python3"),
-      solguardDir: resolveSolGuardDir(cfg.get<string>("cliDir", ""), context.extensionPath, wsRoot),
+      solguardDir,
+      rustBin,
       auditOnSave: cfg.get<boolean>("auditOnSave", true),
       engine: cfg.get<string>("engine", "auto"),
       gpuTriageUrl: cfg.get<string>("gpuTriageUrl", "http://127.0.0.1:8100"),
@@ -82,7 +511,14 @@ export function activate(context: vscode.ExtensionContext): {
     statusBar.text = "$(sync~spin) SolGuard: Auditing...";
     try {
       const liveBuffer = doc.isDirty ? doc.getText() : undefined;
-      const report = await runSolGuardScan(doc.uri.fsPath, cfg.pythonPath, cfg.solguardDir, cfg.engine, liveBuffer);
+      const report = await runSolGuardScan(
+        doc.uri.fsPath,
+        cfg.pythonPath,
+        cfg.solguardDir,
+        cfg.engine,
+        liveBuffer,
+        cfg.rustBin
+      );
       if (pending.get(doc.uri.fsPath) !== request) return undefined;
       findingsStore.set(doc.uri.fsPath, report.findings);
       diagnostics.set(doc.uri, findingsToDiagnostics(doc, report.findings));
@@ -112,7 +548,7 @@ export function activate(context: vscode.ExtensionContext): {
     const cfg = getConfig();
     statusBar.text = "$(sync~spin) SolGuard: Scanning workspace...";
     try {
-      const report = await runSolGuardScan(wsRoot, cfg.pythonPath, cfg.solguardDir, cfg.engine);
+      const report = await runSolGuardScan(wsRoot, cfg.pythonPath, cfg.solguardDir, cfg.engine, undefined, cfg.rustBin);
       diagnostics.clear();
       findingsStore.clear();
       const byFile = new Map<string, SolGuardFinding[]>();
@@ -144,6 +580,45 @@ export function activate(context: vscode.ExtensionContext): {
       );
     } catch (err) {
       await vscode.window.showErrorMessage(`SolGuard workspace audit failed: ${String(err)}`);
+    }
+  };
+
+  const selectEngine = async (): Promise<void> => {
+    if (typeof vscode.window.showQuickPick !== "function") {
+      return;
+    }
+    const cfg = getConfig();
+    const detected = cfg.rustBin ? `Detected: ${cfg.rustBin}` : "Not installed yet (auto uses bundled Python)";
+    const choice = await vscode.window.showQuickPick(
+      [
+        {
+          label: "auto",
+          description: "Recommended · Zero Config",
+          detail: `Uses Rust syn 2.0 when solguard-ast is found (${detected}), else bundled Python stdlib.`,
+        },
+        {
+          label: "python",
+          description: "Bundled Python stdlib",
+          detail: "Works out of the box with Python 3.11+ only (zero Cargo/Rust binary required).",
+        },
+        {
+          label: "rust-syn",
+          description: "Require Rust syn 2.0 AST (solguard-ast)",
+          detail: detected,
+        },
+      ],
+      {
+        title: "SolGuard: Select Static Analyzer Engine",
+        placeHolder: `Current engine: ${cfg.engine}`,
+      }
+    );
+    if (!choice) return;
+    const wsCfg = vscode.workspace.getConfiguration("solguard");
+    if (typeof wsCfg.update === "function") {
+      await wsCfg.update("engine", choice.label, vscode.ConfigurationTarget.Global);
+    }
+    if (vscode.window.activeTextEditor) {
+      await auditDocument(vscode.window.activeTextEditor.document);
     }
   };
 
@@ -180,35 +655,31 @@ export function activate(context: vscode.ExtensionContext): {
     }
     const cfg = getConfig();
     let ctxText = "";
+    let fullSource = "";
     if (fsPath && fs.existsSync(fsPath)) {
-      const lines = fs.readFileSync(fsPath, "utf-8").split(/\r?\n/);
+      fullSource = fs.readFileSync(fsPath, "utf-8");
+      const lines = fullSource.split(/\r?\n/);
       const s = Math.max(0, finding.line - 13);
       const e = Math.min(lines.length, finding.line + 12);
       ctxText = lines.slice(s, e).map((l, idx) => `${s + idx + 1} | ${l}`).join("\n");
     }
     try {
-      const res = await requestGpuTriage(cfg.gpuTriageUrl, finding, ctxText);
-      const md = [
-        `# SolGuard Local GPU AI Triage — ${finding.rule_id}`,
-        "",
-        `- **Verdict:** \`${String(res.triage_verdict || "UNKNOWN")}\` (confidence: \`${String(res.confidence || "?")}\`)`,
-        `- **Model:** \`${String(res.model || "local-gpu")}\` · **Cost:** \`$0.00\` · **Latency:** \`${String(res.latency_ms || 0)} ms\``,
-        `- **Note:** ${String(res.disclaimer || "Opt-in local GPU layer; deterministic engine untouched.")}`,
-        "",
-        `## Risk Summary`,
-        String(res.risk_summary || finding.root_cause),
-        "",
-        `## Recommended Anchor Rust Fix`,
-        "```rust",
-        String(res.recommended_rust_fix || finding.fix),
-        "```",
-      ].join("\n");
-      const doc = await vscode.workspace.openTextDocument({ content: md, language: "markdown" });
-      await vscode.window.showTextDocument(doc, { preview: true });
+      const res = await requestGpuTriage(cfg.gpuTriageUrl, finding, ctxText, fullSource);
+      const md = formatGpuTriageMarkdown(finding, res);
+      if (typeof vscode.window.createWebviewPanel === "function") {
+        const panel = vscode.window.createWebviewPanel(
+          "solguard.gpuTriage",
+          `SolGuard GPU Triage — ${finding.rule_id}`,
+          vscode.ViewColumn.Active,
+          { enableScripts: false, retainContextWhenHidden: true }
+        );
+        panel.webview.html = renderGpuTriageHtml(finding, res);
+      } else {
+        const doc = await vscode.workspace.openTextDocument({ content: md, language: "markdown" });
+        await vscode.window.showTextDocument(doc, { preview: true });
+      }
     } catch (err) {
-      await vscode.window.showWarningMessage(
-        `SolGuard Local GPU Triage unavailable (${String(err)}). Deterministic diagnostics remain active.`
-      );
+      await vscode.window.showWarningMessage(formatGpuOfflineMessage(cfg.gpuTriageUrl, err));
     }
   };
 
@@ -228,6 +699,7 @@ export function activate(context: vscode.ExtensionContext): {
       }
     }),
     vscode.commands.registerCommand("solguard.auditWorkspace", auditWorkspace),
+    vscode.commands.registerCommand("solguard.selectEngine", selectEngine),
     vscode.commands.registerCommand("solguard.previewFixDiff", previewFixDiff),
     vscode.commands.registerCommand("solguard.aiTriageFinding", aiTriageFinding),
     vscode.workspace.onDidOpenTextDocument((doc) => {

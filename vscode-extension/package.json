@@ -42,6 +42,10 @@
         "title": "SolGuard: Audit Workspace Programs"
       },
       {
+        "command": "solguard.selectEngine",
+        "title": "SolGuard: Select Static Analyzer Engine"
+      },
+      {
         "command": "solguard.previewFixDiff",
         "title": "SolGuard: Preview Unified Rust Fix Diff"
       },
@@ -61,7 +65,12 @@
         "solguard.cliDir": {
           "type": "string",
           "default": "",
-          "description": "Directory containing auditor.py, patch_suggester.py, rust_engine_bridge.py, and rust_ast.py. Empty uses this workspace, then the Python modules bundled in the extension."
+          "description": "Optional override directory containing auditor.py, patch_suggester.py, rust_engine_bridge.py, and rust_ast.py. Empty uses the open workspace, then the Python modules bundled in the extension (not required for solguard-ast auto-discovery)."
+        },
+        "solguard.rustBin": {
+          "type": "string",
+          "default": "",
+          "description": "Optional direct path to a compiled solguard-ast binary. Empty auto-discovers solguard-ast from PATH, ~/.cargo/bin, ~/.local/bin, or the workspace without setting solguard.cliDir."
         },
         "solguard.auditOnSave": {
           "type": "boolean",
@@ -72,12 +81,12 @@
           "type": "string",
           "enum": ["auto", "rust-syn", "rust", "python"],
           "default": "auto",
-          "description": "Static analyzer engine: 'auto' uses compiled Rust syn 2.0 solguard-ast (13 rules) when available with pure-Python fallback."
+          "description": "Static analyzer engine: 'auto' auto-detects solguard-ast from PATH, ~/.cargo/bin, or the workspace for Rust syn 2.0 (13 rules) and uses the bundled Python stdlib engine when absent."
         },
         "solguard.gpuTriageUrl": {
           "type": "string",
           "default": "http://127.0.0.1:8100",
-          "description": "Optional local GPU AI triage service endpoint ($0 API cost)."
+          "description": "Optional local GPU AI triage service endpoint ($0 API cost). Supports a local RTX 3060 /triage server or a Studio /api/gpu-triage URL."
         }
       }
     }

@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import re
 import struct
+import subprocess
 import tempfile
 import unittest
 from zipfile import ZipFile
@@ -19,10 +20,12 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 STALE_VSCODE_SHA256 = {
     "vscode-ready-1440x900.png": "6c042569bf55030790c80951a9d7811bb2f2eedc2882726671618b6b17d655d9",
     "vscode-hover-1440x900.png": "6bd1690759c75835d9ef08fe547d9ced36873d790f05e7d3f0da3c09c5622197",
+    "vscode-gpu-1440x900.png": "37dc982783ef4461e6df4b6efe43f7f028b47488c6148eb485a8efba0121ddc7",
 }
 OFFLINE_GPU_PNG_SHA256 = "220244a60eb527b0053e37eea9ed9cce3a6d310b72f03728ba686be7f06899d6"
 VALID_GPU_VERDICTS = frozenset({"TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"})
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+PROSE_PREFIX_RE = re.compile(r"^(?:Use|Add|Ensure|Replace|Set|Verify|Check|Upgrade)\b", re.I)
 
 
 def _assert_png_1440x900(
@@ -100,6 +103,18 @@ def _validate_gpu_triage(
             OFFLINE_GPU_PNG_SHA256,
             "Offline GPU toast PNG cannot be promoted as vscode-gpu-1440x900.png",
         )
+        case.assertNotEqual(
+            digest,
+            STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"],
+            "Stale raw-Markdown Untitled-2 GPU PNG cannot be promoted as vscode-gpu-1440x900.png",
+        )
+        case.assertIs(gpu.get("rendered_in_webview"), True, "Verified GPU proof must render in a VS Code Webview panel")
+        rust_block = gpu.get("rust_block")
+        case.assertIsInstance(rust_block, str)
+        case.assertTrue(bool(rust_block.strip()), "Verified GPU proof must record the rendered Rust code block")
+        case.assertNotIn("`", rust_block, "GPU Rust code block must not contain Markdown backticks")
+        case.assertIsNone(PROSE_PREFIX_RE.match(rust_block.strip()), f"GPU Rust block starts with prose: {rust_block!r}")
+        case.assertIn("ProgramError::ArithmeticOverflow", rust_block)
         _assert_png_1440x900(case, "vscode-gpu-1440x900.png", digest, evidence_dir=evidence_dir)
         return
 
@@ -209,6 +224,8 @@ class VSCodeProof(unittest.TestCase):
                 "cost_usd": 0,
                 "deterministic_engine_untouched": True,
                 "response_sha256": "a" * 64,
+                "rendered_in_webview": True,
+                "rust_block": "vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
                 "screenshots": {"vscode-gpu-1440x900.png": live_digest},
             }
             _validate_gpu_triage(self, base, vsix_sha, evidence_dir=ev)
@@ -226,6 +243,10 @@ class VSCodeProof(unittest.TestCase):
                 ("bad_response_sha", {"response_sha256": "not-a-sha"}),
                 ("wrong_vsix_sha", {"vsix_sha256": "0" * 64}),
                 ("verified_false", {"verified": False}),
+                ("raw_untitled_markdown", {"rendered_in_webview": False}),
+                ("prose_in_rust_block", {"rust_block": "Use `.checked_sub(amount)` in `Cargo.toml`."}),
+                ("backtick_in_rust_block", {"rust_block": "vault.balance = `vault.balance.checked_sub(amount)`"}),
+                ("stale_untitled2_png", {"screenshots": {"vscode-gpu-1440x900.png": STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"]}}),
             ]
             for label, patch_fields in mutations:
                 with self.subTest(case=label):
@@ -267,3 +288,80 @@ class VSCodeProof(unittest.TestCase):
             self.assertEqual(build["source_sha256"], sha256(saved.encode()).hexdigest())
         for name in ("vscode-authority-1440x900.png", "vscode-close-1440x900.png"):
             _assert_png_1440x900(self, name, proof["screenshots"][name])
+
+    def test_packaged_vsix_gpu_markdown_and_rust_block_stay_compilable(self):
+        source = SAMPLE_VULNERABLE_VAULT
+        finding, = [
+            f for f in audit_anchor_source(source, "vulnerable_vault.rs")["findings"]
+            if f["rule_id"] == "SOL-003" and f["line"] == 14
+        ]
+        finding = dict(finding, patch=suggest_patch(source, finding))
+        expected_rust = finding["patch"]["patched_lines"][0].strip()
+        proof = json.loads((EVIDENCE / "vscode-quick-fix.json").read_text())
+        self.assertEqual(proof["gpu_triage"]["rust_block"], expected_rust)
+        self.assertEqual(proof["saved_line_14"].strip(), expected_rust)
+
+        live_prose = (
+            "Use `.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` "
+            "and set `overflow-checks = true` in `Cargo.toml`."
+        )
+        payload = {
+            "ok": True,
+            "triage_verdict": "TRUE_POSITIVE",
+            "confidence": 0.9,
+            "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+            "latency_ms": 9306.9,
+            "cost_usd": 0.0,
+            "deterministic_engine_untouched": True,
+            "gpu": {"gpu_name": "NVIDIA GeForce RTX 3060"},
+            "risk_summary": "Unchecked arithmetic on `balance` can wrap to `u64::MAX`.",
+            "exploit_path_steps": ["Attacker withdraws more than vault.balance."],
+            "recommended_rust_fix": live_prose,
+            "fix_explanation": "Checked subtraction halts on underflow.",
+            "disclaimer": "Opt-in local RTX 3060 AI explanation layer ($0 API cost). Core SolGuard findings remain 100% deterministic.",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            with ZipFile(VSIX) as archive:
+                archive.extractall(tmp)
+            ext_js = Path(tmp) / "extension/out/extension.js"
+            script = r"""
+const Module = require('module');
+const origLoad = Module._load;
+Module._load = function (req) {
+  if (req === 'vscode') return { CodeActionKind: { QuickFix: { value: 'quickfix' } } };
+  return origLoad.apply(this, arguments);
+};
+const ext = require(process.argv[1]);
+const finding = JSON.parse(process.argv[2]);
+const payload = JSON.parse(process.argv[3]);
+const md = ext.formatGpuTriageMarkdown(finding, payload);
+const html = ext.renderGpuTriageHtml(finding, payload);
+const offline = ext.formatGpuOfflineMessage('http://127.0.0.1:8100', new Error('connect ECONNREFUSED 127.0.0.1:8100'));
+console.log(JSON.stringify({ md, html, offline }));
+"""
+            res = subprocess.run(
+                ["node", "-e", script, str(ext_js), json.dumps(finding), json.dumps(payload)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            out = json.loads(res.stdout)
+            md = out["md"]
+            html = out["html"]
+            offline = out["offline"]
+
+            fence = re.search(r"```rust\n([\s\S]*?)\n```", md)
+            self.assertIsNotNone(fence, f"Missing ```rust block in Markdown:\n{md}")
+            fenced_rust = fence.group(1)
+            self.assertEqual(fenced_rust, expected_rust)
+            self.assertNotIn("`", fenced_rust)
+            self.assertIsNone(PROSE_PREFIX_RE.match(fenced_rust))
+            self.assertIn(f"## AI Fix Guidance\n{live_prose}", md)
+
+            self.assertIn(f'<pre class="rust-code" data-lang="rust"><code>{expected_rust}</code></pre>', html)
+            self.assertNotIn("Untitled-", html)
+            self.assertNotIn("`balance`", html)
+            self.assertIn("<code>balance</code>", html)
+            self.assertIn("service is offline", offline)
+            self.assertNotIn("ECONNREFUSED", offline)

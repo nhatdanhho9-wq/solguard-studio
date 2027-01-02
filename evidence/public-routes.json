@@ -1,5 +1,5 @@
 {
-  "utc": "2027-01-02T03:25:02.110853+00:00",
+  "utc": "2027-01-02T04:38:55.657993+00:00",
   "origin": "https://solguard.dtmino.com",
   "browser": "Google Chrome 159.0.8154.112",
   "health": {
@@ -15,15 +15,17 @@
       "route": "/",
       "http": 200,
       "bytes": 101046,
-      "matches_local": true,
+      "local_bytes": 110079,
+      "matches_local": false,
       "sha256": "f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2",
-      "local_sha256": "f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2",
+      "local_sha256": "ac0c1eefcc1511a154504d1b326fa7a2bf890f410af32909c4b1ad42a836e651",
       "pitch_link": true
     },
     {
       "route": "/inspector",
       "http": 200,
       "bytes": 29670,
+      "local_bytes": 29670,
       "matches_local": true,
       "sha256": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
       "local_sha256": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
@@ -33,17 +35,19 @@
       "route": "/pitch",
       "http": 200,
       "bytes": 39383,
-      "matches_local": true,
+      "local_bytes": 39632,
+      "matches_local": false,
       "sha256": "b1a1f8d3bcd800dd5891e61a22ebab0c1c4e0a7f40e27b15785c4ef210a2ac93",
-      "local_sha256": "b1a1f8d3bcd800dd5891e61a22ebab0c1c4e0a7f40e27b15785c4ef210a2ac93"
+      "local_sha256": "fe3d1de06fc4ac21643c5eaaf3a5263554f9e8bec4d2a4140925dd2927862fa8"
     },
     {
       "route": "/downloads/solguard-vscode-2.0.0.vsix",
       "http": 200,
       "bytes": 57853,
-      "matches_local": true,
+      "local_bytes": 67469,
+      "matches_local": false,
       "sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33",
-      "local_sha256": "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33"
+      "local_sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c"
     }
   ],
   "gpu": {
@@ -53,7 +57,7 @@
     "reachable": true,
     "status": "ready",
     "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
-    "gpu_name": "",
+    "gpu_name": "NVIDIA GeForce RTX 3060",
     "cost_usd": 0.0
   }
 }

@@ -169,12 +169,28 @@
   }
   .file-tab.active { border-color: var(--sol); color: var(--sol); background: #0C1F1A; }
 
+  .source-editor { position: relative; background: #060A10; }
+  .source-editor:focus-within { box-shadow: inset 0 0 0 1px var(--sol); }
+  /* Use the same text metrics for the gutter so a soft wrap never adds a number. */
+  #lineNumbers, textarea#code {
+    font: 13px/20px var(--mono); padding: 16px 14px 16px 5.5ch;
+    white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+  }
+  #lineNumbers {
+    position: absolute; inset: 0; pointer-events: none; user-select: none;
+    overflow: hidden; color: transparent; clip-path: inset(16px 0);
+  }
+  #lineNumbers > div { position: relative; min-height: 1lh; }
+  #lineNumbers > div::before {
+    content: attr(data-number); color: #8296B1; position: absolute; left: -5.5ch;
+    width: 4.5ch; padding-right: .75ch; box-sizing: border-box; text-align: right;
+    height: 100%; border-right: 1px solid var(--border);
+  }
+  #lineNumbers > div::after { content: attr(data-source); }
   textarea#code {
-    width: 100%; height: 472px; background: #060A10; color: #E2ECF8; border: none;
-    padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 20px;
+    width: 100%; height: 472px; background: transparent; color: #E2ECF8; border: none;
     overflow-y: scroll; scrollbar-color: #9eb6d4 #101827; scrollbar-gutter: stable;
     resize: vertical; outline: none; display: block;
-    white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
   }
   textarea#code::-webkit-scrollbar { width: 12px; }
   textarea#code::-webkit-scrollbar-track { background: #101827; }
@@ -293,9 +309,12 @@
     font-family: var(--mono); font-size: 11.5px; color: var(--muted);
   }
   .diff-sbs {
-    display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #182334;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+    border-bottom: 1px solid #182334;
   }
   .diff-col { min-width: 0; padding: 8px 10px; font-family: var(--mono); font-size: 12px; }
+  .diff-col pre { margin: 0; font: inherit; white-space: pre-wrap; }
+  .diff-col pre span { display: block; min-height: 1lh; padding-left: 2ch; text-indent: -2ch; }
   .diff-col.before { background: rgba(255, 77, 109, 0.06); border-right: 1px solid #1D2A3F; }
   .diff-col.after { background: rgba(20, 241, 149, 0.06); }
   .diff-col-lbl { font-size: 10.5px; font-weight: 700; margin-bottom: 4px; }
@@ -309,6 +328,8 @@
   .dl-del { color: #FF94A8; background: rgba(255, 77, 109, 0.13); }
   .dl-hunk { color: #9CB4D4; }
 
+  /* One explanation per report while the optional service is unavailable. */
+  body.gpu-offline .finding ~ .finding [id^="gpubtn_"] { display: none; }
   /* Opt-In GPU Triage Box */
   .gpu-box {
     margin-top: 10px; border: 1px solid #442F75; border-radius: 8px;
@@ -352,10 +373,21 @@
   .repo-fields label[for="ghEngine"] { flex-basis: 265px; }
   .repo-fields :is(input,select) { width: 100%; min-width: 0; height: 38px; }
   #rpcFilter { flex: 1 1 185px; }
-  #rpcActions { font-size: 13px; }
+  #rpcActions, #rpcFacts { font-size: 13px; }
+  #rpcFacts:empty { display: none; }
+  #rpcFacts { padding: 10px 18px; border-bottom: 1px solid var(--border); }
+  #rpcFacts > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 4px 0; }
+  #rpcFacts code { background: var(--panel3); border-radius: 4px; color: #B8CEEB; padding: 3px 6px; overflow-wrap: anywhere; }
+  #rpcManual { width: 100%; background: var(--panel3); color: var(--text); }
+  #rpcExports { display: flex; flex-wrap: wrap; gap: 6px; }
+  @media (max-width: 720px) {
+    #rpcExports { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    #rpcExports button { min-height: 40px; }
+  }
   #rpcChecks .finding-title { overflow-wrap: anywhere; font-family: var(--mono); }
   #rpcChecks .finding { display: grid; gap: 6px; }
   #rpcChecks .finding p { margin: 0; }
+  #pythonTrial { color: var(--sol); font: 12px var(--mono); user-select: all; }
   #panel-tests summary { cursor: pointer; color: var(--sol); font-size: 13px; }
   #panel-tests details p { font-size: 13px; overflow-wrap: anywhere; }
   #panel-tests details code { display: block; margin-top: 6px; user-select: all; }
@@ -390,6 +422,10 @@
   }
   table.data th {
     background: #101826; color: #B4C7DF; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  }
+  @media (min-width: 721px) and (max-width: 1250px) {
+    #benchToolsTableWrap :is(td, th) { padding-inline: 4px; white-space: normal; }
+    #benchToolsTableWrap .bar-track { min-width: 0; }
   }
   table.data.compact { min-width: 0; font-size: 11.5px; table-layout: auto; }
   table.data.compact th, table.data.compact td { padding: 7px 7px; }
@@ -466,6 +502,8 @@
       text-align: center;
       min-width: 0;
     }
+    .header-badges { align-items: stretch; }
+    #rustEnginePill { line-height: 1.25; text-wrap: balance; }
     #gpuStatusPill, #tabBtnTests { grid-column: 1 / -1; }
     nav.workbench-nav { padding: 6px 12px; }
     .tab {
@@ -500,7 +538,9 @@
     input#caseSearch { width: 100% !important; }
     select.sel { width: 100%; max-width: 100%; font-size: 11.5px; padding: 7px 26px 7px 8px; text-overflow: ellipsis; }
     .rpc-grid, .kpi-grid { grid-template-columns: 1fr; gap: 9px; padding: 10px 12px; }
-    textarea#code { height: 224px; padding: 10px 12px; font-size: 11.5px; line-height: 17px; }
+    #lineNumbers, textarea#code { padding-block: 10px; padding-right: 8px; font-size: 11.5px; line-height: 17px; }
+    #lineNumbers { clip-path: inset(10px 0); }
+    textarea#code { height: 224px; }
     button.btn, a.btn { padding: 5px 8px; font-size: 11.5px; }
     .cmd-box { font-size: 10px; padding: 8px 8px; line-height: 1.5; }
     pre.term { font-size: 10.5px; line-height: 17px; padding: 10px 10px; max-height: 258px; }
@@ -591,7 +631,10 @@
       </div>
       <div id="fileTabsBar" class="file-tabs hidden"></div>
       <div id="sourceHint" class="muted">Scroll down inside the editor for more code ↓</div>
-      <textarea id="code" aria-describedby="sourceHint" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
+      <div class="source-editor">
+        <div id="lineNumbers" aria-hidden="true"></div>
+        <textarea id="code" aria-describedby="sourceHint" spellcheck="false" oninput="syncCurrentFileSource()" aria-label="Anchor Rust source code editor" wrap="soft" placeholder="Loading Vulnerable Vault… Choose a preset or paste Rust code."></textarea>
+      </div>
     </div>
 
     <div class="card">
@@ -748,7 +791,7 @@
       <div class="card-head">
         <h2>Live Solana Mainnet-Beta Account / Mint / Upgradeable Program Inspector</h2>
         <div class="btn-row">
-          <a id="authorityMap" href="/inspector" class="btn accent sm">Open Full Token-2022 Authority Map ↗</a>
+          <a id="authorityMap" href="/inspector" class="btn accent sm">Mainnet Authority Map ↗</a>
           <div class="btn-row" id="presetBtns"></div>
         </div>
       </div>
@@ -757,11 +800,19 @@
         <button class="btn primary" id="btnInspectRpc" onclick="runRpcInspect()">Query Live Mainnet RPC</button>
       </div>
       <div class="rpc-grid" id="rpcSummary"></div>
+      <div id="rpcFacts"></div>
       <div id="rpcActions" class="input-row hidden">
         <label for="rpcFilter">Filter checks</label>
         <input class="txt" type="search" id="rpcFilter" placeholder="Role or address" />
         <span class="muted" id="rpcCount" role="status"></span>
-        <button class="btn sm" id="rpcDownload" type="button">Export full JSON</button>
+        <div id="rpcExports">
+          <button class="btn accent sm" id="rpcCopy" type="button">Copy for PR</button>
+          <button class="btn sm" id="rpcMarkdown" type="button">Save Markdown</button>
+          <button class="btn sm" id="rpcLink" type="button">Copy live link</button>
+          <button class="btn sm" id="rpcDownload" type="button">Export full JSON</button>
+        </div>
+        <span id="rpcFeedback" role="status" class="muted"></span>
+        <textarea id="rpcManual" aria-label="Select and copy manually" rows="4" readonly hidden></textarea>
       </div>
       <div class="findings unbounded" id="rpcChecks"></div>
     </div>
@@ -777,7 +828,7 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Install Python 3.11+ to use the bundled Python engine. For Rust, set <code>solguard.cliDir</code> to the checkout with the compiled <code>solguard-ast</code>. <code>Ready</code> means the extension is loaded. Check Problems on open &amp; save, including the active Rust file at startup.
+            Start with Python 3.11+ and the bundled engine. Auto mode detects <code>solguard-ast</code> on PATH. Use <code>solguard.rustBin</code> for a custom binary or <code>solguard.cliDir</code> for a custom checkout. <code>Ready</code> means the extension is loaded. Check Problems on open &amp; save, including the active Rust file at startup.
           </p>
           <div class="cmd-box">code --install-extension solguard-vscode-2.0.0.vsix</div>
           <div class="btn-row">
@@ -793,7 +844,11 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            From the repo root, build the Rust engine, preview fixes for a labeled example and check its secure counterpart.
+            <strong>Start with Python 3.11+</strong> from the repo root. List the 13 rules with no pip packages or Rust build.
+          </p>
+          <code id="pythonTrial">python3 solguard_cli.py rules</code>
+          <p class="muted" style="margin:0;font-size:13px">
+            <strong>Optional Rust engine</strong> · Build with Cargo to compare the two bundled examples.
           </p>
           <div class="cmd-box" id="cliTrial">cargo build --release --locked &#92;
   --manifest-path rust_engine/Cargo.toml &amp;&amp;
@@ -924,6 +979,11 @@ async function init() {
     renderGithubPresets();
     renderRpcPresets();
     loadSample('vulnerable');
+    const shared = new URLSearchParams(location.search);
+    if (shared.get('tab') === 'rpc' && shared.get('address')) {
+      document.getElementById('rpcAddr').value = shared.get('address');
+      showTab('rpc', shared.get('filter') || '');
+    }
   } catch (err) {
     document.getElementById('auditMeta').textContent = 'Init error: ' + err.message;
   }
@@ -966,6 +1026,7 @@ function sanitizeGpuReason(raw) {
 
 function updateGpuPill(gpu) {
   const ready = gpu?.ready === true;
+  document.body.classList.toggle('gpu-offline', !ready);
   document.querySelectorAll('.gpu-help').forEach(btn => {
     btn.classList.toggle('hidden', ready);
     if (ready) {
@@ -1126,7 +1187,7 @@ function toggleRulesDrawer() {
   document.getElementById('rulesDrawer').classList.toggle('hidden');
 }
 
-function showTab(name) {
+function showTab(name, rpcFilter = '') {
   const tabs = [
     ['audit', 'tabBtnAudit'],
     ['github', 'tabBtnGithub'],
@@ -1140,7 +1201,7 @@ function showTab(name) {
   });
   updateEngineHeaderPill();
   if (name === 'benchmark' && !BENCHMARK_DATA) loadBenchmarkExplorer();
-  if (name === 'rpc' && !document.getElementById('rpcSummary').innerHTML) runRpcInspect();
+  if (name === 'rpc' && !document.getElementById('rpcSummary').innerHTML) runRpcInspect(rpcFilter);
   if (name === 'tests') {
     refreshGpuHealth(false);
     if (document.getElementById('testOutput').textContent.includes('Click Re-Run')) runTests();
@@ -1176,11 +1237,40 @@ function renderFileTabs() {
   `).join('');
 }
 
+const editor = document.getElementById('code');
+const lineNumbers = document.getElementById('lineNumbers');
+function alignGutter() {
+  lineNumbers.style.right = (editor.offsetWidth - editor.clientWidth) + 'px';
+  lineNumbers.scrollTop = editor.scrollTop;
+}
+function numberLines() {
+  const lines = editor.value.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    let row = lineNumbers.children[i];
+    if (!row) {
+      row = document.createElement('div');
+      row.dataset.number = i + 1;
+      lineNumbers.append(row);
+    }
+    if (row.dataset.source !== lines[i]) row.dataset.source = lines[i];
+  }
+  while (lineNumbers.childElementCount > lines.length) lineNumbers.lastChild.remove();
+  alignGutter();
+}
+editor.addEventListener('input', numberLines);
+editor.addEventListener('scroll', () => { lineNumbers.scrollTop = editor.scrollTop; });
+new ResizeObserver(alignGutter).observe(editor);
+function setEditorSource(source) {
+  editor.value = source;
+  editor.scrollTop = 0;
+  numberLines();
+}
+
 function selectProjectFile(idx) {
   syncCurrentFileSource();
   ACTIVE_FILE_IDX = idx;
   const cur = PROJECT_FILES[ACTIVE_FILE_IDX];
-  document.getElementById('code').value = cur.source;
+  setEditorSource(cur.source);
   document.getElementById('fname').textContent = `${cur.filename} (${PROJECT_FILES.length} files)`;
   renderFileTabs();
 }
@@ -1211,7 +1301,7 @@ function loadSample(which) {
   PROJECT_FILES = [{ filename: fn, source: src }];
   ACTIVE_FILE_IDX = 0;
   setActivePreset(which);
-  document.getElementById('code').value = src;
+  setEditorSource(src);
   document.getElementById('fname').textContent = fn;
   renderFileTabs();
   runAudit();
@@ -1223,7 +1313,7 @@ function loadMultiFileSample() {
   PROJECT_FILES = mf.map(f => ({ filename: f.filename, source: f.source }));
   ACTIVE_FILE_IDX = 0;
   setActivePreset('multifile');
-  document.getElementById('code').value = PROJECT_FILES[0].source;
+  setEditorSource(PROJECT_FILES[0].source);
   document.getElementById('fname').textContent = `${PROJECT_FILES[0].filename} (${PROJECT_FILES.length} files)`;
   renderFileTabs();
   runAudit();
@@ -1307,6 +1397,13 @@ function inlineCode(value) {
   return escapeHtml(value).replace(/`+([^`]+)`+/g, '<code>$1</code>');
 }
 
+// Only the comparison panes remove shared indentation. The copied diff is verbatim.
+function previewLines(source) {
+  const lines = source.split('\n');
+  const indent = Math.min(...lines.filter(line => line.trim()).map(line => line.search(/\S/)));
+  return lines.map(line => '<span>' + escapeHtml(line.slice(indent)) + '</span>').join('');
+}
+
 function renderFindingsInto(containerId, report, scopePrefix) {
   const fl = document.getElementById(containerId);
   const findings = (report && report.findings) || [];
@@ -1371,11 +1468,11 @@ function renderFindingsInto(containerId, report, scopePrefix) {
             <div class="diff-sbs">
               <div class="diff-col before">
                 <div class="diff-col-lbl">Vulnerable Line</div>
-                <pre style="margin:0;white-space:pre-wrap">${escapeHtml(beforeLines)}</pre>
+                <pre>${previewLines(beforeLines)}</pre>
               </div>
               <div class="diff-col after">
                 <div class="diff-col-lbl">Suggested Anchor Fix</div>
-                <pre style="margin:0;white-space:pre-wrap">${escapeHtml(afterLines)}</pre>
+                <pre>${previewLines(afterLines)}</pre>
               </div>
             </div>
           ` : ''}
@@ -1396,9 +1493,9 @@ function renderFindingsInto(containerId, report, scopePrefix) {
           ${ap ? `<button type="button" class="btn sm" onclick="toggleNode('ap_${uid}')">Attack Path</button>` : ''}
           ${(diffText || afterLines) ? `<button type="button" class="btn sm" onclick="toggleNode('diff_${uid}')">Rust Fix Diff</button>` : ''}
           <button type="button" class="btn accent sm" id="gpubtn_${uid}" ${GPU_HEALTH.ready === true ? "" : "disabled"} title="${GPU_HEALTH.ready === true ? "Run opt-in local RTX 3060 explanation ($0 API cost)" : "Local RTX 3060 GPU triage is offline; deterministic static analysis stays 100% active"}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with Local RTX 3060 ($0 · Opt-In)</button>
-          <button type="button" class="btn sm gpu-help ${GPU_HEALTH.ready === true ? 'hidden' : ''}" aria-controls="offline_${uid}" aria-expanded="false" onclick="showOfflineHelp(this)">Why offline?</button>
+          ${idx === 0 ? `<button type="button" class="btn sm gpu-help ${GPU_HEALTH.ready === true ? 'hidden' : ''}" aria-controls="offline_${uid}" aria-expanded="false" onclick="showOfflineHelp(this)">Why offline?</button>` : ''}
         </div>
-        <div class="gpu-box hidden" id="offline_${uid}" role="status">GPU triage is offline. No code was sent for inference. The static report is complete. Check GPU telemetry in tab 5 to retry.</div>
+        ${idx === 0 ? `<div class="gpu-box hidden" id="offline_${uid}" role="status">GPU triage is offline. No code was sent for inference. The static report is complete. Check GPU telemetry in tab 5 to retry.</div>` : ''}
         ${apHtml}
         ${diffHtml}
         <div class="gpu-box hidden" id="gpu_${uid}"></div>
@@ -1740,21 +1837,24 @@ function renderBenchmarkToolTable() {
         </td>
         <td class="num" data-label="92-Case Total">${fmtMs(m.total_elapsed_ms)}${blocked ? " (failed)" : ""}</td>
         <td class="num" data-label="Median/Case">${blocked ? "—" : fmtMs(m.median_case_ms)}</td>
+        <td class="num mc-wide" data-label="111-File Corpus Noise">${t.real_corpus?.ok
+          ? escapeHtml(t.real_corpus.total_findings) + (t.id === 'anchor-sentinel' ? '*' : '')
+          : 'N/A'}</td>
       </tr>
     `;
   }).join('');
 
   document.getElementById('benchToolsTableWrap').innerHTML = `
     <div class="muted" style="font-size:12px;margin-bottom:10px;line-height:1.55">
-      <strong>Runnable and scores</strong> use the selected cases. Times cover all 92.
-      <strong>* Anchor Sentinel</strong> used a source-derived IDL 0.30 projection (92/92* overall).
+      <strong>Runnable and scores</strong> use the selected cases. Times cover all 92. Noise counts findings on a separate 111-file corpus. N/A means no result.
+      <strong>* Anchor Sentinel</strong> used a source-derived IDL 0.30 projection (92/92* overall). Its corpus loader reads only lib.rs, so 0* is inconclusive.
       <strong>cargo clippy</strong> needs a Cargo project (0/92 overall). Its time measures failed attempts.
     </div>
     <table class="data mobile-cards">
       <thead>
         <tr>
           <th>Tool</th><th class="num">Runnable</th><th class="num">TP</th><th class="num">FP</th><th class="num">FN</th><th class="num">TN</th>
-          <th class="num">Precision</th><th class="num">Recall</th><th class="num">F1 Score</th><th class="num">92-Case Total</th><th class="num">Median/Case</th>
+          <th class="num">Precision</th><th class="num">Recall</th><th class="num">F1 Score</th><th class="num">92-Case Total</th><th class="num">Median/Case</th><th class="num">111-File Corpus Noise</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -1914,6 +2014,7 @@ function renderRealWorldTable() {
 
 /* ==================== TAB 4: LIVE MAINNET RPC INSPECTOR ==================== */
 let rpcGeneration = 0;
+let rpcCopyRequest = 0;
 document.getElementById('rpcAddr').addEventListener('input', () => {
   ++rpcGeneration;
   setActiveRpcPreset(document.getElementById('rpcAddr').value);
@@ -1921,7 +2022,7 @@ document.getElementById('rpcAddr').addEventListener('input', () => {
   resetRpcChecks();
   document.getElementById('authorityMap').href = '/inspector';
 });
-async function runRpcInspect() {
+async function runRpcInspect(initialFilter = '') {
   const generation = ++rpcGeneration;
   document.getElementById('authorityMap').href = '/inspector';
   resetRpcChecks();
@@ -1952,17 +2053,93 @@ async function runRpcInspect() {
     <div class="kv"><div class="k">Live Mainnet Slot</div><div class="v">#${Number(d.slot).toLocaleString()} (${escapeHtml(d.latency_ms)}ms)</div></div>
     <div class="kv${fourthIsAddress ? ' kv-addr' : ''}"><div class="k">${d.supply_formatted ? 'Live Supply' : 'Upgrade Authority'}</div><div class="v">${escapeHtml(d.supply_formatted || authority)}</div></div>
   `;
+  const facts = [];
+  if (d.extensions_available !== undefined || d.extensions?.length) {
+    const names = d.extensions || [];
+    facts.push(['Mint extensions (' + names.length + ')', names]);
+    if (d.extensions_available === false) facts.push(['RPC', ['Extension details are incomplete.']]);
+  }
+  if (d.program_data) facts.push(['ProgramData', [d.program_data]]);
+  if (d.program_data_slot != null) facts.push(['ProgramData read slot', [d.program_data_slot]]);
+  if (d.deployment_slot != null) facts.push(['Last modified slot', [d.deployment_slot]]);
+  if (d.program_data_header_bytes) facts.push(['ProgramData header', [d.program_data_header_bytes + ' bytes']]);
+  if (d.program_data_retries) facts.push(['ProgramData retries', [d.program_data_retries]]);
+  if (d.program_data_error) facts.push(['ProgramData read error', [d.program_data_error]]);
+  document.getElementById('rpcFacts').innerHTML = facts.map(([label, values]) =>
+    '<div><strong>' + escapeHtml(label) + '</strong>' +
+    values.map(v => '<code>' + escapeHtml(v) + '</code>').join('') + '</div>').join('');
+
   const filter = document.getElementById('rpcFilter');
+  filter.value = initialFilter;
   document.getElementById('rpcActions').classList.remove('hidden');
-  filter.oninput = () => renderRpcChecks(d.checks || [], filter.value);
-  document.getElementById('rpcDownload').onclick = () => {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], {type:'application/json'}));
-    link.download = 'solguard-' + d.address + '.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  const filename = 'solguard-' + d.address;
+  document.getElementById('rpcDownload').onclick = () =>
+    downloadRpcFile(filename + '.json', 'application/json', JSON.stringify(d, null, 2));
+  filter.oninput = () => {
+    const query = filter.value.trim();
+    const visible = renderRpcChecks(d.checks || [], query);
+    const text = rpcMarkdown(d, facts, query, visible);
+    const url = new URL('/', location.origin);
+    url.searchParams.set('tab', 'rpc');
+    url.searchParams.set('address', d.address);
+    if (query) url.searchParams.set('filter', query);
+    resetRpcFeedback();
+    document.getElementById('rpcCopy').onclick = () => copyRpcText(text, 'Markdown copied');
+    document.getElementById('rpcLink').onclick = () => copyRpcText(url.href, 'Link copied');
+    document.getElementById('rpcMarkdown').onclick = () =>
+      downloadRpcFile(filename + '-' + d.slot + '.md', 'text/markdown', text);
   };
-  renderRpcChecks(d.checks || [], '');
+  filter.oninput();
+}
+
+function rpcMarkdown(data, facts, query, checks) {
+  // Keep text supplied by the RPC or the shared URL out of Markdown syntax.
+  const literal = value => String(value).replace(/[\r\n]+/g, ' ').replace(/([\\`*_{}[\]()<>#+.!|~@-])/g, '\\$1');
+  const lines = ['## SolGuard Studio · ' + literal(data.kind), '',
+    '- Account: ' + literal(data.address), '- Mainnet slot: ' + literal(data.slot)];
+  if (data.supply_formatted) lines.push('- Supply: ' + literal(data.supply_formatted));
+  if (data.upgrade_authority || data.upgrade_authority_state) {
+    lines.push('- Upgrade authority: ' + literal(data.upgrade_authority || data.upgrade_authority_state));
+  }
+  for (const [label, values] of facts) lines.push('- ' + label + ': ' + values.map(literal).join(', '));
+  if (query) lines.push('- Filter: ' + literal(query));
+  lines.push('', '### Visible checks (' + checks.length + ')', '');
+  for (const c of checks) lines.push('- **' + literal(c.status) + '** ' + literal(c.title) + ' — ' + literal(c.detail));
+  if (!checks.length) lines.push('No matching checks.');
+  return lines.join('\n') + '\n';
+}
+
+function downloadRpcFile(filename, type, text) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], {type}));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function resetRpcFeedback() {
+  ++rpcCopyRequest;
+  document.getElementById('rpcFeedback').textContent = '';
+  const manual = document.getElementById('rpcManual');
+  manual.hidden = true;
+  manual.value = '';
+}
+
+async function copyRpcText(text, message) {
+  const feedback = document.getElementById('rpcFeedback');
+  const manual = document.getElementById('rpcManual');
+  resetRpcFeedback();
+  const request = rpcCopyRequest;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (request === rpcCopyRequest) feedback.textContent = message;
+  } catch {
+    if (request !== rpcCopyRequest) return;
+    manual.hidden = false;
+    manual.value = text;
+    manual.select();
+    feedback.textContent = 'Copy the selected text manually.';
+  }
 }
 
 function resetRpcChecks() {
@@ -1970,27 +2147,29 @@ function resetRpcChecks() {
   const filter = document.getElementById('rpcFilter');
   filter.value = '';
   filter.oninput = null;
-  document.getElementById('rpcDownload').onclick = null;
+  resetRpcFeedback();
+  for (const button of document.querySelectorAll('#rpcExports button')) button.onclick = null;
+  document.getElementById('rpcFacts').replaceChildren();
   document.getElementById('rpcChecks').replaceChildren();
 }
 
 function renderRpcChecks(checks, query) {
   const groups = new Map();
-  const term = query.trim().toLowerCase();
-  let count = 0;
-  for (const check of checks) {
-    if (![check.title, check.detail, check.status].some(value => String(value).toLowerCase().includes(term))) continue;
+  const term = query.toLowerCase();
+  const visible = checks.filter(check =>
+    [check.title, check.detail, check.status].some(value => String(value).toLowerCase().includes(term)));
+  for (const check of visible) {
     if (!groups.has(check.detail)) groups.set(check.detail, []);
     groups.get(check.detail).push(check);
-    count++;
   }
-  document.getElementById('rpcCount').textContent = count + ' of ' + checks.length + ' checks';
+  document.getElementById('rpcCount').textContent = visible.length + ' of ' + checks.length + ' checks';
   document.getElementById('rpcChecks').innerHTML = [...groups].map(([detail, items]) => `
     <div class="finding" style="border-left-color:var(--violet)">
       <div class="finding-title">${inlineCode(detail)}</div>
       ${items.map(c => `<p><span class="muted">[${escapeHtml(c.status)}]</span> ${escapeHtml(c.title)}</p>`).join('')}
     </div>
   `).join('') || '<p class="muted">No matching checks.</p>';
+  return visible;
 }
 
 /* ==================== TAB 5: LIVE TESTS ==================== */

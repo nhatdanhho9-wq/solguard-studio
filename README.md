@@ -2,37 +2,40 @@
 
 ## 30-second judge path · Demo Day & Race Update #4
 
-**[Read the seven slides](demo_submission/PITCH.md)** · [Live Studio](https://solguard.dtmino.com) · [Pitch Deck](https://solguard.dtmino.com/pitch) · [Download VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true) · [Screenshots](evidence/README.md)
+**[Live Studio](https://solguard.dtmino.com)** · **[Pitch Deck](https://solguard.dtmino.com/pitch)** · **[Download VS Code .vsix](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true)** · [Slides](demo_submission/PITCH.md) · [Screenshots](evidence/README.md) · [Hosted VSIX](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix)
 
-SolGuard helps Solana Anchor teams review changes before merging. Its Rust `syn 2.0` and Python engines run 13 rules offline. Both scored **98.8% F1** on [92 labeled cases](benchmark/RESULTS.md), with one false positive. Rust ran **37.9×** faster in a separate [eight-protocol study](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
+SolGuard helps Solana Anchor teams catch security mistakes before merging a pull request. Its deterministic Rust `syn 2.0` and Python engines run 13 rules offline. Both scored **98.8% F1** on [92 labeled cases](benchmark/RESULTS.md) with one false positive. Rust ran **37.9×** faster in a separate [eight-protocol study](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
 
-**Three minutes, no setup**
+**Three minutes in the browser**
 
-1. **Read the slides.** Open [Live Studio](https://solguard.dtmino.com), the [Pitch Deck](https://solguard.dtmino.com/pitch), or the [in-repo slides](demo_submission/PITCH.md).
-2. **Try Studio.** Switch the default example to **Hardened Vault**. Compare the findings and the account view.
-3. **Open Head-to-Head Benchmarks.** Select the 35 Sealevel cases (**96.3% F1**, Auditware Radar 92.9%), then the 81 idiomatic cases (**100% F1**). These groups overlap. Select all 92 to see the combined result.
+1. In **Live Studio**, switch from **Vulnerable Vault** (12 findings) to **Hardened Vault** (0). Switch back to inspect a suggested fix.
+2. In **Head-to-Head Benchmarks**, select **Sealevel Attacks Suite** (35 cases, **96.3% F1** vs. Auditware Radar at 92.9%), then **In-Scope Idiomatic** (81 cases, **100% F1**). These groups overlap. **All 92 Cases** shows the combined result.
+3. Open **Pitch Deck** to see who SolGuard serves, how teams can adopt it and what the founder has shipped.
 
 ### Reproduce the 92 cases locally
 
-Run the benchmark with Git and Python 3.11+. The optional full verification and local server are separate steps.
+With Git and Python 3.11+, run the Python standard library benchmark from a fresh clone.
 
 ```bash
-git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
+git clone --depth 1 https://github.com/nhatdanhho9-wq/solguard-studio.git
 cd solguard-studio
 python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown
-python3 benchmark/run_benchmark.py --dataset benchmark/cases --format json -o /tmp/solguard_bench.json
 ```
 
-For the full check, install Node.js, Rust with Cargo, and Chrome or Chromium. The first run downloads locked Rust dependencies for the scanner and the [Anchor Quick Fix test](evidence/vscode-quick-fix.json). Playwright tries its bundled browser first, then system `google-chrome` or Chromium. An optional private corpus is skipped when absent. The 92 labeled cases always run.
+Look for **42 true positives, 1 false positive, 0 missed cases and 49 true negatives** in the row that includes manual variants. For JSON, replace `--format markdown` with `--format json -o solguard_bench.json` and read `slices.in_scope_all.f1` (`0.9882`).
+
+<details>
+<summary>Optional full verification and local server</summary>
+
+For the full check, install Node.js and Rust with Cargo. Playwright uses bundled Chromium or a system browser such as `google-chrome`. If neither is installed, run `.venv/bin/playwright install chromium` before `bash verify.sh`. The first run downloads locked Rust dependencies for the scanner and the [Anchor Quick Fix test](evidence/vscode-quick-fix.json). The optional private corpus is skipped when absent. All 92 labeled cases still run.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install playwright
-# verify.sh builds solguard-ast. The optional private corpus is skipped when absent.
 bash verify.sh
 ```
 
-To open the interactive deck locally, run the server and visit [localhost /pitch](http://127.0.0.1:8080/pitch).
+To view the deck locally, run the server and open [localhost /pitch](http://127.0.0.1:8080/pitch).
 
 ```bash
 python3 server.py --host 127.0.0.1 --port 8080
@@ -42,59 +45,72 @@ Both `server.py` and `inspector_server.py` serve the [interactive deck](demo_sub
 
 Studio is **v2.0.1** (`STUDIO_VERSION` in `server.py`). The Authority Inspector is that same release and displays **SolGuard Studio v2.0.1** in its header. The CLI reports **v2.0.0** (`TOOL_VERSION` in `solguard_cli.py`). The extension package is **v2.0.0** (`solguard-vscode-2.0.0.vsix`).
 
----
+</details>
 
 ## Install-Free Quickstart
 
-Requires **Python 3.11+** for zero-dependency mode (no `pip install`), or the optional compiled Rust `syn 2.0` binary (`solguard-ast`, `3.3 MB`, 13 rules `SOL-001..SOL-013`) for `37.9x` faster scanning across large workspaces.
+From the cloned repository, scan one bundled Anchor program with Python 3.11+. The default CLI uses only the standard library.
 
 ```bash
-git clone https://github.com/nhatdanhho9-wq/solguard-studio.git
-cd solguard-studio
-
-# Use the bundled examples, or set the path to your own programs/ directory.
-source_dir=benchmark/cases/solguard_extended
-
-# List built-in Solana/Anchor security rules
-python3 solguard_cli.py rules
-
-# Scan a single Anchor file or full programs/ directory with unified Rust patch previews
-python3 solguard_cli.py scan "$source_dir" --fix-preview
-
-cargo build --release --manifest-path rust_engine/Cargo.toml --locked
-# Run with the compiled Rust syn 2.0 AST engine (13 rules: SOL-001..SOL-013)
-python3 solguard_cli.py scan "$source_dir" --engine rust-syn --fix-preview
-
-# Fail CI if any HIGH or CRITICAL finding is detected + emit OASIS SARIF 2.1.0
-python3 solguard_cli.py scan "$source_dir" --format sarif --fail-on high --output solguard-results.sarif
-
-# Optional only. Requires a separate local SolGuard GPU service running
-# Qwen/Qwen2.5-Coder-3B-Instruct on CUDA. Set SOLGUARD_GPU_TRIAGE_URL
-# if it uses another port. Skip this step unless /health returns ready=true.
-curl -fsS "${SOLGUARD_GPU_TRIAGE_URL:-http://127.0.0.1:8100}/health"
-python3 solguard_cli.py scan "$source_dir" --fix-preview --ai-triage
+python3 solguard_cli.py scan benchmark/cases/solguard_extended/sol003_unchecked_arithmetic__insecure --fix-preview
 ```
 
----
+Expect one **SOL-003** finding at `src/lib.rs:6`. The preview replaces unchecked subtraction with `checked_sub` and leaves the file unchanged. To scan all the examples from slide 7, run `python3 solguard_cli.py scan benchmark/cases/solguard_extended --fix-preview`. Replace the sample path with your own `programs/` directory to scan a workspace.
 
-## 10x Developer Experience (Daily Workflow Adoption)
+### Optional Rust engine
 
-- **Packaged VS Code Extension (`vscode-extension/solguard-vscode-2.0.0.vsix`, package version 2.0.0):**
-  Install Python 3.11+. The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py`, and `rust_ast.py` for the Python engine. Set `solguard.cliDir` to a full checkout that contains `solguard_cli.py` when you want the compiled `solguard-ast` binary. Set `solguard.pythonPath` if `python3` is not Python 3.11+.
+Build once with Cargo from the repository root. Use `--engine rust-syn` to scan with the compiled Rust `syn 2.0` engine.
 
-  With `solguard.auditOnSave` at its default (`true`), the extension scans a Rust file on open and on save — including any Rust file already open when VS Code activates. The status bar starts at **Ready** and updates immediately once a Rust file is open, saved, or audited via **SolGuard: Audit Active Anchor File**. The [screenshot](evidence/vscode-installed-1440x900.png) shows the **Problems** panel populated immediately on open with operator-accurate SOL-003 hints (`checked_sub` vs `checked_add`) and `has_one = authority` for SOL-002. SOL-003 Problems text and the Quick Fix both name `anchor_lang::prelude::ProgramError::ArithmeticOverflow`, which `use anchor_lang::prelude::*` already brings into scope. `node vscode-extension/test/extension.test.js` checks Attack-Path hover text, Quick Fix edits for `SOL-001`, `SOL-003`, `SOL-011`, and `SOL-013`, and an in-memory dirty buffer when `auditDocument` runs.
-  ```bash
-  code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
-  ```
-- **One-Command Pre-Commit Hook:**
-  ```bash
-  bash scripts/install-pre-commit.sh
-  ```
-- **GitHub PR Inline Suggestion Bot & Reusable SARIF Action:**
-  - [`.github/workflows/solguard-audit.yml`](.github/workflows/solguard-audit.yml) — SARIF 2.1.0 upload to GitHub Code Scanning.
-  - [`.github/workflows/solguard-pr-review.yml`](.github/workflows/solguard-pr-review.yml) + `pr_comment_bot.py` — diff-scoped PR inline review comments with 1-click GitHub ```` ```suggestion ```` blocks.
-- **Opt-In Local RTX 3060 GPU AI Triage (`gpu_triage.py`):**
-  Runs `Qwen/Qwen2.5-Coder-3B-Instruct` locally at **`$0.00` API cost** for plain-English exploit & fix triage, cleanly separated so the deterministic static engine is never mutated by an LLM and works 100% offline.
+```bash
+cargo build --release --manifest-path rust_engine/Cargo.toml --locked
+python3 solguard_cli.py scan benchmark/cases/solguard_extended --engine rust-syn --fix-preview
+```
+
+## Developer workflow
+
+### VS Code
+
+Install Python 3.11+ and [download the extension from this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true). In VS Code, choose **Extensions → … → Install from VSIX** and select the downloaded file. From a checkout you can also run the following command.
+
+```bash
+code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
+```
+
+Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually.
+
+Leave `solguard.engine` at `auto` and `solguard.cliDir` empty. The bundled Python scanner needs no checkout or Cargo build. Set `solguard.pythonPath` if `python3` does not point to Python 3.11+.
+
+For Rust, the extension looks for `solguard-ast` in the workspace, on `PATH`, in `~/.cargo/bin` and in `~/.local/bin`. Use `solguard.rustBin` for a custom binary path. Run **SolGuard: Select Static Analyzer Engine** to see the detected binary or switch engines. Hover over the SolGuard status after a scan to confirm which engine ran.
+
+<details>
+<summary>Extension contents and Quick Fix checks</summary>
+
+The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py` and `rust_ast.py`. The [Problems panel](evidence/vscode-installed-1440x900.png) shows SOL-003 arithmetic hints and `has_one = authority` for SOL-002. The SOL-003 Quick Fix uses `anchor_lang::prelude::ProgramError::ArithmeticOverflow`. Run `node vscode-extension/test/extension.test.js` to check Attack-Path hovers, Quick Fix edits for SOL-001, SOL-003, SOL-011 and SOL-013, and how `auditDocument` reads unsaved changes.
+
+</details>
+
+### CI and pre-commit
+
+To export SARIF, run the following command. The bundled examples intentionally trigger exit code 1 because they include high-severity findings.
+
+```bash
+python3 solguard_cli.py scan benchmark/cases/solguard_extended --format sarif --fail-on high --output solguard-results.sarif
+```
+
+- Run `bash scripts/install-pre-commit.sh` to check staged files before commits in this checkout.
+- The [SARIF workflow](.github/workflows/solguard-audit.yml) uploads results to GitHub Code Scanning.
+- The [PR workflow](.github/workflows/solguard-pr-review.yml) runs `pr_comment_bot.py` on changed lines. A review comment includes an applicable suggestion only when the diff covers the entire edit.
+
+### Optional GPU triage
+
+In Live Studio, open **Vulnerable Vault** and choose **Explain with Local RTX 3060** when the GPU is ready. The [VS Code example](evidence/vscode-gpu-1440x900.png) shows the SOL-003 explanation and suggested Rust edit in separate sections. Triage leaves static findings unchanged.
+
+For CLI use, run a separate local GPU service with `Qwen/Qwen2.5-Coder-3B-Instruct` on CUDA. Check that `/health` reports `ready: true` before running the second command.
+
+```bash
+curl -fsS "${SOLGUARD_GPU_TRIAGE_URL:-http://127.0.0.1:8100}/health"
+python3 solguard_cli.py scan benchmark/cases/solguard_extended --fix-preview --ai-triage
+```
 
 ---
 
@@ -126,26 +142,31 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 - **Tab 1 — Static Auditor & Attack-Path Studio (`/`):** Toggle Python stdlib (13 rules) vs compiled Rust `syn 2.0` AST (13 rules), inspect the interactive **Account-Constraint Visualizer**, 3-step **Attack-Path** traces, side-by-side + unified **Rust Fix Diffs**, Markdown export, and opt-in RTX 3060 GPU triage.
 - **Tab 2 — Live GitHub Repo URL Auditor:** Paste any public Solana/Anchor GitHub URL (with curated Paxos, Midas, Squads v4, Jito presets) to shallow-clone and audit real code in seconds.
-- **Tab 3 — Interactive 8-Tool Benchmark Explorer:** Compare the two engines and five external tools on 92 cases. Clippy is marked blocked. The timing study covers eight public protocols.
-- **Tab 4 & `/inspector` — Live Solana Mainnet Beta RPC & Token-2022 Authority Inspector:** Queries real Mainnet JSON-RPC (`finalized` commitment) for SPL/Token-2022 mint extensions (verified live on PYUSD with 8 extensions) and BPF Loader v3 `ProgramData` upgrade authorities (verified live on Jupiter v6) with shareable filters, Markdown PR attachments, and JSON exports.
-- **Tab 5 — DX, `.vsix` Download & Live Tests:** download `solguard-vscode-2.0.0.vsix` at `/downloads/solguard-vscode-2.0.0.vsix`. The same extension scans on open and on save. The panel runs `unittest` and shows GPU telemetry when the optional service is available.
+- **Tab 3 — Head-to-Head Benchmarks.** Compare the two engines and five external tools on 92 cases. Clippy is marked blocked. The 111-file noise study and the timing study on eight public protocols use separate datasets.
+- **Tab 4 — Live Mainnet RPC Inspector.** Choose **PYUSD** for mint extensions or **Jupiter v6** for `ProgramData`. Filter the checks, then use **Copy for PR** or **Save Markdown**. **Copy live link** preserves the address and filter. **Export full JSON** includes every check.
+- **[Mainnet Authority Map](https://solguard.dtmino.com/inspector).** Open the standalone Authority Inspector to explore relationships by address and role. **Copy for PR** and **Save Markdown** include the visible fields. **Copy live link** runs a new lookup with the same filter. **Save JSON** keeps the full snapshot.
+- **Tab 5 — DX, VS Code and tests.** Try `python3 solguard_cli.py rules` from the repository root, download the VSIX or run tests. The panel also shows GPU status.
 
 ---
 
 ## Measured Head-to-Head Benchmark (92 Labeled Cases + 111-File Corpus)
 
-The paired comparison covers two SolGuard engines and five external tools on **92 labeled Anchor programs** (`coral-xyz/sealevel-attacks` + `solguard_extended` + `solguard_v2`), with Clippy recorded separately as blocked. See the per-case logs under [`benchmark/external/logs/`](benchmark/external/logs/). Full report: [`benchmark/external/EXTERNAL_COMPARISON.md`](benchmark/external/EXTERNAL_COMPARISON.md) and [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
+The 92 cases include 35 public Sealevel programs and 57 author-written regression cases. The idiomatic subset excludes 11 manual checks. The **111-File Corpus Noise** column counts findings on a separate private corpus. It does not affect F1. Both timing columns cover the labeled cases.
 
-| Tool | Runnable | All-Idiomatic P / R / F1 (81) | In-Scope F1 (81) | 111-File Corpus Noise | Notes / Honest Trade-offs |
-| --- | ---: | ---: | ---: | ---: | --- |
-| **SolGuard v2.0 (Rust `syn 2.0`, 13r)** | 92/92 | **100.0% / 100.0% / 100.0%** | **100.0%** | **6** (`147 ms`) | Single static binary; leads Radar on 35 Sealevel at `96.3%` F1 (TP=13 FP=1 FN=0 TN=21); all 92 cases `98.8%` F1 |
-| **SolGuard v2.0 (Python Stdlib, 13r)** | 92/92 | **100.0% / 100.0% / 100.0%** | **100.0%** | **4** (`1.83s`) | Zero deps; same `96.3%` Sealevel F1 as the Rust engine (up from v1.0 `85.7%` F1 on 44 cases) |
-| **Auditware Radar (`3439053`)** | 92/92 | 75.6% / 73.8% / **74.7%** | 74.7% | **70** (`5.82s`) | `92.9%` F1 on 35 Sealevel (TP=13 FP=2); SolGuard leads that slice at `96.3%`; 45 broader DeFi templates |
-| **Solana Fender (`v0.5.4`)** | 92/92 | 61.2% / 71.4% / **65.9%** | 65.9% | 142 (`144 ms`) | Fast native Rust CLI; high FP noise on clean Anchor code |
-| **Sec3 X-Ray (`v0.0.6`)** | 92/92 | 100.0% / 47.6% / **64.5%** | 64.5% | Blocked | `100%` precision on idiomatic Anchor; requires `Cargo.toml` |
-| **Solsec (`v0.2.1`)** | 92/92 | 62.1% / 42.9% / **50.7%** | 50.7% | 87 (`47 ms`) | Lightweight Rust regex CLI; high FP noise |
-| **Anchor Sentinel (`v0.5.0`)** | 92/92* | 50.0% / 45.2% / **47.5%** | 47.5% | 0 (`115 ms`)* | Still exits on a raw `.rs` folder. *92/92 uses a source-projected IDL 0.30 (name/signer/mut only). Corpus 0 is a `lib.rs`-only loader blind spot, not a clean audit. |
-| **Rust `cargo clippy` (`0.1.101`)** | 0/92 | Blocked | Blocked | Blocked | Requires full `Cargo.toml` + `anchor-lang` crate graph; 0 Anchor rules |
+| Tool | Runnable | Idiomatic F1 (81) | Sealevel F1 (35) | F1 (92) | 111-File Corpus Noise | 92-Case Total | Median/Case |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **SolGuard Rust** (`syn 2.0`) | 92/92 | **100.0%** | **96.3%** | **98.8%** | 6 (147 ms) | 471.99 ms | 4.97 ms |
+| **SolGuard Python** (stdlib) | 92/92 | **100.0%** | **96.3%** | **98.8%** | 4 (1.83 s) | 632.17 ms | 6.52 ms |
+| Auditware Radar (`3439053`) | 92/92 | 74.7% | 92.9% | 72.9% | 70 (5.82 s) | 44,930.44 ms | 469.01 ms |
+| Solana Fender (`v0.5.4`) | 92/92 | 65.9% | 63.4% | 60.6% | 142 (144 ms) | 1,953.37 ms | 20.22 ms |
+| Sec3 X-Ray (`v0.0.6`) | 92/92 | 64.5% | 60.9% | 61.5% | Blocked | 82,217.76 ms | 857.06 ms |
+| Solsec (`v0.2.1`) | 92/92 | 50.7% | 60.6% | 45.6% | 87 (47 ms) | 4,729.28 ms | 49.50 ms |
+| Anchor Sentinel (`v0.5.0`) | 92/92* | 47.5% | 56.4% | 42.7% | 0* (115 ms) | 10,142.11 ms | 113.76 ms |
+| Rust `cargo clippy` (`0.1.101`) | 0/92 | Blocked | Blocked | Blocked | Blocked | Blocked | Blocked |
+
+\* Anchor Sentinel used an IDL generated from source. Its corpus loader only read `lib.rs`, so the zero reflects limited coverage. Sec3 needed a Cargo manifest on the private corpus. Clippy needed a full Cargo project with Anchor dependencies.
+
+See [precision, recall and per-tool results](benchmark/external/EXTERNAL_COMPARISON.md), [case logs](benchmark/external/logs/) and [timing details](benchmark/RESULTS.md).
 
 - **Real-World Validation (`8` Public Tier-1 Protocols, `459` `.rs` files, `103,888` LOC):**
   `solguard-ast` (Rust `syn 2.0`, 13 rules) audits all 8 repos (`Paxos`, `Midas`, `Squads v4`, `Jito`, `Marinade`, `Raydium CLMM`, `Orca Whirlpools`, `Drift faucet`) in **`1.17s`** (`261` findings) vs **`44.57s`** in Python 13-rule (`308` findings — **`37.9x` faster**). Release `[profile.release] overflow-checks = true` suppressed `102` Rust / `78` Python `SOL-003` hits (Marinade, Raydium, Midas). Orca keeps `SOL-003` because that workspace sets `overflow-checks = false`. Drift's full **`187`-file / `152,968`-LOC** monorepo still audits in **`1.36s`** (`118` findings, including `19` `SOL-003`). See [`demo_submission/REAL_WORLD_AUDIT_REPORT.md`](demo_submission/REAL_WORLD_AUDIT_REPORT.md).
@@ -162,9 +183,11 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 ## Public host
 
-On January 2, 2027 (2027-01-02T03:25Z), [Live Studio](https://solguard.dtmino.com), [Pitch Deck](https://solguard.dtmino.com/pitch), [Inspector](https://solguard.dtmino.com/inspector), and the [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) all matched this checkout byte-for-byte (`index.html` SHA-256 `f183a9989375`, `matches_local: true` across all 4 routes in [public-routes.json](evidence/public-routes.json)), with live opt-in RTX 3060 GPU AI Triage (`Qwen/Qwen2.5-Coder-3B-Instruct`, `$0.00`) reporting `ready: true` on `/api/health` and verified in VS Code ([current screenshots](evidence/README.md)).
+[Live Studio](https://solguard.dtmino.com) · [Pitch Deck](https://solguard.dtmino.com/pitch) · [Inspector](https://solguard.dtmino.com/inspector) · [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix)
 
-The 57,853-byte VSIX has SHA-256 `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+[Public route checks](evidence/public-routes.json) record HTTP responses and SHA-256 digests at capture time. Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. Static scans work offline.
+
+The 67,469-byte VSIX in this checkout has SHA-256 `66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 To compare the public home page with this checkout and exercise file selection and diff copying at both screen sizes, run this check with curl and the verification dependencies installed.
 

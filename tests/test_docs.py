@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import subprocess
+import sys
 import unittest
 import zipfile
 
@@ -102,14 +104,72 @@ class TestDocsContract(unittest.TestCase):
         self.assertNotIn("404", self.head)
         self.assertNotIn("pending", self.head.lower())
 
+    def test_first_scan_needs_only_python(self) -> None:
+        quickstart = self.readme.split("## Install-Free Quickstart", 1)[1]
+        commands = quickstart.split("```bash\n", 1)[1].split("```", 1)[0].splitlines()
+        sample = "benchmark/cases/solguard_extended/sol003_unchecked_arithmetic__insecure"
+        args = ["solguard_cli.py", "scan", sample, "--fix-preview"]
+        self.assertEqual(commands, ["python3 " + " ".join(args)])
+        scan = subprocess.run([sys.executable, "-S", *args], cwd=ROOT, check=True,
+                              capture_output=True, text=True, timeout=15)
+        self.assertIn("Findings: 1 (", scan.stdout)
+        for expected in ("SOL-003", "src/lib.rs:6", "checked_sub"):
+            self.assertIn(expected, scan.stdout)
+            self.assertIn(expected, quickstart.split("###", 1)[0])
+
+    def test_benchmark_table_matches_saved_run(self) -> None:
+        data = json.loads((ROOT / "benchmark/external/external_comparison.json").read_text())
+        table = self.readme.split("## Measured Head-to-Head Benchmark", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("separate private corpus", table)
+        header, _, *rows = [
+            [cell.strip().strip("*").replace("`", "") for cell in line.strip("|").split("|")]
+            for line in table.splitlines() if line.startswith("|")
+        ]
+        self.assertEqual(len(rows), len(data["tools"]))
+        labels = {"solguard-rust-ast": "SolGuard Rust", "solguard": "SolGuard Python"}
+        slices = {"Idiomatic F1 (81)": "in_scope_idiomatic", "Sealevel F1 (35)": "sealevel_attacks_all",
+                  "F1 (92)": "all_cases_incl_manual_secure"}
+        for tool in data["tools"]:
+            with self.subTest(tool=tool["id"]):
+                label = labels.get(tool["id"], tool["name"])
+                cells = next(row for row in rows if row[0].startswith(label))
+                row = dict(zip(header, cells, strict=True))
+                metrics, corpus = tool["metrics"], tool["real_corpus"]
+                self.assertEqual(row["Runnable"], f"{metrics['ok_cases']}/92")
+                for column, key in slices.items():
+                    f1 = metrics["slices"][key]["f1"]
+                    self.assertEqual(row[column], "Blocked" if f1 is None else f"{f1:.1%}")
+                noise = "Blocked"
+                if corpus["ok"]:
+                    ms = corpus["elapsed_ms"]
+                    elapsed = f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.2f} s"
+                    note = "*" if tool["id"] == "anchor-sentinel" else ""
+                    noise = f"{corpus['total_findings']}{note} ({elapsed})"
+                self.assertEqual(row["111-File Corpus Noise"], noise)
+                for column, key in (("92-Case Total", "total_elapsed_ms"), ("Median/Case", "median_case_ms")):
+                    expected = f"{metrics[key]:,.2f} ms" if metrics["ok_cases"] else "Blocked"
+                    self.assertEqual(row[column], expected)
+
     def test_vsix_behavior_matches_extension_source(self) -> None:
         self.assertIn("onDidOpenTextDocument", self.extension)
         self.assertIn("onDidSaveTextDocument", self.extension)
         self.assertNotIn("onDidChangeTextDocument", self.extension)
         self.assertIn('statusBar.text = "$(shield) SolGuard: Ready"', self.extension)
         self.assertIn("doc.isDirty ? doc.getText()", self.extension)
-        description = self.package["contributes"]["configuration"]["properties"]["solguard.auditOnSave"]["description"]
-        self.assertIn("on open and save", description)
+        settings = self.package["contributes"]["configuration"]["properties"]
+        self.assertIn("on open and save", settings["solguard.auditOnSave"]["description"])
+        self.assertEqual(settings["solguard.engine"]["default"], "auto")
+        self.assertEqual(settings["solguard.cliDir"]["default"], "")
+        self.assertIn("`solguard.engine` at `auto`", self.readme)
+        archive = f"vscode-extension/solguard-vscode-{self.package['version']}.vsix"
+        self.assertIn(f"code --install-extension {archive}", self.readme)
+        with zipfile.ZipFile(ROOT / archive) as vsix:
+            packaged = json.loads(vsix.read("extension/package.json"))["contributes"]
+        self.assertEqual(packaged["configuration"]["properties"], settings)
+        self.assertEqual(settings["solguard.rustBin"]["default"], "")
+        self.assertIn("solguard.rustBin", self.readme)
+        select = next(c for c in packaged["commands"] if c["command"] == "solguard.selectEngine")
+        self.assertIn(select["title"], self.readme)
         for token in _VSIX_TOKENS:
             self.assertIn(token, self.readme, token)
         lowered = self.readme.lower()
@@ -134,7 +194,6 @@ class TestDocsContract(unittest.TestCase):
         self.assertTrue((ROOT / "evidence" / "README.md").is_file())
 
     def test_sol003_problems_text_matches_compilable_quick_fix(self) -> None:
-        import sys
         sys.path.insert(0, str(ROOT))
         from auditor import SAMPLE_VULNERABLE_VAULT, audit_anchor_source
 

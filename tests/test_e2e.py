@@ -445,7 +445,9 @@ class BrowserJourneys(unittest.TestCase):
                 page.click("#tabBtnTests")
                 page.wait_for_function("""() => {
                     const text = document.getElementById('testOutput').innerText;
-                    return text.includes('Ran ') && text.includes('OK');
+                    const gpu = document.getElementById('gpuTelemetryBox').innerText;
+                    return text.includes('Ran ') && text.includes('OK')
+                        && !gpu.includes('Probing') && !gpu.includes('Querying');
                 }""")
                 self.assertNotRegex(page.inner_text("#panel-tests"), r"Errno|URLError|Connection refused")
                 self.check_text_bounds("#panel-tests .cmd-box, #testOutput")
@@ -541,7 +543,28 @@ class BrowserJourneys(unittest.TestCase):
         if "Offline" in page.inner_text("#gpuStatusPill"):
             page.locator("#findingsList .gpu-help").first.click()
             self.assertIn("offline", page.inner_text("#offline_aud_0"))
-        self.check_frame("studio-attack-path-gpu", info=page.inner_text("#gpuStatusPill"))
+            gpu_info = page.inner_text("#gpuStatusPill")
+            self.check_frame("studio-attack-path-gpu", info=gpu_info)
+        else:
+            before_report = page.evaluate("JSON.stringify(LAST_AUDIT_REPORT)")
+            with page.expect_response("**/api/gpu-triage", timeout=65000) as gpu_resp:
+                page.click("#gpubtn_aud_0")
+            gpu_data = gpu_resp.value.json()
+            self.assertTrue(gpu_data.get("ok"), gpu_data)
+            self.assertTrue(gpu_data.get("deterministic_engine_untouched"), gpu_data)
+            self.assertEqual(gpu_data.get("cost_usd"), 0)
+            self.assertIn(gpu_data.get("triage_verdict"), {"TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"})
+            page.locator("#gpu_aud_0 .gpu-box-head strong").wait_for(timeout=15000)
+            self.assertEqual(page.evaluate("JSON.stringify(LAST_AUDIT_REPORT)"), before_report)
+            gpu_info = (
+                f"{page.inner_text('#gpuStatusPill')} · "
+                f"{gpu_data['triage_verdict']} ({gpu_data['latency_ms']} ms)"
+            )
+            page.locator("#findingsList").evaluate("el => el.classList.add('unbounded')")
+            try:
+                self.check_frame("studio-attack-path-gpu", info=gpu_info, through="#gpu_aud_0")
+            finally:
+                page.locator("#findingsList").evaluate("el => el.classList.remove('unbounded')")
         for button, name, marker in [
             ("Sec", "hardened", "#sevCounts .b-pass"),
             ("MultiFile", "multifile", "#sevCounts .b-file"),

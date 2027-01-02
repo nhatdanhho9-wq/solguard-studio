@@ -14,6 +14,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SLIDES = ("overview", "problem", "benchmark", "protocols", "dx", "market", "founder")
+PNG_SIG = b"\x89PNG\r\n\x1a\n"
+PNG_IEND = b"IEND\xaeB`\x82"
+VALID_VERDICTS = {"TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"}
 RETIRED_VSIX_PREFIXES = (
     "5aac1e9f43af",
     "986403c18fb4",
@@ -80,15 +83,48 @@ def audit_evidence_tree(root: Path = ROOT) -> dict[str, list[str]]:
         for name in section:
             tracked_evidence.add(name)
 
+    gpu_proof_path = evidence_dir / "studio-gpu-proof.json"
+    gpu_proof_errors: list[str] = []
+    if gpu_proof_path.is_file():
+        gpu_proof = json.loads(gpu_proof_path.read_text(encoding="utf-8"))
+        if gpu_proof.get("ready") is not True:
+            gpu_proof_errors.append("studio-gpu-proof.json ready != True")
+        seen_hashes: dict[str, str] = {}
+        captures = gpu_proof.get("captures", [])
+        if len(captures) < 2:
+            gpu_proof_errors.append("studio-gpu-proof.json needs desktop and mobile captures")
+        for cap in captures:
+            fname = cap.get("file", "")
+            tracked_evidence.add(fname)
+            fpath = evidence_dir / fname
+            if not fpath.is_file():
+                gpu_proof_errors.append(f"missing {fname}")
+                continue
+            raw = fpath.read_bytes()
+            digest = sha256(raw).hexdigest()
+            if digest != cap.get("sha256"):
+                gpu_proof_errors.append(f"sha256 mismatch for {fname}")
+            if cap.get("verdict") not in VALID_VERDICTS:
+                gpu_proof_errors.append(f"invalid verdict in {fname}: {cap.get('verdict')}")
+            if cap.get("overflow_px") != 0 or cap.get("errors"):
+                gpu_proof_errors.append(f"layout/console errors in {fname}")
+            if digest in seen_hashes:
+                gpu_proof_errors.append(f"duplicate PNG bytes between {seen_hashes[digest]} and {fname}")
+            seen_hashes[digest] = fname
+
     orphans: list[str] = []
     stale_aliases: list[str] = []
     stale_grok2: list[str] = []
+    corrupt_pngs: list[str] = []
 
     for folder_name, folder, tracked in (
         ("evidence", evidence_dir, tracked_evidence),
         ("screenshots", screenshots_dir, tracked_screenshots),
     ):
         for png in sorted(folder.glob("*.png")):
+            raw_bytes = png.read_bytes()
+            if not (raw_bytes.startswith(PNG_SIG) and raw_bytes.endswith(PNG_IEND)):
+                corrupt_pngs.append(f"{folder_name}/{png.name}")
             if png.name.startswith("grok2-"):
                 stale_grok2.append(f"{folder_name}/{png.name}")
             if png.name in tracked:
@@ -96,7 +132,7 @@ def audit_evidence_tree(root: Path = ROOT) -> dict[str, list[str]]:
             canon_name = _canonical_pitch_name(png.name)
             if canon_name and canon_name in tracked_evidence:
                 canon_path = evidence_dir / canon_name
-                if not canon_path.is_file() or png.read_bytes() != canon_path.read_bytes():
+                if not canon_path.is_file() or raw_bytes != canon_path.read_bytes():
                     stale_aliases.append(f"{folder_name}/{png.name} != evidence/{canon_name}")
             else:
                 orphans.append(f"{folder_name}/{png.name}")
@@ -106,6 +142,8 @@ def audit_evidence_tree(root: Path = ROOT) -> dict[str, list[str]]:
         "stale_grok2": stale_grok2,
         "stale_aliases": stale_aliases,
         "orphans": orphans,
+        "corrupt_pngs": corrupt_pngs,
+        "gpu_proof_errors": gpu_proof_errors,
     }
 
 
@@ -116,6 +154,12 @@ class TestEvidenceHygiene(unittest.TestCase):
         self.assertEqual(report["stale_grok2"], [], f"Stale grok2 captures present: {report['stale_grok2']}")
         self.assertEqual(report["stale_aliases"], [], f"Stale pitch aliases: {report['stale_aliases']}")
         self.assertEqual(report["orphans"], [], f"Untracked orphan PNGs: {report['orphans']}")
+        self.assertEqual(report["corrupt_pngs"], [], f"PNG missing header/IEND: {report['corrupt_pngs']}")
+        self.assertEqual(report["gpu_proof_errors"], [], f"GPU proof errors: {report['gpu_proof_errors']}")
+        self.assertTrue(
+            (ROOT / "evidence" / "studio-gpu-proof.json").is_file(),
+            "evidence/studio-gpu-proof.json must exist with live RTX 3060 desktop & mobile proof",
+        )
 
     def test_audit_catches_orphans_stale_aliases_grok2_and_source_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,7 +175,7 @@ class TestEvidenceHygiene(unittest.TestCase):
             (root / "inspector.html").write_bytes(insp)
             (root / "demo_submission/inspector-jupiter-retry.json").write_bytes(retry)
 
-            canon = b"\x89PNG\r\n\x1a\ncanon"
+            canon = PNG_SIG + b"canon" + PNG_IEND
             (root / "evidence/pitch-overview-1440x900.png").write_bytes(canon)
             (root / "evidence/pitch-1440x900.png").write_bytes(canon)
             (root / "screenshots/pitch-desktop-1440x900.png").write_bytes(canon)
@@ -161,18 +205,29 @@ class TestEvidenceHygiene(unittest.TestCase):
             }), encoding="utf-8")
 
             clean = audit_evidence_tree(root)
-            self.assertEqual(clean, {"source_drift": [], "stale_grok2": [], "stale_aliases": [], "orphans": []})
+            self.assertEqual(
+                clean,
+                {
+                    "source_drift": [],
+                    "stale_grok2": [],
+                    "stale_aliases": [],
+                    "orphans": [],
+                    "corrupt_pngs": [],
+                    "gpu_proof_errors": [],
+                },
+            )
 
-            # Inject 4 defects and verify all 4 are caught deterministically.
+            # Inject 5 defects (including truncated PNG missing IEND) and verify all are caught.
             (root / "evidence/untracked.png").write_bytes(canon)
             (root / "evidence/grok2-home-390x844.png").write_bytes(canon)
-            (root / "screenshots/pitch-desktop-1440x900.png").write_bytes(b"\x89PNG\r\n\x1a\nstale")
+            (root / "screenshots/pitch-desktop-1440x900.png").write_bytes(PNG_SIG + b"stale")
             (root / "index.html").write_bytes(b"<html>modified</html>")
 
             dirty = audit_evidence_tree(root)
             self.assertEqual(dirty["orphans"], ["evidence/grok2-home-390x844.png", "evidence/untracked.png"])
             self.assertEqual(dirty["stale_grok2"], ["evidence/grok2-home-390x844.png"])
             self.assertEqual(dirty["stale_aliases"], ["screenshots/pitch-desktop-1440x900.png != evidence/pitch-overview-1440x900.png"])
+            self.assertEqual(dirty["corrupt_pngs"], ["screenshots/pitch-desktop-1440x900.png"])
             self.assertEqual(len(dirty["source_drift"]), 2)
 
     def test_verify_clean_log_matches_current_vsix_and_index(self) -> None:
@@ -203,7 +258,7 @@ class TestEvidenceHygiene(unittest.TestCase):
             (root / "inspector.html").write_bytes(insp)
             (root / "demo_submission/inspector-jupiter-retry.json").write_bytes(retry)
 
-            live_gpu_png = b"\x89PNG\r\n\x1a\nlive-rtx3060"
+            live_gpu_png = PNG_SIG + b"live-rtx3060" + PNG_IEND
             (root / "evidence/vscode-gpu-1440x900.png").write_bytes(live_gpu_png)
             (root / "evidence/viewport-report.json").write_text(json.dumps({
                 "deck_sha256": sha256(deck).hexdigest(),
@@ -233,10 +288,20 @@ class TestEvidenceHygiene(unittest.TestCase):
             }), encoding="utf-8")
 
             promoted = audit_evidence_tree(root)
-            self.assertEqual(promoted, {"source_drift": [], "stale_grok2": [], "stale_aliases": [], "orphans": []})
+            self.assertEqual(
+                promoted,
+                {
+                    "source_drift": [],
+                    "stale_grok2": [],
+                    "stale_aliases": [],
+                    "orphans": [],
+                    "corrupt_pngs": [],
+                    "gpu_proof_errors": [],
+                },
+            )
 
             # Leaving the deleted offline toast PNG behind after live promotion must fail as an orphan.
-            (root / "evidence/vscode-gpu-offline-1440x900.png").write_bytes(b"\x89PNG\r\n\x1a\noffline")
+            (root / "evidence/vscode-gpu-offline-1440x900.png").write_bytes(PNG_SIG + b"offline" + PNG_IEND)
             leftover = audit_evidence_tree(root)
             self.assertEqual(leftover["orphans"], ["evidence/vscode-gpu-offline-1440x900.png"])
 

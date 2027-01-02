@@ -16,6 +16,20 @@ declare module "vscode" {
     Right = 2,
   }
 
+  export enum ViewColumn {
+    Active = -1,
+    Beside = -2,
+    One = 1,
+    Two = 2,
+    Three = 3,
+  }
+
+  export enum ConfigurationTarget {
+    Global = 1,
+    Workspace = 2,
+    WorkspaceFolder = 3,
+  }
+
   export class Position {
     readonly line: number;
     readonly character: number;
@@ -136,6 +150,18 @@ declare module "vscode" {
 
   export interface WorkspaceConfiguration {
     get<T>(section: string, defaultValue: T): T;
+    update?(section: string, value: unknown, configurationTarget?: ConfigurationTarget | boolean): Thenable<void>;
+  }
+
+  export interface Webview {
+    html: string;
+  }
+
+  export interface WebviewPanel extends Disposable {
+    readonly viewType: string;
+    title: string;
+    readonly webview: Webview;
+    reveal(viewColumn?: ViewColumn, preserveFocus?: boolean): void;
   }
 
   export interface ExtensionContext {
@@ -184,6 +210,16 @@ declare module "vscode" {
     export function showWarningMessage(message: string): Thenable<string | undefined>;
     export function showErrorMessage(message: string): Thenable<string | undefined>;
     export function showTextDocument(doc: TextDocument, options?: { preview?: boolean }): Thenable<TextEditor>;
+    export function createWebviewPanel(
+      viewType: string,
+      title: string,
+      showOptions: ViewColumn | { viewColumn: ViewColumn; preserveFocus?: boolean },
+      options?: { enableScripts?: boolean; retainContextWhenHidden?: boolean }
+    ): WebviewPanel;
+    export function showQuickPick<T extends { label: string; description?: string; detail?: string }>(
+      items: readonly T[],
+      options?: { placeHolder?: string; title?: string }
+    ): Thenable<T | undefined>;
   }
 
   export namespace workspace {

@@ -731,7 +731,7 @@
               <th class="num">Runnable</th>
               <th class="num">Idiomatic F1 (81)</th>
               <th class="num">Sealevel F1 (35)</th>
-              <th class="num">111-File Noise</th>
+              <th class="num">111-File Corpus Noise</th>
               <th>Scope and context</th>
             </tr>
           </thead>
@@ -794,7 +794,7 @@
       </div>
       <div class="card">
         <h3>How to read the results</h3>
-        <p>The 81 idiomatic and 35 Sealevel cases overlap within the 92-case set. On Sealevel, SolGuard scored 96.3% F1 and Auditware Radar scored 92.9%. These figures apply to this benchmark. The separate 111-file noise study uses a private corpus.</p>
+        <p>The 81 idiomatic and 35 Sealevel cases overlap within the 92-case set. On Sealevel, SolGuard scored 96.3% F1 and Auditware Radar scored 92.9%. Studio Tab 3 shows this 111-File Corpus Noise column beside 92-Case Total and Median/Case: Rust 472 ms total, median 4.97 ms; Python 632 ms total, median 6.52 ms. The 111-file study uses a private corpus and is skipped when that folder is absent.</p>
       </div>
     </div>
   </section>
@@ -908,15 +908,16 @@
       </div>
       <div class="card">
         <h3>Try SolGuard in 3 minutes</h3>
+        <p><strong>Python 3.11+ only.</strong> No <code>.venv</code>, Node.js, Rust, Cargo, Playwright, or Chromium. Open Live Studio or run the command below.</p>
         <div class="cta-row judge-links">
           <a class="top-btn primary" href="/">Try Studio</a>
           <a class="top-btn" href="/inspector">Inspect PYUSD</a>
           <a class="top-btn violet" href="/downloads/solguard-vscode-2.0.0.vsix" download>Download .vsix</a>
           <a class="top-btn" href="https://github.com/nhatdanhho9-wq/solguard-studio" target="_blank" rel="noopener noreferrer">View source ↗</a>
         </div>
-        <p><strong>Optional full check.</strong> Needs Git, Python 3.11+ with venv, Node.js and Rust with Cargo. Sets up Playwright and Chromium. Chrome also works. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#reproduce-the-92-cases-locally">Setup guide ↗</a></p>
         <button type="button" class="top-btn" id="copyCommand" aria-live="polite">Copy command</button>
-        <div class="cmd-strip"><span>git clone https://github.com/</span><wbr><span>nhatdanhho9-wq/</span><wbr><span>solguard-studio.git</span> <span>&amp;&amp; cd solguard-studio</span> <span>&amp;&amp; python3 -m venv .venv</span> <span>&amp;&amp; .venv/bin/python</span> <span>-m pip install playwright</span> <span>&amp;&amp; .venv/bin/playwright</span> <span>install chromium</span> <span>&amp;&amp; bash verify.sh</span></div>
+        <div class="cmd-strip" id="quickCommand"><span>git clone https://github.com/</span><wbr><span>nhatdanhho9-wq/</span><wbr><span>solguard-studio.git</span> <span>&amp;&amp; cd solguard-studio</span> <span>&amp;&amp; python3 solguard_cli.py</span> <span>scan benchmark/cases/</span><wbr><span>solguard_extended</span> <span>--fix-preview</span></div>
+        <p>The optional full gate, <code>bash verify.sh</code>, needs those tools. Chrome also works. Rust <code>syn 2.0</code> stays optional via <code>solguard.cliDir</code>. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#install-free-quickstart">Quickstart ↗</a></p>
       </div>
     </div>
   </section>

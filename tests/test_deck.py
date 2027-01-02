@@ -86,7 +86,7 @@ class DeckTests(unittest.TestCase):
                 self.assertIn("Active: Python", pill.inner_text())
                 page.click("#tabBtnTests")
                 instructions = page.locator("#panel-tests .card").first.inner_text()
-                for token in ("solguard.cliDir", "bundled Python", "For Rust"):
+                for token in ("Python 3.11+", "bundled engine", "Auto mode detects", "solguard-ast", "solguard.rustBin", "solguard.cliDir"):
                     self.assertIn(token, instructions)
 
     def test_setup_and_copy(self):
@@ -115,11 +115,13 @@ class DeckTests(unittest.TestCase):
                     self.assertIn(token, page.inner_text(".slide.active"))
                 page.click("#copyCommand")
                 page.wait_for_selector('#copyCommand:text-is("Copied")')
-                self.assertEqual(page.evaluate("navigator.clipboard.readText()"),
+                copied = page.evaluate("navigator.clipboard.readText()")
+                self.assertEqual(copied,
                                  "git clone https://github.com/nhatdanhho9-wq/solguard-studio.git "
-                                 "&& cd solguard-studio && python3 -m venv .venv "
-                                 "&& .venv/bin/python -m pip install playwright "
-                                 "&& .venv/bin/playwright install chromium && bash verify.sh")
+                                 "&& cd solguard-studio && python3 solguard_cli.py scan "
+                                 "benchmark/cases/solguard_extended --fix-preview")
+                for banned in ("playwright", "venv", "cargo", "verify.sh"):
+                    self.assertNotIn(banned, copied)
 
     def test_clipboard_denied_selects_full_command(self):
         page = self.slide(7)

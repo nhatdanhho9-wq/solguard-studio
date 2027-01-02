@@ -2,6 +2,7 @@
 
 const assert = require("assert");
 const fs = require("fs");
+const http = require("http");
 const Module = require("module");
 const os = require("os");
 const path = require("path");
@@ -15,6 +16,8 @@ function createVscodeMock() {
   const registeredCommands = new Map();
   const diagnosticMap = new Map();
   const openedDocs = [];
+  const openedPanels = [];
+  const warningMessages = [];
   const statusBarItems = [];
 
   class Position {
@@ -101,6 +104,8 @@ function createVscodeMock() {
   const vscodeMock = {
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     StatusBarAlignment: { Left: 1, Right: 2 },
+    ViewColumn: { Active: -1, Beside: -2, One: 1, Two: 2, Three: 3 },
+    ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
     CodeActionKind: { QuickFix: { value: "quickfix" } },
     Position,
     Range,
@@ -152,11 +157,29 @@ function createVscodeMock() {
         return { appendLine() {}, show() {}, dispose() {} };
       },
       async showInformationMessage() {},
-      async showWarningMessage() {},
+      async showWarningMessage(msg) {
+        warningMessages.push(msg);
+      },
       async showErrorMessage() {},
       async showTextDocument(doc) {
         openedDocs.push(doc);
         return { document: doc };
+      },
+      createWebviewPanel(viewType, title, showOptions, options) {
+        const panel = {
+          viewType,
+          title,
+          showOptions,
+          options,
+          webview: { html: "" },
+          reveal() {},
+          dispose() {},
+        };
+        openedPanels.push(panel);
+        return panel;
+      },
+      async showQuickPick(items) {
+        return items[0];
       },
     },
     workspace: {
@@ -182,7 +205,7 @@ function createVscodeMock() {
         return opts;
       },
     },
-    _state: { registeredProviders, registeredCommands, diagnosticMap, openedDocs, statusBarItems },
+    _state: { registeredProviders, registeredCommands, diagnosticMap, openedDocs, openedPanels, warningMessages, statusBarItems },
   };
   return vscodeMock;
 }
@@ -598,6 +621,186 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
     );
   }
 
+  // 11. Verify GPU AI Triage separates prose guidance from compilable Rust blocks & renders WebviewPanel cleanly
+  const liveProseFix =
+    "Use `.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?` and set `overflow-checks = true` in `Cargo.toml`.";
+  const sampleLivePayload = {
+    ok: true,
+    triage_verdict: "TRUE_POSITIVE",
+    confidence: 0.9,
+    model: "Qwen/Qwen2.5-Coder-3B-Instruct",
+    latency_ms: 8752.6,
+    cost_usd: 0.0,
+    deterministic_engine_untouched: true,
+    gpu: { gpu_name: "NVIDIA GeForce RTX 3060" },
+    risk_summary: "Unchecked arithmetic on `balance` can underflow to `u64::MAX`.",
+    exploit_path_steps: [
+      "Attacker calls withdraw with `amount > vault.balance`.",
+      "Underflow wraps `vault.balance` to `u64::MAX`.",
+    ],
+    recommended_rust_fix: liveProseFix,
+    fix_explanation: "Checked subtraction halts on underflow instead of wrapping.",
+    disclaimer: "Opt-in local RTX 3060 AI explanation layer ($0 API cost). Core SolGuard findings remain 100% deterministic.",
+  };
+
+  assert.strictEqual(ext.isCompilableRustSnippet(liveProseFix), false, "English prose with backticks must fail Rust check");
+  assert.strictEqual(
+    ext.isCompilableRustSnippet("vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;"),
+    true,
+    "Compilable Anchor checked_sub statement must pass Rust check"
+  );
+  assert.strictEqual(
+    ext.isCompilableRustSnippet("use anchor_lang::prelude::*;"),
+    true,
+    "Valid Rust use path must pass Rust check"
+  );
+
+  const extracted = ext.extractCompilableRustFix(liveProseFix, sol003);
+  assert.strictEqual(extracted.aiGuidance, liveProseFix, "Prose guidance must be preserved verbatim outside ```rust");
+  assert(extracted.rustCode && !extracted.rustCode.includes("`"), "Extracted Rust block must contain zero backticks");
+  assert(
+    extracted.rustCode.startsWith("vault.balance = vault.balance.checked_sub(amount)"),
+    `Expected dedented compilable Rust patch, got: ${extracted.rustCode}`
+  );
+
+  const bogusFence = ext.extractCompilableRustFix("```rust\n" + liveProseFix + "\n```", sol003);
+  assert(bogusFence.rustCode && !bogusFence.rustCode.includes("Use `"), "Bogus prose inside fenced block must fall back to verified patch");
+  assert(bogusFence.aiGuidance && !bogusFence.aiGuidance.includes("```"), "Cleaned guidance must not contain raw code fences");
+
+  const noPatchFinding = { ...sol003, patch: undefined };
+  const proseOnly = ext.extractCompilableRustFix(liveProseFix, noPatchFinding);
+  assert.strictEqual(proseOnly.rustCode, null, "Must never emit fake ```rust block when only prose exists");
+
+  const mdOut = ext.formatGpuTriageMarkdown(sol003, sampleLivePayload);
+  const rustFenceMatch = mdOut.match(/```rust\n([\s\S]*?)\n```/);
+  assert(rustFenceMatch, "Expected ```rust block in GPU triage Markdown");
+  assert(!rustFenceMatch[1].includes("`"), "```rust fence must never contain backticks");
+  assert(!rustFenceMatch[1].startsWith("Use "), "```rust fence must never start with English prose");
+  assert(mdOut.includes("## AI Fix Guidance\n" + liveProseFix), "Expected live AI prose under ## AI Fix Guidance");
+
+  const htmlOut = ext.renderGpuTriageHtml(sol003, {
+    ...sampleLivePayload,
+    risk_summary: "Unchecked `<script>alert(1)</script>` on `balance`.",
+  });
+  assert(!htmlOut.includes("<script>alert(1)</script>"), "Webview HTML must escape XSS tags");
+  assert(htmlOut.includes("<code>balance</code>"), "Webview HTML must render inline code cleanly without raw backticks");
+  assert(htmlOut.includes('<pre class="rust-code" data-lang="rust"><code>vault.balance = vault.balance.checked_sub(amount)'), "Webview HTML must render dedented Rust code block");
+  assert(!htmlOut.includes("Untitled-"), "Webview HTML must not mention Untitled raw buffer");
+
+  // 12. Verify requestGpuTriage strict HTTP/JSON validation + WebviewPanel + friendly offline toast
+  let mockMode = "ok";
+  let lastReqPath = "";
+  let lastReqBody = null;
+  const gpuServer = http.createServer((req, res) => {
+    let chunks = "";
+    req.on("data", (d) => (chunks += d));
+    req.on("end", () => {
+      lastReqPath = req.url || "";
+      lastReqBody = JSON.parse(chunks || "{}");
+      if (mockMode === "404") {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ detail: "Not Found" }));
+      } else if (mockMode === "partial") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, triage_verdict: "TRUE_POSITIVE", model: "local-gpu" }));
+      } else if (mockMode === "ok_false") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: "GPU busy" }));
+      } else {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(sampleLivePayload));
+      }
+    });
+  });
+  await new Promise((resolve) => gpuServer.listen(0, "127.0.0.1", resolve));
+  const gpuPort = gpuServer.address().port;
+  try {
+    mockMode = "404";
+    await assert.rejects(() => scannerMod.requestGpuTriage(`http://127.0.0.1:${gpuPort}`, sol003, "ctx"), /HTTP 404/);
+    mockMode = "partial";
+    await assert.rejects(() => scannerMod.requestGpuTriage(`http://127.0.0.1:${gpuPort}`, sol003, "ctx"), /Incomplete GPU triage/);
+    mockMode = "ok_false";
+    await assert.rejects(() => scannerMod.requestGpuTriage(`http://127.0.0.1:${gpuPort}`, sol003, "ctx"), /GPU busy/);
+
+    mockMode = "ok";
+    const directRes = await scannerMod.requestGpuTriage(`http://127.0.0.1:${gpuPort}`, sol003, "ctx");
+    assert.strictEqual(lastReqPath, "/triage");
+    assert.strictEqual(lastReqBody.rule_id, "SOL-003");
+    assert.strictEqual(directRes.triage_verdict, "TRUE_POSITIVE");
+
+    const proxyRes = await scannerMod.requestGpuTriage(
+      `http://127.0.0.1:${gpuPort}/api/gpu-triage`,
+      sol003,
+      "ctx",
+      vulnSrc
+    );
+    assert.strictEqual(lastReqPath, "/api/gpu-triage");
+    assert.strictEqual(lastReqBody.finding.rule_id, "SOL-003");
+    assert.strictEqual(lastReqBody.source, vulnSrc);
+    assert.strictEqual(proxyRes.triage_verdict, "TRUE_POSITIVE");
+
+    // Invoke real command handler against mock GPU server -> opens rendered WebviewPanel (not Untitled raw markdown)
+    const origGetCfg = mock.workspace.getConfiguration;
+    mock.workspace.getConfiguration = () => ({
+      get(key, defVal) {
+        if (key === "cliDir") return SOLGUARD_ROOT;
+        if (key === "gpuTriageUrl") return `http://127.0.0.1:${gpuPort}`;
+        return defVal;
+      },
+    });
+    const triageCmd = mock._state.registeredCommands.get("solguard.aiTriageFinding");
+    await triageCmd(sol003, vulnPath);
+    assert.strictEqual(mock._state.openedPanels.length, 1, "Expected GPU triage to open rendered WebviewPanel");
+    assert.strictEqual(mock._state.openedPanels[0].title, "SolGuard GPU Triage — SOL-003");
+    assert(mock._state.openedPanels[0].webview.html.includes("Recommended Anchor Rust Fix"));
+    assert(mock._state.openedPanels[0].webview.html.includes("AI Fix Guidance"));
+
+    // Friendly offline toast (no raw ECONNREFUSED leaked)
+    const offlineMsg = ext.formatGpuOfflineMessage("http://127.0.0.1:8100", new Error("connect ECONNREFUSED 127.0.0.1:8100"));
+    assert(offlineMsg.includes("SolGuard Local GPU Triage unavailable"), offlineMsg);
+    assert(offlineMsg.includes("service is offline"), offlineMsg);
+    assert(offlineMsg.includes("Deterministic diagnostics remain active."), offlineMsg);
+    assert(!offlineMsg.includes("ECONNREFUSED"), `Offline toast must hide raw ECONNREFUSED: ${offlineMsg}`);
+
+    mock.workspace.getConfiguration = origGetCfg;
+  } finally {
+    await new Promise((resolve) => gpuServer.close(resolve));
+  }
+
+  // 13. Verify simplified zero-cliDir Rust engine auto-discovery (solguard.rustBin, ~/.cargo/bin, workspace)
+  const fakeHome = path.join(tmpDir, "fake-home");
+  const fakeCargoBin = path.join(fakeHome, ".cargo", "bin");
+  const fakeCustomDir = path.join(tmpDir, "custom-bin");
+  const fakeWs = path.join(tmpDir, "ws-with-rust");
+  const fakeWsRel = path.join(fakeWs, "rust_engine", "target", "release");
+  fs.mkdirSync(fakeCargoBin, { recursive: true });
+  fs.mkdirSync(fakeCustomDir, { recursive: true });
+  fs.mkdirSync(fakeWsRel, { recursive: true });
+  const cargoAst = path.join(fakeCargoBin, "solguard-ast");
+  const customAst = path.join(fakeCustomDir, "solguard-ast");
+  const wsAst = path.join(fakeWsRel, "solguard-ast");
+  for (const p of [cargoAst, customAst, wsAst]) {
+    fs.writeFileSync(p, "#!/bin/sh\nexit 0\n", "utf-8");
+    fs.chmodSync(p, 0o755);
+  }
+  const cleanEnv = { HOME: fakeHome, PATH: "" };
+  assert.strictEqual(
+    scannerMod.resolveRustEngineBin(customAst, tmpDir, tmpDir, fakeWs, cleanEnv),
+    customAst,
+    "Explicit solguard.rustBin must win without solguard.cliDir"
+  );
+  assert.strictEqual(
+    scannerMod.resolveRustEngineBin("", tmpDir, tmpDir, fakeWs, cleanEnv),
+    wsAst,
+    "Workspace rust_engine build must be discovered without solguard.cliDir"
+  );
+  assert.strictEqual(
+    scannerMod.resolveRustEngineBin("", tmpDir, tmpDir, tmpDir, cleanEnv),
+    cargoAst,
+    "~/.cargo/bin/solguard-ast must be discovered even when GUI VS Code has empty PATH"
+  );
+  assert(mock._state.registeredCommands.has("solguard.selectEngine"), "Expected solguard.selectEngine command");
+
   mock.workspace.getConfiguration = () => ({
     get: (key, defaultValue) => key === "auditOnSave" ? false : defaultValue,
   });
@@ -606,7 +809,7 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
   assert.strictEqual(disabled.findingsStore.size, 0);
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log(
-    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-002,SOL-003,SOL-011,SOL-013) startup_scan=OK hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
+    `VSCODE_EXTENSION_TEST PASS: engine=${vulnReport.engine || "unknown"} rust_syn=${rustSynReport.engine} vuln_findings=${vulnReport.total_findings} rules=[${[...ruleIds].join(",")}] quickfix=OK(SOL-001,SOL-002,SOL-003,SOL-011,SOL-013) gpu_webview=OK rust_autodiscover=OK startup_scan=OK hover_target=OK dirty_buffer=OK diff_preview=OK secure=100/100`
   );
 }
 

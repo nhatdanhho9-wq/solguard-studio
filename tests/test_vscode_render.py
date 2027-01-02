@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,7 @@ from threading import Thread
 import time
 import unittest
 from urllib.parse import urlsplit
+import urllib.request
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
@@ -30,33 +32,84 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health
 from vsix_release import VSIX_PATH, read_vsix
 
 
-DIGEST = "abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33"
+DIGEST = "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c"
+VSIX_BYTES = 67469
 FILE = "vulnerable_vault.rs"
 FIX = ".checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?"
+EXPECTED_RUST_LINE = f"vault.balance = vault.balance{FIX};"
 PROOF = os.getenv("SOLGUARD_VSCODE_PROOF")
 REQUIRE_GPU = os.getenv("REQUIRE_LIVE_GPU_TRIAGE") == "1"
+PROSE_PREFIX_RE = re.compile(r"^(?:Use|Add|Ensure|Replace|Set|Verify|Check|Upgrade)\b", re.I)
 
 
 def check_release():
     data = read_vsix(VSIX_PATH)
-    if not data or len(data) != 57853 or sha256(data).hexdigest() != DIGEST:
+    if not data or len(data) != VSIX_BYTES or sha256(data).hexdigest() != DIGEST:
         raise AssertionError("Expected the byte-identical Demo Day VSIX and matching source")
+
+
+def _is_studio_proxy(url: str) -> bool:
+    return urlsplit(url).path.rstrip("/").endswith("/api/gpu-triage")
+
+
+def probe_gpu_health(base_url: str = DEFAULT_GPU_TRIAGE_URL) -> dict:
+    if _is_studio_proxy(base_url):
+        parts = urlsplit(base_url)
+        health_url = f"{parts.scheme}://{parts.netloc}/api/health"
+        req = urllib.request.Request(
+            health_url,
+            headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 SolGuard-VSCode/2.0.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            gpu = data.get("gpu_triage") or {}
+            return {
+                "ready": bool(gpu.get("ready")),
+                "status": gpu.get("status", "offline"),
+                "model": gpu.get("model"),
+                "cost_usd": gpu.get("cost_usd", 0.0),
+                "deterministic_engine_untouched": True,
+                "gpu": {"gpu_name": gpu.get("gpu_name", "")},
+            }
+        except Exception as exc:
+            return {
+                "ready": False,
+                "status": "offline",
+                "error": f"{type(exc).__name__}: {exc}",
+                "deterministic_engine_untouched": True,
+                "cost_usd": 0.0,
+            }
+    return get_triage_health(base_url)
 
 
 class TriageRecorder(BaseHTTPRequestHandler):
     """Forward the VSIX's single POST unchanged. The extension host is outside Chromium CDP."""
 
+    def log_message(self, *args):
+        return
+
     def do_POST(self):
-        if self.path != "/triage":
+        target = urlsplit(self.server.upstream_url)
+        expected_path = "/api/gpu-triage" if _is_studio_proxy(self.server.upstream_url) else "/triage"
+        if self.path != expected_path:
             return self.send_error(404)
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        target = urlsplit(DEFAULT_GPU_TRIAGE_URL)
         if target.scheme not in ("http", "https") or not target.hostname:
             raise ValueError("Expected an HTTP(S) GPU service")
         connection = HTTPSConnection if target.scheme == "https" else HTTPConnection
-        upstream = connection(target.hostname, target.port, timeout=45)
+        upstream = connection(target.hostname, target.port, timeout=60)
         try:
-            upstream.request("POST", self.path, body, {"Content-Type": "application/json"})
+            upstream.request(
+                "POST",
+                expected_path,
+                body,
+                {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": "Mozilla/5.0 SolGuard-VSCode/2.0.0",
+                },
+            )
             response = upstream.getresponse()
             raw = response.read()
             self.server.exchanges.append((body, response.status, raw))
@@ -69,9 +122,10 @@ class TriageRecorder(BaseHTTPRequestHandler):
             upstream.close()
 
 
-def check_triage(exchange, rendered):
+def check_triage(exchange, rendered: str, rust_code: str = ""):
     request, status, raw = exchange
-    finding = json.loads(request)
+    payload = json.loads(request)
+    finding = payload["finding"] if isinstance(payload.get("finding"), dict) else payload
     if (finding["rule_id"], Path(finding["file"]).name, finding["line"]) != ("SOL-003", FILE, 14):
         raise AssertionError("Wrong finding sent to GPU")
     if status != 200:
@@ -82,8 +136,6 @@ def check_triage(exchange, rendered):
     cost = result.get("cost_usd")
     if result.get("deterministic_engine_untouched") is not True or type(cost) not in (int, float) or cost != 0:
         raise AssertionError("Unexpected GPU service contract")
-    # The shipped VSIX substitutes deterministic text for missing risk/fix fields.
-    # Validate their origin before trusting a seemingly complete Markdown document.
     for field in ("risk_summary", "recommended_rust_fix", "model"):
         if not isinstance(result.get(field), str) or not result[field].strip():
             raise AssertionError(f"Missing live {field}")
@@ -93,20 +145,32 @@ def check_triage(exchange, rendered):
     if type(latency) not in (float, int) or not 0 < latency < float("inf") or model.strip() == "local-gpu":
         raise AssertionError("Invalid GPU model or latency")
     if isinstance(latency, float) and latency.is_integer():
-        latency = int(latency)  # Match JavaScript String(number).
-    for value in (f"**Verdict:** `{verdict}`", f"**Model:** `{model}`", f"**Latency:** `{latency} ms`"):
-        if value not in rendered:
-            raise AssertionError(f"VS Code did not show {value}")
-    # Monaco wraps long lines into several DOM nodes, so compare the opening
-    # content of both visible sections independently of whitespace.
-    compact = "".join(rendered.split())
-    for heading, field in (("## Risk Summary", "risk_summary"),
-                           ("## Recommended Anchor Rust Fix ```rust", "recommended_rust_fix")):
-        if "".join(heading.split()) + "".join(result[field].split())[:60] not in compact:
+        latency = int(latency)
+    for token in (verdict, model, f"{latency} ms", "$0.00", "Risk Summary", "Recommended Anchor Rust Fix"):
+        if token not in rendered:
+            raise AssertionError(f"VS Code did not show {token}")
+    compact = "".join(rendered.replace("`", "").split())
+    for field in ("risk_summary", "recommended_rust_fix"):
+        snippet = "".join(result[field].replace("`", "").split())[:60]
+        if snippet not in compact:
             raise AssertionError(f"VS Code did not show live {field}")
-    return {"triage_verdict": verdict, "model": model, "latency_ms": latency, "cost_usd": cost,
-            "deterministic_engine_untouched": result["deterministic_engine_untouched"],
-            "response_sha256": sha256(raw).hexdigest()}
+    clean_rust = rust_code.strip()
+    if not clean_rust:
+        raise AssertionError("VS Code did not render a copy-pasteable Rust code block")
+    if "`" in clean_rust or PROSE_PREFIX_RE.match(clean_rust):
+        raise AssertionError(f"Rust code block contains Markdown backticks or English prose: {clean_rust!r}")
+    if clean_rust != EXPECTED_RUST_LINE:
+        raise AssertionError(f"Unexpected Rust code block: {clean_rust!r}")
+    return {
+        "triage_verdict": verdict,
+        "model": model,
+        "latency_ms": latency,
+        "cost_usd": cost,
+        "deterministic_engine_untouched": result["deterministic_engine_untouched"],
+        "response_sha256": sha256(raw).hexdigest(),
+        "rendered_in_webview": True,
+        "rust_block": clean_rust,
+    }
 
 
 class Release(unittest.TestCase):
@@ -126,6 +190,16 @@ class Release(unittest.TestCase):
         partial.update(triage_verdict="NEEDS_CONTEXT", latency_ms=1)
         with self.assertRaisesRegex(AssertionError, "VS Code did not show"):
             check_triage((request, 200, json.dumps(partial).encode()), "Deterministic diagnostics remain active.")
+        rendered_ok = (
+            "NEEDS_CONTEXT diagnostic 1 ms $0.00 Risk Summary diagnostic "
+            "AI Fix Guidance diagnostic Recommended Anchor Rust Fix"
+        )
+        with self.assertRaisesRegex(AssertionError, "backticks or English prose"):
+            check_triage(
+                (request, 200, json.dumps(partial).encode()),
+                rendered_ok,
+                "Use `.checked_sub(amount)` in `Cargo.toml`.",
+            )
 
 
 def stop_desktop(app):
@@ -164,7 +238,6 @@ class InstalledVSIX(unittest.TestCase):
                 raise RuntimeError(message)
             raise unittest.SkipTest(message)
         check_release()
-        # A stale live screenshot must never accompany a fresh offline result.
         if PROOF and Path(PROOF).exists() and any(Path(PROOF).iterdir()):
             raise RuntimeError("SOLGUARD_VSCODE_PROOF must be an empty directory")
         cli = Path(cli).resolve()
@@ -173,21 +246,23 @@ class InstalledVSIX(unittest.TestCase):
         root = Path(temp.name)
         profile, extensions, workspace = root / "data", root / "extensions", root / "anchor-vault"
         workspace.mkdir()
-        # workspaceContains activates the extension without any Rust editor open.
         (workspace / "Anchor.toml").write_text('[provider]\ncluster = "Localnet"\n')
         (workspace / FILE).write_text(SAMPLE_VULNERABLE_VAULT)
         (profile / "User").mkdir(parents=True)
-        cls.health = get_triage_health()
-        endpoint = DEFAULT_GPU_TRIAGE_URL
+        upstream_url = os.getenv("SOLGUARD_GPU_TRIAGE_URL", DEFAULT_GPU_TRIAGE_URL)
+        cls.health = probe_gpu_health(upstream_url)
+        endpoint = upstream_url
         if cls.health.get("ready") is True:
             recorder = HTTPServer(("127.0.0.1", 0), TriageRecorder)
+            recorder.upstream_url = upstream_url
             cls.exchanges = recorder.exchanges = []
             worker = Thread(target=recorder.serve_forever, daemon=True)
             worker.start()
             cls.addClassCleanup(recorder.server_close)
             cls.addClassCleanup(worker.join)
             cls.addClassCleanup(recorder.shutdown)
-            endpoint = f"http://127.0.0.1:{recorder.server_port}"
+            suffix = "/api/gpu-triage" if _is_studio_proxy(upstream_url) else ""
+            endpoint = f"http://127.0.0.1:{recorder.server_port}{suffix}"
         (profile / "User/settings.json").write_text(json.dumps({
             "solguard.engine": "python", "solguard.gpuTriageUrl": endpoint,
             "update.mode": "none", "telemetry.telemetryLevel": "off", "chat.disableAIFeatures": True,
@@ -208,7 +283,6 @@ class InstalledVSIX(unittest.TestCase):
                     if (installed / name.removeprefix("extension/")).read_bytes() != archive.read(name):
                         raise AssertionError(f"Installed payload mismatch for {name}")
 
-        # Launch Electron directly so cleanup owns exactly this window's process.
         if os.getenv("SOLGUARD_VSCODE_NO_SANDBOX") == "1":
             args.append("--no-sandbox")
         app = subprocess.Popen([cli.parents[1] / "code", *args, "--remote-debugging-port=0",
@@ -258,8 +332,6 @@ class InstalledVSIX(unittest.TestCase):
         self.page.get_by_role("option", name=f"SolGuard: {label} [SOL-003]").click()
 
     def assert_text_fits(self, target, container, label):
-        # A Monaco line can fit the viewport while its last token is clipped.
-        # Measure the rendered glyphs against the actual scrolling container.
         expect(target).to_be_in_viewport(ratio=1)
         self.assertTrue(target.evaluate("""(el, selector) => {
             const bounds = el.closest(selector).getBoundingClientRect()
@@ -280,7 +352,6 @@ class InstalledVSIX(unittest.TestCase):
         marker = widget.locator(".marker-message")
         expect(marker).to_contain_text(FIX)
         expect(widget).to_contain_text("Attack Path:")
-        # Resize with the editor's own grip, as a user can at 16 px. No CSS injection.
         widget.locator(".orthogonal-edge-south .orthogonal-drag-handle.end").hover()
         page.mouse.down()
         page.mouse.move(1360, 840, steps=10)
@@ -290,7 +361,6 @@ class InstalledVSIX(unittest.TestCase):
         expect(marker).to_contain_text(FIX)
         expect(widget).to_be_in_viewport(ratio=1)
         expect(widget).to_contain_text("Attack Path:")
-        # Check the diagnostic independently of the Markdown copy of the fix.
         self.assert_text_fits(marker, ".monaco-hover-content", "SOL-003 hover diagnostic")
         self.capture("hover")
 
@@ -307,15 +377,17 @@ class InstalledVSIX(unittest.TestCase):
             self.assert_text_fits(line, ".editor-scrollable", "SOL-003 preview")
         expect(self.page.locator(".notification-toast:visible")).to_have_count(0, timeout=15000)
         self.capture("preview")
+        self.page.keyboard.press("Control+w")
 
     def test_triage_local_gpu(self):
         health = self.health
         self.action("Local GPU AI Triage")
         warning = self.page.locator(".notification-toast").filter(has_text="SolGuard Local GPU Triage unavailable")
-        editor = self.page.locator(".view-lines:visible").filter(has_text="SolGuard Local GPU AI Triage — SOL-003")
-        expect(warning.or_(editor)).to_be_visible(timeout=55000)
+        triage_tab = self.page.locator(".tab").filter(has_text="SolGuard GPU Triage — SOL-003")
+        expect(warning.or_(triage_tab)).to_be_visible(timeout=55000)
         if warning.is_visible():
             expect(warning).to_contain_text("Deterministic diagnostics remain active.")
+            self.assertNotIn("ECONNREFUSED", warning.inner_text())
             expect(self.status).to_contain_text("12 issue(s)")
             message = warning.locator(".notification-list-item-message")
             if message.evaluate("el => el.scrollWidth > el.clientWidth"):
@@ -333,12 +405,21 @@ class InstalledVSIX(unittest.TestCase):
         self.assertIn("RTX 3060", health["gpu"]["gpu_name"])
         self.assertIs(health["deterministic_engine_untouched"], True)
         self.assertEqual(health["cost_usd"], 0)
-        text = editor.inner_text().replace("\xa0", " ")
+        active_tab = self.page.locator(".tab.active")
+        expect(active_tab).to_contain_text("SolGuard GPU Triage — SOL-003")
+        self.assertNotIn("Untitled-", active_tab.inner_text())
+        inner = self.page.frame_locator("iframe.webview.ready").frame_locator("#active-frame")
+        rust_el = inner.locator("pre.rust-code code")
+        expect(rust_el).to_be_visible(timeout=15000)
+        text = inner.locator("body").inner_text().replace("\xa0", " ")
+        rust_text = rust_el.inner_text().replace("\xa0", " ")
         self.assertEqual(len(self.exchanges), 1, "Expected one VSIX inference request")
-        result = check_triage(self.exchanges[0], text)
-        for token in ("**Verdict:**", "**Latency:**", "## Risk Summary", "## Recommended Anchor Rust Fix"):
-            line = editor.locator(".view-line").filter(has_text=token)
-            self.assert_text_fits(line, ".editor-scrollable", token)
+        result = check_triage(self.exchanges[0], text, rust_text)
+        overflow = inner.locator("pre.rust-code").evaluate(
+            "pre => ({ pre: pre.scrollWidth - pre.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth })"
+        )
+        self.assertLessEqual(overflow["pre"], 0, f"Rust code block clipped/scrolled: {overflow}")
+        self.assertLessEqual(overflow["doc"], 0, f"Webview document overflowed horizontally: {overflow}")
         screenshots = self.capture("gpu")
         if PROOF:
             result.update(utc=datetime.now(timezone.utc).isoformat(), status="verified", verified=True,

@@ -1,6 +1,7 @@
 // Minimal Node.js stdlib ambient types for zero-dependency strict TypeScript compilation.
 declare const process: {
   cwd(): string;
+  platform: string;
   env: Record<string, string | undefined>;
 };
 
@@ -18,12 +19,22 @@ declare class URL {
   constructor(input: string, base?: string);
 }
 
+declare module "os" {
+  export function homedir(): string;
+}
+
 declare module "fs" {
+  export const constants: {
+    readonly X_OK: number;
+  };
   export function existsSync(p: string): boolean;
+  export function accessSync(p: string, mode?: number): void;
+  export function statSync(p: string): { isFile(): boolean };
   export function readFileSync(p: string, encoding: "utf-8" | "utf8"): string;
 }
 
 declare module "path" {
+  export const delimiter: string;
   export function resolve(...paths: string[]): string;
   export function join(...paths: string[]): string;
   export function basename(p: string): string;
@@ -34,6 +45,7 @@ declare module "child_process" {
   export interface ExecFileOptions {
     maxBuffer?: number;
     timeout?: number;
+    env?: Record<string, string | undefined>;
   }
   export interface ChildProcess {
     stdin?: {

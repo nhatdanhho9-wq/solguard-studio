@@ -60,6 +60,29 @@ class TestReadmeLinks(unittest.TestCase):
         self.assertIn("python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown", self.head)
         self.assertLess(self.head.index("bash verify.sh"), self.head.index("python3 server.py --host 127.0.0.1 --port 8080"))
 
+    def test_judge_links_precede_setup(self) -> None:
+        intro = self.head.split("```bash", 1)[0]
+        origin = "https://solguard.dtmino.com"
+        links = _LINK.findall(intro)
+        for target in (origin, origin + "/pitch", origin + "/downloads/solguard-vscode-2.0.0.vsix"):
+            self.assertIn(target, links)
+        first_block = self.head.split("```bash", 1)[1].split("```", 1)[0]
+        self.assertIn("python3 benchmark/run_benchmark.py --dataset benchmark/cases --format markdown", first_block)
+        self.assertNotRegex(first_block, r"\b(?:cargo|pip|playwright|node|venv|verify\.sh)\b")
+
+    def test_inspector_has_its_own_entry_point(self) -> None:
+        self.assertNotIn("Tab 4 & `/inspector`", self.readme)
+        for marker, source, download in (
+            ("Tab 4 —", "index.html", "Export full JSON"),
+            ("](https://solguard.dtmino.com/inspector)", "inspector.html", "Save JSON"),
+        ):
+            with self.subTest(source=source):
+                page = (ROOT / source).read_text(encoding="utf-8")
+                entry = next(line for line in self.readme.splitlines() if marker in line)
+                for label in ("Copy for PR", "Copy live link", "Save Markdown", download):
+                    self.assertIn(label, entry)
+                    self.assertIn(f">{label}</button>", page)
+
     def test_versions_match_source(self) -> None:
         studio = _assign((ROOT / "server.py").read_text(encoding="utf-8"), "STUDIO_VERSION")
         cli = _assign((ROOT / "solguard_cli.py").read_text(encoding="utf-8"), "TOOL_VERSION")
@@ -103,7 +126,7 @@ class TestReadmeLinks(unittest.TestCase):
             for target in _targets(text):
                 path = (base / target).resolve()
                 self.assertTrue(path.is_file() or path.is_dir(), f"missing {target} from {base}")
-                self.assertTrue(str(path).startswith(str(ROOT)), target)
+                self.assertTrue(path.is_relative_to(ROOT), target)
 
 
 if __name__ == "__main__":
