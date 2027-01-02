@@ -214,9 +214,17 @@ class BrowserJourneys(unittest.TestCase):
     if os.getenv("SOLGUARD_CHECK_DEPLOYED") == "1":
         def test_deployed_file_selection_and_wrapped_diffs(self):
             self.assertFalse(OUTPUT, "Keep deployed checks separate from local screenshot capture.")
+            origin = "https://solguard.dtmino.com"
+            with self.subTest(route="/"):
+                # Compare the static response before browser-specific CDN injection.
+                html = subprocess.check_output(
+                    ["curl", "--fail", "--silent", "--show-error", "--compressed",
+                     "--max-time", "15", origin + "/"], timeout=20)
+                self.assertEqual(sha256(html).hexdigest(), self.sources["index.html"],
+                                 "Public / differs from this checkout's index.html")
             for width, height in VIEWPORTS:
                 with self.subTest(width=width):
-                    self.check_file_selection_and_diffs("https://solguard.dtmino.com", width, height)
+                    self.check_file_selection_and_diffs(origin, width, height)
 
     def check_file_selection_and_diffs(self, base_url, width, height):
         page = self.visit(width, height)

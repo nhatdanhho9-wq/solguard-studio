@@ -162,7 +162,15 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 ## Public host
 
-[Live Studio](https://solguard.dtmino.com), the [Pitch Deck](https://solguard.dtmino.com/pitch), and the [extension download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) were checked on 2027-01-01 after synchronized release deployment. `/`, `/inspector`, `/pitch` (seven slides), `/api/health` (`version` 2.0.1, `cli_version` 2.0.0, `pitch_available` true, `release_ready` true), and `/downloads/solguard-vscode-2.0.0.vsix` return HTTP 200 and match this repository tree byte-for-byte (`matches_local: true` in [evidence/public-routes.json](evidence/public-routes.json)). Both the deployed public archive and `vscode-extension/solguard-vscode-2.0.0.vsix` are the exact same 57,853-byte file with SHA-256 `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33` (including startup open-file scanning and operator-accurate SOL-003/SOL-002 diagnostics using `ProgramError::ArithmeticOverflow`). GitHub `main` publishes this verified tree so a fresh clone passes `bash verify.sh` cleanly (`rc=0`, including `test_inline_attr_and_compact_arith_fix_previews`). Both `server.py` and `inspector_server.py` serve `GET /pitch` and serve `/downloads/solguard-vscode-2.0.0.vsix` directly from the same host with integrity checks (HTTP 503 if stale or corrupted). Screenshot index: [evidence/README.md](evidence/README.md).
+On January 2, 2027, the [Pitch Deck](https://solguard.dtmino.com/pitch), [Inspector](https://solguard.dtmino.com/inspector) and [VS Code download](https://solguard.dtmino.com/downloads/solguard-vscode-2.0.0.vsix) matched this checkout. [Live Studio](https://solguard.dtmino.com) and GitHub commit `3e0c377` still served the previous home page. For the mobile file tabs and wrapped diffs, see the [current screenshots](evidence/README.md). The [earlier route snapshot](evidence/public-routes.json) compares against the home page at the time of capture.
+
+The 57,853-byte VSIX has SHA-256 `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+
+To compare the public home page with this checkout and exercise file selection and diff copying at both screen sizes, run this check with curl and the verification dependencies installed.
+
+```bash
+SOLGUARD_CHECK_DEPLOYED=1 python3 -m unittest tests.test_e2e.BrowserJourneys.test_deployed_file_selection_and_wrapped_diffs -v
+```
 
 ## Honest Scope & License
 

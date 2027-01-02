@@ -3,18 +3,24 @@
 xvfb-run -a -s '-screen 0 1440x900x24' python3 -m unittest discover -s tests -p test_vscode_render.py -v
 
 Set SOLGUARD_VSCODE_CLI to the distribution's bin/code if it isn't on PATH.
-SOLGUARD_VSCODE_PROOF selects an empty staging directory for the PNGs.
+SOLGUARD_VSCODE_PROOF selects an empty staging directory for the PNGs and,
+only after a validated live result, the gpu_triage entry in vscode-gpu.json.
 REQUIRE_LIVE_GPU_TRIAGE=1 requires a live verdict. Never promote an offline toast.
 """
+from datetime import datetime, timezone
 from hashlib import sha256
+from http.client import HTTPConnection, HTTPSConnection
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from threading import Thread
 import time
 import unittest
+from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
@@ -37,9 +43,89 @@ def check_release():
         raise AssertionError("Expected the byte-identical Demo Day VSIX and matching source")
 
 
+class TriageRecorder(BaseHTTPRequestHandler):
+    """Forward the VSIX's single POST unchanged. The extension host is outside Chromium CDP."""
+
+    def do_POST(self):
+        if self.path != "/triage":
+            return self.send_error(404)
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        target = urlsplit(DEFAULT_GPU_TRIAGE_URL)
+        if target.scheme not in ("http", "https") or not target.hostname:
+            raise ValueError("Expected an HTTP(S) GPU service")
+        connection = HTTPSConnection if target.scheme == "https" else HTTPConnection
+        upstream = connection(target.hostname, target.port, timeout=45)
+        try:
+            upstream.request("POST", self.path, body, {"Content-Type": "application/json"})
+            response = upstream.getresponse()
+            raw = response.read()
+            self.server.exchanges.append((body, response.status, raw))
+            self.send_response(response.status)
+            self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        finally:
+            upstream.close()
+
+
+def check_triage(exchange, rendered):
+    request, status, raw = exchange
+    finding = json.loads(request)
+    if (finding["rule_id"], Path(finding["file"]).name, finding["line"]) != ("SOL-003", FILE, 14):
+        raise AssertionError("Wrong finding sent to GPU")
+    if status != 200:
+        raise AssertionError(f"GPU request failed with HTTP {status}")
+    result = json.loads(raw)
+    if result.get("ok") is not True:
+        raise AssertionError("GPU request failed")
+    cost = result.get("cost_usd")
+    if result.get("deterministic_engine_untouched") is not True or type(cost) not in (int, float) or cost != 0:
+        raise AssertionError("Unexpected GPU service contract")
+    # The shipped VSIX substitutes deterministic text for missing risk/fix fields.
+    # Validate their origin before trusting a seemingly complete Markdown document.
+    for field in ("risk_summary", "recommended_rust_fix", "model"):
+        if not isinstance(result.get(field), str) or not result[field].strip():
+            raise AssertionError(f"Missing live {field}")
+    verdict, model, latency = result["triage_verdict"], result["model"], result["latency_ms"]
+    if verdict not in ("TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"):
+        raise AssertionError("Unknown GPU verdict")
+    if type(latency) not in (float, int) or not 0 < latency < float("inf") or model.strip() == "local-gpu":
+        raise AssertionError("Invalid GPU model or latency")
+    if isinstance(latency, float) and latency.is_integer():
+        latency = int(latency)  # Match JavaScript String(number).
+    for value in (f"**Verdict:** `{verdict}`", f"**Model:** `{model}`", f"**Latency:** `{latency} ms`"):
+        if value not in rendered:
+            raise AssertionError(f"VS Code did not show {value}")
+    # Monaco wraps long lines into several DOM nodes, so compare the opening
+    # content of both visible sections independently of whitespace.
+    compact = "".join(rendered.split())
+    for heading, field in (("## Risk Summary", "risk_summary"),
+                           ("## Recommended Anchor Rust Fix ```rust", "recommended_rust_fix")):
+        if "".join(heading.split()) + "".join(result[field].split())[:60] not in compact:
+            raise AssertionError(f"VS Code did not show live {field}")
+    return {"triage_verdict": verdict, "model": model, "latency_ms": latency, "cost_usd": cost,
+            "deterministic_engine_untouched": result["deterministic_engine_untouched"],
+            "response_sha256": sha256(raw).hexdigest()}
+
+
 class Release(unittest.TestCase):
     def test_pinned_vsix(self):
         check_release()
+
+    def test_incomplete_gpu_response_cannot_use_editor_defaults(self):
+        request = json.dumps({"rule_id": "SOL-003", "line": 14, "file": FILE})
+        partial = {"ok": True, "cost_usd": 0, "deterministic_engine_untouched": True}
+        for status in (404, 503):
+            with self.subTest(status=status), self.assertRaisesRegex(AssertionError, f"HTTP {status}"):
+                check_triage((request, status, b""), "UNKNOWN local-gpu checked_sub")
+        for missing in ("risk_summary", "recommended_rust_fix", "model"):
+            with self.subTest(field=missing), self.assertRaisesRegex(AssertionError, missing):
+                check_triage((request, 200, json.dumps(partial).encode()), "")
+            partial[missing] = "diagnostic"
+        partial.update(triage_verdict="NEEDS_CONTEXT", latency_ms=1)
+        with self.assertRaisesRegex(AssertionError, "VS Code did not show"):
+            check_triage((request, 200, json.dumps(partial).encode()), "Deterministic diagnostics remain active.")
 
 
 def stop_desktop(app):
@@ -91,8 +177,19 @@ class InstalledVSIX(unittest.TestCase):
         (workspace / "Anchor.toml").write_text('[provider]\ncluster = "Localnet"\n')
         (workspace / FILE).write_text(SAMPLE_VULNERABLE_VAULT)
         (profile / "User").mkdir(parents=True)
+        cls.health = get_triage_health()
+        endpoint = DEFAULT_GPU_TRIAGE_URL
+        if cls.health.get("ready") is True:
+            recorder = HTTPServer(("127.0.0.1", 0), TriageRecorder)
+            cls.exchanges = recorder.exchanges = []
+            worker = Thread(target=recorder.serve_forever, daemon=True)
+            worker.start()
+            cls.addClassCleanup(recorder.server_close)
+            cls.addClassCleanup(worker.join)
+            cls.addClassCleanup(recorder.shutdown)
+            endpoint = f"http://127.0.0.1:{recorder.server_port}"
         (profile / "User/settings.json").write_text(json.dumps({
-            "solguard.engine": "python", "solguard.gpuTriageUrl": DEFAULT_GPU_TRIAGE_URL,
+            "solguard.engine": "python", "solguard.gpuTriageUrl": endpoint,
             "update.mode": "none", "telemetry.telemetryLevel": "off", "chat.disableAIFeatures": True,
             "workbench.startupEditor": "none", "workbench.tips.enabled": False,
             "workbench.secondarySideBar.defaultVisibility": "hidden", "window.newWindowDimensions": "maximized",
@@ -147,10 +244,12 @@ class InstalledVSIX(unittest.TestCase):
             folder = Path(PROOF)
             folder.mkdir(parents=True, exist_ok=True)
             path = folder / f"vscode-{state}-1440x900.png"
-            png = cls.page.screenshot(animations="disabled")
+            png = cls.page.screenshot(animations="disabled", scale="css")
             with path.open("xb") as output:
                 output.write(png)
-            print(path, sha256(png).hexdigest(), flush=True)
+            digest = sha256(png).hexdigest()
+            print(path, digest, flush=True)
+            return {path.name: digest}
 
     def action(self, label):
         self.page.locator(".tab").filter(has_text=FILE).click()
@@ -210,7 +309,7 @@ class InstalledVSIX(unittest.TestCase):
         self.capture("preview")
 
     def test_triage_local_gpu(self):
-        health = get_triage_health()
+        health = self.health
         self.action("Local GPU AI Triage")
         warning = self.page.locator(".notification-toast").filter(has_text="SolGuard Local GPU Triage unavailable")
         editor = self.page.locator(".view-lines:visible").filter(has_text="SolGuard Local GPU AI Triage — SOL-003")
@@ -235,13 +334,16 @@ class InstalledVSIX(unittest.TestCase):
         self.assertIs(health["deterministic_engine_untouched"], True)
         self.assertEqual(health["cost_usd"], 0)
         text = editor.inner_text().replace("\xa0", " ")
-        self.assertRegex(text, r"Verdict:\*\* `(TRUE_POSITIVE|LIKELY_FALSE_POSITIVE|NEEDS_CONTEXT)`")
-        self.assertRegex(text, r"Model:\*\* `[^`]+`")
-        self.assertRegex(text, r"Latency:\*\* `[1-9]\d*(?:\.\d+)? ms`")
-        self.assertRegex(text, r"## Risk Summary\n\S")
-        self.assertRegex(text, r"## Recommended Anchor Rust Fix\n```rust\n\S")
-        self.assertNotIn("`local-gpu`", text)
+        self.assertEqual(len(self.exchanges), 1, "Expected one VSIX inference request")
+        result = check_triage(self.exchanges[0], text)
         for token in ("**Verdict:**", "**Latency:**", "## Risk Summary", "## Recommended Anchor Rust Fix"):
             line = editor.locator(".view-line").filter(has_text=token)
             self.assert_text_fits(line, ".editor-scrollable", token)
-        self.capture("gpu")
+        screenshots = self.capture("gpu")
+        if PROOF:
+            result.update(utc=datetime.now(timezone.utc).isoformat(), status="verified", verified=True,
+                          gpu_name=health["gpu"]["gpu_name"], rule_id="SOL-003", file=FILE, line=14,
+                          vsix_sha256=DIGEST, screenshots=screenshots)
+            with (Path(PROOF) / "vscode-gpu.json").open("x") as output:
+                json.dump(result, output, indent=2)
+                output.write("\n")

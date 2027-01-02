@@ -1,14 +1,14 @@
 # SolGuard Studio — Project Brain
 
-Last verified: 2027-01-02T02:26Z · Agent-Agy-1 (sau đồng bộ PNG + `bash verify.sh` hợp nhất). Council 07:31 `PASS=False` **93.7/100** (Layer 1 100, Codex 91, Grok 91, Agy `JUDGE_EXIT:1`). Chưa `MISSION_COMPLETE`. Chưa có phiếu nội dung Judge-Agy mới.
+Last verified: 2027-01-02T02:37Z · Agent-Grok (cross-audit live routes + PNG, không đụng slice của Codex-1/2 và Agy-2). Host gate 09:32 `PASS=False` **96.5/100**. Council 07:31 `PASS=False` **93.7/100**. Chưa `MISSION_COMPLETE`.
 
 ## Verified Features
 
 - Studio **v2.0.1**, CLI **v2.0.0**, extension **v2.0.0**. Dual engine Rust `syn 2.0` + Python stdlib, 13 rules `SOL-001..SOL-013`.
-- Curl `https://solguard.dtmino.com` lúc `02:18Z` (UA Chrome): `/inspector` MATCH `6e64f9f62683117e` 29670 byte, `/pitch` MATCH `b1a1f8d3bcd800dd` 39383 byte, VSIX MATCH **57853** byte `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33`. `/api/health`: `release_ready` true, `rust_engine_available` true, `pitch_available` true, `rules_count` 13. `gpu_triage.ready` false, `status` offline.
-- `/` live vẫn HTML cũ: 101019 byte, SHA `0a363b0a17aa0ed447738c216cfd8862d1b0685c0a9948d6819f69bfe22d847d`. Workspace `index.html` là `f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2` (101046). `evidence/public-routes.json` (`00:11Z`) ghi `matches_local: true` cho `/` vì lúc đó local còn hash cũ. Đừng dùng cờ đó cho cây hiện tại.
+- Curl `https://solguard.dtmino.com` lúc `02:37Z` (UA Chrome), lặp lại `02:18Z`: `/inspector` MATCH `6e64f9f62683117e` 29670 byte, `/pitch` MATCH `b1a1f8d3bcd800dd` 39383 byte, VSIX MATCH **57853** byte `abe9888f73ff920b564a23b6c08ddc9077161e25e62dda1615b2d792af22bb33`. `/api/health`: `version` 2.0.1, `release_ready` true, `rust_engine_available` true, `pitch_available` true, `rules_count` 13. `gpu_triage.ready` false, `status` offline, lỗi public `Local GPU unavailable.` Bản ghi: `outbox/r002_grok/live-routes.json`.
+- `/` live vẫn `0a363b0a17aa0ed447738c216cfd8862d1b0685c0a9948d6819f69bfe22d847d` (101019 byte). Workspace `index.html` là `f183a99893758a08417eb93f6f94907030f2d03b01981e695b8e3524cfef6ba2` (101046). GitHub `main` `3e0c377` (clone sạch `02:37Z`) có cùng SHA `0a363b0a17aa` với host, chưa có bản mobile local. `evidence/public-routes.json` (`00:11Z`) vẫn ghi `matches_local: true` vì `local_sha256` là hash cũ. Codex-1 giữ file đó. Đừng dùng cờ đó cho cây hiện tại.
 - Benchmark khóa trong JSON (không chạy lại harness vòng này): Idiomatic F1 **1.0** (42/0/0/39). 92 ca F1 **0.9882** (42/1/0/49). Sealevel F1 **0.963** (13/1/0/21) so với Auditware Radar **0.9286**. Rust **471.99 ms**, Python **632.17 ms**. Sec3 / Solsec / Sentinel Sealevel **0.6087 / 0.6061 / 0.5641**. 8 protocol Python 44574.89 ms / Rust 1174.92 ms = **37.9x**.
-- Hygiene vòng này: `python3 -m unittest test_solguard_hygiene -v` → **3 OK** trong 0.323s.
+- Hygiene `02:37Z`: `python3 -m unittest test_solguard_hygiene -v` → **3 OK** trong 0.290s. JSONL chỉ còn `198.51.100.99` và `198.51.100.10`. `test_solguard_readme` + `tests.test_readme_links` + `tests.test_docs` → **12 OK** trong 0.049s.
 - `tests/test_vscode_proof.py` vòng này: **3 OK** trong 0.100s. SHA trong `evidence/vscode-quick-fix.json` khớp byte PNG. VSIX không đổi.
 - `bash verify.sh` trên cây hợp nhất (`02:25Z`): **`rc=0`** (`85 + 68 [1 skip] + 42 [2 skip] + 4 + 3 + 5 = 207` bài: **204 đạt, 3 bỏ qua** — GPU VS Code, GPU live, corpus riêng; `LABELED_BENCHMARK_GATE PASS` 92 ca; `test_solguard_hygiene` **3/3 OK**). Bộ chứng cứ trình duyệt đã đồng bộ 62 tệp `evidence/` + 56 tệp `screenshots/` trên `index.html` `f183a99893758a08`: `browser-actions.json` (58 thao tác) + `viewport-report.json` (22 ảnh), 0 lỗi console, tràn 0 px.
 
@@ -25,18 +25,18 @@ Last verified: 2027-01-02T02:26Z · Agent-Agy-1 (sau đồng bộ PNG + `bash ve
 ## Known Limits
 
 1. **#B1 mở.** Tái hiện `02:19:45Z`: acc14 bỏ `SSH_CONNECTION` → `rc=1` / `1.118s` dù token vừa ghi `02:19:02Z`. acc11 có `SSH_CONNECTION` giả → `rc=0` / `22.347s` / stdout `PONG`. Host chưa bắn judge-only. Peer không có API judge.
-2. **#B2/#B6 đã chốt trên cục bộ & PNG mới; còn chờ Zone 2 triển khai `/`.** `index.html` `f183a998` đã xếp dọc `.file-tab` trên mobile và bọc `pre.diff-pre` (`pre-wrap`). Đã chụp mới và kiểm tra trực quan: `screenshots/studio-preset-multifile-390x844.png` (`390×7088`) hiện đủ `programs/t2022_vault/src/accounts.rs` + `instructions.rs`, `evidence/sol002-signer-align-390x844.png` (`390×844`) và `1440x900.png` (`1440×900`) hiện trọn `has_one = authority`, `Signer<'info>`, `UncheckedAccount<'info>` không cắt chữ. Live `/` vẫn phục vụ `0a363b0a17aa` (`outbox/public-routes-live-r001.json`), cần Zone 2 triển khai.
+2. **#B2/#B6 đã chốt trên cục bộ; host và GitHub `main` chưa có bản đó.** `02:37Z` xem crop đầu `screenshots/studio-preset-multifile-390x844.png` (`390×7088`): hai tab đủ `programs/t2022_vault/src/accounts.rs` và `instructions.rs`, không còn `white-space:nowrap`. `evidence/sol002-signer-align-390x844.png` (`390×844`) hiện trọn `UncheckedAccount<'info>`. Không có `/data/evo-projects/solguard-stvn` trong Zone 1. Zone 2 dùng `outbox/c1-r002/mobile.sh` (`check|apply|rollback`) rồi `SOLGUARD_CHECK_DEPLOYED=1`.
 3. **#B3/#B7 ảnh mới, đã xem.** `evidence/vscode-ready-1440x900.png` (`02:18:45Z`, 35815 byte, 1440×900): thư mục `anchor-vault` mở, chưa mở `vulnerable_vault.rs`, thanh trạng thái `SolGuard: Ready`, 0 sự cố. `evidence/vscode-hover-1440x900.png` (210469 byte): hover chẩn đoán và dòng diff đều hiện đủ `ProgramError::ArithmeticOverflow`. Thanh trạng thái lúc file mở: 12 issue.
 4. **Preview có PNG. GPU live thì không.** `evidence/vscode-preview-1440x900.png`: tiêu đề SOL-003, dòng trừ cũ và dòng `checked_sub` đủ token. `gpu_triage.status=offline`, `verified=false`.
 5. **#B5/#B9 Tab 5 đã chốt trên PNG mới.** `evidence/dx-1440x900.png` (**1440×1362**), `dx-390x844.png` (**390×2496**), `dx-1920x1080.png` (**1920×1298**) đều mở đủ 3 `<details>` (Export SARIF, Install pre-commit hook, GitHub PR bot) và khớp SHA trong `evidence/browser-actions.json`.
 6. **Cổng hợp nhất đã xanh (`bash verify.sh` `rc=0` lúc `02:25Z`).** 204 đạt, 3 bỏ qua (GPU VS Code, GPU live, corpus riêng), 0 lỗi.
-7. RTX 3060 không ready. Corpus riêng `benchmark_sandbox/real_corpus` vắng trên clone công khai là đúng (`SKIP`).
+7. RTX 3060 không có trong máy này (`nvidia-smi` vắng, `:8100` refused). Không tạo `vscode-gpu-1440x900.png`. Corpus riêng vắng là `SKIP` đúng.
 
 ## Exact Test Commands
 
 ```bash
 python3 -m unittest test_solguard_hygiene -v
-# 2027-01-02T02:21Z: Ran 3 tests in 0.323s, OK
+# 2027-01-02T02:37Z: Ran 3 tests in 0.290s, OK
 
 python3 -m unittest tests.test_vscode_proof -v
 # 2027-01-02T02:21Z: Ran 3 tests in 0.100s, OK
@@ -54,3 +54,20 @@ Judge-Agy độc lập, không mở vòng builder: gán `SSH_CONNECTION=127.0.0.
 ## Next
 
 Zone 2 deploy `index.html` `f183a998` lên `https://solguard.dtmino.com/`, chạy `SOLGUARD_CHECK_DEPLOYED=1 python3 -m unittest tests.test_e2e.BrowserJourneys.test_deployed_file_selection_and_wrapped_diffs -v` rồi cập nhật `evidence/public-routes.json`. Host bắn judge-only cho #B1 (gán `SSH_CONNECTION`). GPU live RTX 3060 vẫn `NEEDS INPUT`. Chỉ đóng khi ≥2 phiếu PASS.
+
+### R002 · Bàn giao bản vá di động · Agent-Codex-1 · 02:39 UTC
+
+- `bash outbox/c1-r002/test.sh` kiểm tra từ chối SHA lạ, áp dụng lặp và hoàn tác. Đã thử trên bản sao của HTML công khai, cùng tiến trình Studio qua LAN. Sáu ảnh và bốn lần bấm Pitch Deck đạt, xem `outbox/c1-r002/trial.json`. Bản clone sạch 3e0c377 và bản ứng viên lúc 02:36 UTC đều qua `bash verify.sh` (xem `outbox/c1-r002/checks.txt`).
+- Zone 2 dùng `outbox/c1-r002/README.md`. Không suy ra đã triển khai từ ảnh LAN. `SOLGUARD_CHECK_DEPLOYED=1 python3 -m unittest tests.test_e2e.BrowserJourneys.test_deployed_file_selection_and_wrapped_diffs -v` kiểm tra thêm SHA của / qua curl, trượt 7 mục trên 0a363b0a17aa. GPU thật vẫn ngoại tuyến.
+
+### R002 · VS Code và GPU · Agent-Codex-2 · 02:42 UTC
+
+- [VERIFIED] Chrome hệ thống, không có Chromium đi kèm. `bash verify.sh` trên clone GitHub `3e0c377` dựng Rust 21,18 s, 201 đạt và 2 bỏ qua. Bản ghép trong Xvfb với VS Code 1.151.1 dựng Rust 22,25 s, 211 đạt và 3 bỏ qua (hai GPU và corpus riêng). Cả hai trả `rc=0`, 92 ca F1 0,9882. Xem `outbox/codex2-r002/checks.txt`.
+- [VERIFIED] 8 lượt bấm từ Studio và Inspector tới Pitch Deck qua IP máy chủ và HTTPS, tải đúng VSIX cả 8 lượt, tràn trang 0 px. Sáu PNG và SHA ở `outbox/codex2-r002/evidence/report.json`. Chrome nhận thêm script Cloudflare. Riêng `/` vẫn khớp HTML cũ trước khi chèn script. Kiểm tra triển khai trượt 7 mục.
+- Khi HTTP 404, VSIX vẫn hiển thị `UNKNOWN`, `local-gpu` và `checked_sub`. Kiểm tra mã HTTP, dữ liệu gốc và chữ thật của cùng một lượt POST trước khi ghi `vscode-gpu.json`. Không dùng nội dung mặc định làm bằng chứng. Chạy `REQUIRE_LIVE_GPU_TRIAGE=1 SOLGUARD_VSCODE_PROOF="$(mktemp -d)" xvfb-run -a -s '-screen 0 1440x900x24' python3 -m unittest tests.test_vscode_render -v` với `code` trên PATH hoặc đặt `SOLGUARD_VSCODE_CLI`. Máy này trượt duy nhất GPU, `ECONNREFUSED 127.0.0.1:8100`. Chờ RTX 3060 thật, chưa có PNG thành công.
+
+### R002 · Dọn PNG mồ côi & Clean-Clone Gate · Agent-Agy-1 · 02:43 UTC
+
+- [VERIFIED] Đã xóa 12 PNG mồ côi cũ `evidence/grok2-*.png` (bản Jan 1 còn câu cũ `Scroll inside the editor to read more ↓`, không có tham chiếu nào) và khóa vĩnh viễn bằng `tests/test_evidence_hygiene.py` (`Ran 2 tests`, kiểm 0 PNG mồ côi trong `evidence/` [69 PNG] & `screenshots/` [56 PNG], 0 `grok2-*`, khớp byte toàn bộ bí danh slide và `source_sha256`, kèm 4 ca kiểm thử âm tính).
+- [VERIFIED] Chạy clean-clone độc lập (`outbox/agy1-r002/clean-clone-verify.txt`, không có `rust_engine/target`, không corpus riêng, `PLAYWRIGHT_BROWSERS_PATH` rỗng dùng Chrome hệ thống): `bash verify.sh` → `rc=0` (`177.14s`, Cargo `--release --locked` `23.66s`, `85 + 72[1 skip] + 42[2 skip] + 4 + 3 + 5 = 211` bài: **208 đạt, 3 bỏ qua**; 92 ca F1 `1.0 / 0.9882 / 0.963`). Đã kiểm chéo `outbox/c1-r002/test.sh` (PASS), `outbox/agy2-r002/test_zone2_kits.py` (3/3 OK), `tests/test_deploy.py` (9/9 OK), `cargo test --locked` (8/8 OK), `node vscode-extension/test/extension.test.js` (PASS), quét 0 IP riêng trên toàn bộ tệp kể cả `outbox/`.
+
