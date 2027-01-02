@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       target_path:
-        description: "Directory or file to scan"
+        description: "Tracked Rust sources (e.g. programs) outside benchmark fixtures"
         required: false
-        default: "programs"
+        default: "."
         type: string
       fail_on:
         description: "Minimum severity threshold to fail the check (critical|high|medium|none)"
@@ -34,9 +34,9 @@ on:
   workflow_call:
     inputs:
       target_path:
-        description: "Directory or file to scan"
+        description: "Tracked Rust sources (e.g. programs) outside benchmark fixtures"
         required: false
-        default: "programs"
+        default: "."
         type: string
       fail_on:
         description: "Minimum severity threshold to fail the check (critical|high|medium|none)"
@@ -60,12 +60,26 @@ permissions:
   actions: read
 
 jobs:
+  benchmark:
+    name: Labeled benchmark (92 cases, separate from application findings)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest test_benchmark.py -v
+
   solguard-audit:
     name: SolGuard Static Audit (SARIF)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -76,27 +90,26 @@ jobs:
         id: solguard
         shell: bash
         env:
-          TARGET_PATH: ${{ inputs.target_path || 'programs' }}
+          TARGET_PATH: ${{ inputs.target_path || '.' }}
           FAIL_ON: ${{ inputs.fail_on || 'high' }}
           SARIF_FILE: ${{ inputs.sarif_file || 'solguard-results.sarif' }}
           ENGINE: ${{ inputs.engine || 'auto' }}
         run: |
-          if [ ! -e "$TARGET_PATH" ]; then
-            if [ -f "benchmark/cases/sealevel_attacks/0-signer-authorization__recommended/src/lib.rs" ]; then
-              echo "Target '$TARGET_PATH' not found; dogfooding hardened Anchor reference program (excluding intentional __insecure benchmark fixtures)"
-              TARGET_PATH="benchmark/cases/sealevel_attacks/0-signer-authorization__recommended/src/lib.rs"
-            else
-              echo "Target '$TARGET_PATH' not found; falling back to repository root '.'"
-              TARGET_PATH="."
-            fi
+          # PR severity is gated by the diff-aware review job. Keep full SARIF for visibility.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            FAIL_ON=none
           fi
           set +e
-          python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format sarif --fix-preview --fail-on "$FAIL_ON" --output "$SARIF_FILE"
+          python3 solguard_cli.py scan "$TARGET_PATH" --ci-scope --engine "$ENGINE" --format sarif --fix-preview --fail-on "$FAIL_ON" --output "$SARIF_FILE"
           EXIT_CODE=$?
           set -e
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          if [[ "$EXIT_CODE" != 0 && "$EXIT_CODE" != 1 ]] || [[ ! -s "$SARIF_FILE" ]]; then
+            echo "SolGuard scan failed to produce SARIF." >&2
+            exit 2
+          fi
           echo "sarif_file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
-          python3 solguard_cli.py scan "$TARGET_PATH" --engine "$ENGINE" --format text --fix-preview --fail-on none
+          python3 solguard_cli.py scan "$TARGET_PATH" --ci-scope --engine "$ENGINE" --format text --fix-preview --fail-on none
 
       - name: Upload SARIF to GitHub Code Scanning
         if: always() && steps.solguard.outputs.sarif_file != ''
@@ -112,5 +125,5 @@ jobs:
           FAIL_ON: ${{ inputs.fail_on || 'high' }}
           EXIT_CODE: ${{ steps.solguard.outputs.exit_code }}
         run: |
-          echo "SolGuard found vulnerabilities meeting or exceeding --fail-on=${FAIL_ON}."
+          echo "SolGuard requires review (threshold ${FAIL_ON}, suppression or incomplete coverage)."
           exit "$EXIT_CODE"

@@ -53,9 +53,31 @@ class DeckTests(unittest.TestCase):
                         self.assertIn(token, note)
                     self.assertNotIn(";", note)
 
+    def test_benchmark_numeric_columns_align_right_on_desktop(self):
+        page = self.slide(3, 1440, 900)
+        misaligned = page.evaluate("""() => {
+            const table = document.querySelector('.slide.active table');
+            const numCols = [...table.tHead.rows[0].cells]
+                .map((th, i) => th.classList.contains('num') ? i : -1)
+                .filter(i => i >= 0);
+            const bad = [];
+            for (const row of table.tBodies[0].rows) {
+                const label = row.cells[0].innerText.trim();
+                for (const col of numCols) {
+                    const td = row.cells[col];
+                    const align = getComputedStyle(td).textAlign;
+                    if (!td.classList.contains('num') || align !== 'right') {
+                        bad.push({label, col, text: td.innerText.trim(), className: td.className, align});
+                    }
+                }
+            }
+            return bad;
+        }""")
+        self.assertEqual(misaligned, [], f"Misaligned numeric cells on Slide 3: {misaligned}")
+
     def test_extension_save_path(self):
         text = self.slide(5).locator(".slide.active .card").first.inner_text()
-        for token in ("open", "save", "Problems", "Ready", "solguard-ast", "PATH", "Python 3.11"):
+        for token in ("open", "save", "Problems", "Ready", "solguard-ast", "PATH", "~/.cargo/bin", "~/.local/bin", "Python 3.11"):
             self.assertIn(token, text)
         self.assertNotIn("solguard.cliDir", text)
         self.assertNotRegex(text, r"before saving|while developers edit")
@@ -114,6 +136,9 @@ class DeckTests(unittest.TestCase):
                 }"""), "Hyphenated path segment split across lines")
                 for token in ("Node.js", "Rust", "Cargo", "Python", "Playwright", ".venv", "Chrome", "Chromium"):
                     self.assertIn(token, page.inner_text(".slide.active"))
+                slide_text = page.inner_text(".slide.active")
+                self.assertIn("Installing Rust/Cargo is optional", slide_text)
+                self.assertNotIn("Rust syn 2.0 stays optional when solguard-ast", slide_text)
                 page.click("#copyCommand")
                 page.wait_for_selector('#copyCommand:text-is("Copied")')
                 copied = page.evaluate("navigator.clipboard.readText()")

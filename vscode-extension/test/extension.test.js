@@ -18,7 +18,9 @@ function createVscodeMock() {
   const openedDocs = [];
   const openedPanels = [];
   const warningMessages = [];
+  const warningPrompts = [];
   const statusBarItems = [];
+  let nextWarningChoice = undefined;
 
   class Position {
     constructor(line, character) {
@@ -157,8 +159,22 @@ function createVscodeMock() {
         return { appendLine() {}, show() {}, dispose() {} };
       },
       async showInformationMessage() {},
-      async showWarningMessage(msg) {
+      async showWarningMessage(msg, ...rest) {
         warningMessages.push(msg);
+        let options = undefined;
+        let items = rest;
+        if (rest.length > 0 && typeof rest[0] === "object" && rest[0] !== null) {
+          options = rest[0];
+          items = rest.slice(1);
+        }
+        warningPrompts.push({ message: msg, options, items });
+        if (typeof nextWarningChoice === "function") {
+          return nextWarningChoice({ message: msg, options, items });
+        }
+        if (nextWarningChoice !== undefined) {
+          return nextWarningChoice;
+        }
+        return undefined;
       },
       async showErrorMessage() {},
       async showTextDocument(doc) {
@@ -205,18 +221,32 @@ function createVscodeMock() {
         return opts;
       },
     },
-    _state: { registeredProviders, registeredCommands, diagnosticMap, openedDocs, openedPanels, warningMessages, statusBarItems },
+    _state: {
+      registeredProviders,
+      registeredCommands,
+      diagnosticMap,
+      openedDocs,
+      openedPanels,
+      warningMessages,
+      warningPrompts,
+      statusBarItems,
+      setWarningChoice(choice) {
+        nextWarningChoice = choice;
+      },
+    },
   };
   return vscodeMock;
 }
 
-function makeTextDocument(filePath, Uri, Position, Range) {
-  const text = fs.readFileSync(filePath, "utf-8");
+function makeTextDocument(filePath, Uri, Position, Range, overrides = {}) {
+  const text = typeof overrides.text === "string" ? overrides.text : fs.readFileSync(filePath, "utf-8");
   const lines = text.split(/\r?\n/);
   return {
     uri: Uri.file(filePath),
     fileName: filePath,
     languageId: "rust",
+    version: overrides.version !== undefined ? overrides.version : 1,
+    isDirty: Boolean(overrides.isDirty),
     lineCount: lines.length,
     lineAt(idx) {
       const t = lines[idx] || "";
@@ -369,9 +399,16 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
 
   // Adjacent lines with the same rule must offer only the selected edit.
   const { SolGuardCodeActionProvider } = require("../out/codeActions");
+  const vulnLines = vulnSrc.split(/\r?\n/);
   const adjacent = [14, 15].map(line => ({
     line, rule_id: "SOL-003",
-    patch: {start_line: line, end_line: line, summary: "edit " + line, patched_lines: ["line " + line]}
+    patch: {
+      start_line: line,
+      end_line: line,
+      summary: "edit " + line,
+      original_lines: [vulnLines[line - 1] || ""],
+      patched_lines: ["line " + line],
+    }
   }));
   const provider = new SolGuardCodeActionProvider(new Map([[vulnPath, adjacent]]));
   const diagnostics = adjacent.map(({line}) => ({
@@ -739,33 +776,275 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64 }
     assert.strictEqual(lastReqBody.source, vulnSrc);
     assert.strictEqual(proxyRes.triage_verdict, "TRUE_POSITIVE");
 
-    // Invoke real command handler against mock GPU server -> opens rendered WebviewPanel (not Untitled raw markdown)
+    // Invoke real command handler against mock GPU server -> requires pre-send consent modal first
     const origGetCfg = mock.workspace.getConfiguration;
+    let activeGpuUrl = `http://127.0.0.1:${gpuPort}`;
     mock.workspace.getConfiguration = () => ({
       get(key, defVal) {
         if (key === "cliDir") return SOLGUARD_ROOT;
-        if (key === "gpuTriageUrl") return `http://127.0.0.1:${gpuPort}`;
+        if (key === "gpuTriageUrl") return activeGpuUrl;
         return defVal;
       },
     });
     const triageCmd = mock._state.registeredCommands.get("solguard.aiTriageFinding");
+
+    // 12a. Cancel pre-send confirmation modal -> ZERO HTTP requests sent, ZERO panels opened
+    let gpuReqCount = 0;
+    const origEmit = gpuServer.emit.bind(gpuServer);
+    gpuServer.on("request", () => {
+      gpuReqCount += 1;
+    });
+    mock._state.warningPrompts.length = 0;
+    mock._state.setWarningChoice(undefined);
     await triageCmd(sol003, vulnPath);
+    assert.strictEqual(gpuReqCount, 0, "Cancelling pre-send GPU modal must send 0 HTTP requests");
+    assert.strictEqual(mock._state.openedPanels.length, 0, "Cancelling pre-send GPU modal must not open panel");
+    assert.strictEqual(mock._state.warningPrompts.length, 1, "Expected pre-send disclosure modal");
+    assert.strictEqual(mock._state.warningPrompts[0].options?.modal, true, "Disclosure must be modal");
+    assert(
+      mock._state.warningPrompts[0].message.includes(`http://127.0.0.1:${gpuPort}/triage`) &&
+        mock._state.warningPrompts[0].message.includes("nearby source lines"),
+      `Expected destination + nearby lines scope in modal, got: ${mock._state.warningPrompts[0].message}`
+    );
+
+    // 12b. Confirm pre-send modal on local direct /triage -> opens Local GPU WebviewPanel
+    mock._state.setWarningChoice(({ items }) => items[0]);
+    await triageCmd(sol003, vulnPath);
+    assert.strictEqual(gpuReqCount, 1, "Confirming pre-send modal must send exactly 1 HTTP request");
     assert.strictEqual(mock._state.openedPanels.length, 1, "Expected GPU triage to open rendered WebviewPanel");
-    assert.strictEqual(mock._state.openedPanels[0].title, "SolGuard GPU Triage — SOL-003");
+    assert.strictEqual(mock._state.openedPanels[0].title, "SolGuard Local GPU Triage — SOL-003");
     assert(mock._state.openedPanels[0].webview.html.includes("Recommended Anchor Rust Fix"));
     assert(mock._state.openedPanels[0].webview.html.includes("AI Fix Guidance"));
+    assert(mock._state.openedPanels[0].webview.html.includes("Nearby lines (±12)"));
+    assert.strictEqual(lastReqBody.source, undefined, "Direct /triage must not receive full source");
 
-    // Friendly offline toast (no raw ECONNREFUSED leaked)
+    // 12c. Studio proxy /api/gpu-triage discloses full audited file & never labels panel "Local GPU"
+    activeGpuUrl = `http://127.0.0.1:${gpuPort}/api/gpu-triage`;
+    mock._state.warningPrompts.length = 0;
+    await api.auditDocument(vulnDoc);
+    // Simulate unpublished edit after audit: triage must still send the audited snapshot, not edited text!
+    const postAuditEditedDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range, {
+      version: 2,
+      isDirty: true,
+      text: vulnSrc + "\n// SECRET_UNSAVED_POST_AUDIT_EDIT\n",
+    });
+    mock.workspace.textDocuments = [postAuditEditedDoc];
+    mock.window.activeTextEditor = { document: postAuditEditedDoc };
+    await triageCmd(sol003, vulnPath);
+    assert.strictEqual(mock._state.warningPrompts.length, 1);
+    assert(
+      mock._state.warningPrompts[0].message.includes(`http://127.0.0.1:${gpuPort}/api/gpu-triage`) &&
+        mock._state.warningPrompts[0].message.includes("full audited source file"),
+      `Expected Studio proxy URL + full file disclosure, got: ${mock._state.warningPrompts[0].message}`
+    );
+    assert(
+      mock._state.warningPrompts[0].options.detail.includes("Unsaved editor edits are excluded"),
+      `Expected unsaved-edits exclusion note in detail: ${mock._state.warningPrompts[0].options.detail}`
+    );
+    assert.strictEqual(lastReqPath, "/api/gpu-triage");
+    assert.strictEqual(lastReqBody.source, vulnSrc, "Must send audited snapshot, never unpublished edits");
+    assert(!String(lastReqBody.source).includes("SECRET_UNSAVED_POST_AUDIT_EDIT"));
+    const serverPanel = mock._state.openedPanels[1];
+    assert.strictEqual(serverPanel.title, "SolGuard Server GPU Triage — SOL-003");
+    assert(serverPanel.webview.html.includes("SolGuard Server GPU AI Triage — SOL-003"));
+    assert(serverPanel.webview.html.includes("Full audited file"));
+    assert(
+      !serverPanel.webview.html.includes("Local GPU") && !serverPanel.webview.html.includes("local RTX 3060"),
+      "Studio /api/gpu-triage WebviewPanel must never claim Local GPU or local RTX 3060"
+    );
+
+    // 12d. Remote HTTPS Studio URL classification, CodeAction label, HTML/Markdown, and offline toast
+    const remoteStudioUrl = "https://solguard.dtmino.com/api/gpu-triage";
+    const remoteTarget = scannerMod.describeGpuTriageTarget(remoteStudioUrl);
+    assert.strictEqual(remoteTarget.isRemote, true);
+    assert.strictEqual(remoteTarget.isStudioProxy, true);
+    assert.strictEqual(remoteTarget.scopeCode, "full_file");
+    assert.strictEqual(remoteTarget.requestUrl, remoteStudioUrl);
+    assert.strictEqual(scannerMod.describeGpuTriageTarget("http://127.0.0.1.evil.example/api/gpu-triage").isRemote, true);
+    assert.strictEqual(scannerMod.describeGpuTriageTarget("file:///etc/passwd").valid, false);
+    assert.strictEqual(scannerMod.describeGpuTriageTarget("http://localhost:8100/triage").requestUrl, "http://localhost:8100/triage");
+
+    activeGpuUrl = remoteStudioUrl;
+    const remoteActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+      vulnDoc,
+      new mock.Range(sol003Line0, 0, sol003Line0, 40),
+      { diagnostics: diags }
+    );
+    const remoteAiAction = remoteActions.find((a) => a.command?.command === "solguard.aiTriageFinding");
+    assert(remoteAiAction, "Expected GPU triage CodeAction");
+    assert(
+      remoteAiAction.title.includes("Remote Server GPU AI Triage") &&
+        remoteAiAction.title.includes("solguard.dtmino.com") &&
+        remoteAiAction.title.includes("full file") &&
+        !remoteAiAction.title.includes("Local GPU"),
+      `Remote CodeAction must disclose destination and scope without Local GPU: ${remoteAiAction.title}`
+    );
+
+    const remoteHtml = ext.renderGpuTriageHtml(sol003, sampleLivePayload, remoteStudioUrl);
+    assert(remoteHtml.includes("SolGuard Remote Server GPU AI Triage — SOL-003"));
+    assert(remoteHtml.includes("solguard.dtmino.com/api/gpu-triage"));
+    assert(remoteHtml.includes("Full audited file"));
+    assert(!remoteHtml.includes("Local GPU") && !remoteHtml.includes("local RTX 3060"));
+
+    const remoteMd = ext.formatGpuTriageMarkdown(sol003, sampleLivePayload, remoteStudioUrl);
+    assert(remoteMd.includes("# SolGuard Remote Server GPU AI Triage — SOL-003"));
+    assert(remoteMd.includes("https://solguard.dtmino.com/api/gpu-triage"));
+    assert(!remoteMd.includes("Local GPU") && !remoteMd.includes("local RTX 3060"));
+
+    const remoteOffline = ext.formatGpuOfflineMessage(remoteStudioUrl, new Error("connect ECONNREFUSED"));
+    assert(remoteOffline.includes("SolGuard Remote GPU Triage unavailable at https://solguard.dtmino.com/api/gpu-triage"));
+    assert(!remoteOffline.includes("Local GPU"));
+
+    // Friendly offline toast for local direct endpoint (no raw ECONNREFUSED leaked)
     const offlineMsg = ext.formatGpuOfflineMessage("http://127.0.0.1:8100", new Error("connect ECONNREFUSED 127.0.0.1:8100"));
     assert(offlineMsg.includes("SolGuard Local GPU Triage unavailable"), offlineMsg);
     assert(offlineMsg.includes("service is offline"), offlineMsg);
     assert(offlineMsg.includes("Deterministic diagnostics remain active."), offlineMsg);
     assert(!offlineMsg.includes("ECONNREFUSED"), `Offline toast must hide raw ECONNREFUSED: ${offlineMsg}`);
 
+    mock._state.setWarningChoice(undefined);
     mock.workspace.getConfiguration = origGetCfg;
+    mock.workspace.textDocuments = [vulnDoc];
+    mock.window.activeTextEditor = { document: vulnDoc };
+    assert(typeof origEmit === "function");
   } finally {
     await new Promise((resolve) => gpuServer.close(resolve));
   }
+
+  // 12e. Verify #B8: unsaved edits, line shifts, version drift, and missing original_lines disable stale Quick Fixes
+  await api.auditDocument(vulnDoc);
+  const freshActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    vulnDoc,
+    new mock.Range(sol003Line0, 0, sol003Line0, 40),
+    { diagnostics: diags }
+  );
+  const freshQf = freshActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(freshQf && freshQf.edit && !freshQf.disabled, "Fresh audited document must enable Quick Fix");
+
+  // Case A: in-place unsaved edit on the vulnerable line
+  const editedLineSrc = vulnSrc.replace("vault.balance = vault.balance - amount;", "vault.balance = vault.balance.saturating_sub(amount);");
+  const editedLineDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range, {
+    version: 2,
+    isDirty: true,
+    text: editedLineSrc,
+  });
+  const staleLineActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    editedLineDoc,
+    new mock.Range(sol003Line0, 0, sol003Line0, 40),
+    { diagnostics: diags }
+  );
+  const staleLineQf = staleLineActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(staleLineQf && staleLineQf.disabled && !staleLineQf.edit, "Edited line must disable Quick Fix and omit WorkspaceEdit");
+  assert(
+    staleLineActions.some((a) => a.command?.command === "solguard.auditActiveFile"),
+    "Stale Quick Fix menu must offer Re-audit Active Anchor File"
+  );
+  const staleHover = mock._state.registeredProviders.hover.provideHover(editedLineDoc, new mock.Position(sol003Line0, 8));
+  assert(staleHover && staleHover.contents.value.includes("Stale audit"), "Hover must warn when document has unsaved edits");
+
+  // Case B: inserting lines above shifts line numbers -> even without stateStore, original_lines check blocks overwrite
+  const shiftedDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range, {
+    version: 2,
+    isDirty: true,
+    text: "// inserted 1\n// inserted 2\n" + vulnSrc,
+  });
+  const statelessProvider = new SolGuardCodeActionProvider(new Map([[vulnPath, vulnReport.findings]]));
+  const shiftedActions = statelessProvider.provideCodeActions(
+    shiftedDoc,
+    new mock.Range(sol003Line0, 0, sol003Line0, 40),
+    { diagnostics: diags }
+  );
+  const shiftedQf = shiftedActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(shiftedQf && shiftedQf.disabled && !shiftedQf.edit, "Shifted lines must disable Quick Fix even without stateStore");
+
+  // Case C: edit elsewhere in the file (leaving SOL-003 line intact) -> version/text snapshot disables Quick Fix
+  const elsewhereDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range, {
+    version: 2,
+    isDirty: true,
+    text: vulnSrc.replace("pub authority: Pubkey", "pub owner: Pubkey"),
+  });
+  const elsewhereActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    elsewhereDoc,
+    new mock.Range(sol003Line0, 0, sol003Line0, 40),
+    { diagnostics: diags }
+  );
+  const elsewhereQf = elsewhereActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(elsewhereQf && elsewhereQf.disabled && !elsewhereQf.edit, "Any unsaved file edit must disable stale Quick Fixes");
+
+  // Case D: patch missing original_lines must fail closed
+  const noOrigFinding = {
+    ...sol003,
+    patch: { ...sol003.patch, original_lines: undefined },
+  };
+  const noOrigProvider = new SolGuardCodeActionProvider(new Map([[vulnPath, [noOrigFinding]]]));
+  const noOrigActions = noOrigProvider.provideCodeActions(
+    vulnDoc,
+    new mock.Range(sol003Line0, 0, sol003Line0, 40),
+    { diagnostics: diags }
+  );
+  const noOrigQf = noOrigActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(noOrigQf && noOrigQf.disabled && !noOrigQf.edit, "Patch missing original_lines must fail closed");
+
+  // Case E: re-auditing a dirty buffer refreshes Quick Fix for that exact version, then next edit disables again
+  const dirtyStillVulnDoc = makeTextDocument(vulnPath, mock.Uri, mock.Position, mock.Range, {
+    version: 3,
+    isDirty: true,
+    text: "// comment at top\n" + vulnSrc,
+  });
+  const dirtyReaudit = await api.auditDocument(dirtyStillVulnDoc);
+  const shiftedSol003 = dirtyReaudit.findings.find((f) => f.rule_id === "SOL-003");
+  assert.strictEqual(shiftedSol003.line, sol003.line + 1, "Dirty re-audit must compute shifted line number");
+  const refreshedActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+    dirtyStillVulnDoc,
+    new mock.Range(shiftedSol003.line - 1, 0, shiftedSol003.line - 1, 40),
+    { diagnostics: mock._state.diagnosticMap.get(vulnPath) || [] }
+  );
+  const refreshedQf = refreshedActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+  assert(refreshedQf && refreshedQf.edit && !refreshedQf.disabled, "Re-audited dirty buffer must re-enable Quick Fix at updated line");
+  assert.strictEqual(refreshedQf.edit.edits[0].range.start.line, shiftedSol003.line - 1);
+
+  // 12f. Verify #B13 status bar parity: sol003_suppressed > 0 must NEVER display "Clean"
+  const ovfWs = path.join(tmpDir, "ovf-ws");
+  const ovfSrcDir = path.join(ovfWs, "programs", "vault", "src");
+  fs.mkdirSync(ovfSrcDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(ovfWs, "Cargo.toml"),
+    '[workspace]\nmembers = ["programs/*"]\n\n[profile.release]\noverflow-checks = true\n',
+    "utf-8"
+  );
+  const ovfFile = path.join(ovfSrcDir, "lib.rs");
+  fs.writeFileSync(
+    ovfFile,
+    `use anchor_lang::prelude::*;
+#[program]
+pub mod safe_ovf {
+    use super::*;
+    pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+        ctx.accounts.vault.balance -= amount;
+        Ok(())
+    }
+}
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump = vault.bump, has_one = authority)]
+    pub vault: Account<'info, VaultState>,
+    pub authority: Signer<'info>,
+}
+#[account]
+pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
+`,
+    "utf-8"
+  );
+  const ovfDoc = makeTextDocument(ovfFile, mock.Uri, mock.Position, mock.Range);
+  const ovfReport = await api.auditDocument(ovfDoc);
+  assert(ovfReport, "Expected non-null overflow-checks audit report");
+  assert.strictEqual(ovfReport.total_findings, 0, `Expected 0 active findings under overflow-checks=true, got ${JSON.stringify(ovfReport.findings)}`);
+  assert(Number(ovfReport.sol003_suppressed || 0) >= 1, `Expected sol003_suppressed >= 1, got ${JSON.stringify(ovfReport)}`);
+  const ovfStatus = mock._state.statusBarItems[0].text;
+  assert(
+    !ovfStatus.includes("Clean") && ovfStatus.includes("SOL-003 suppressed") && ovfStatus.includes("Review"),
+    `Status bar must never show Clean when sol003_suppressed > 0, got: ${ovfStatus}`
+  );
 
   // 13. Verify simplified zero-cliDir Rust engine auto-discovery (solguard.rustBin, ~/.cargo/bin, workspace)
   const fakeHome = path.join(tmpDir, "fake-home");

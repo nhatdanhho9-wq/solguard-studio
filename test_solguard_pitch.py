@@ -185,7 +185,7 @@ class TestPitch(unittest.TestCase):
             offline_text = offline_page.inner_text("#offline_aud_0")
             self.assertIn("offline", offline_text.lower())
             self.assertIn("No code was sent", offline_text)
-            self.assertIn("static report is complete", offline_text)
+            self.assertIn("Static findings remain available", offline_text)
             offline_page.evaluate("scrollTo({top:0, left:0, behavior:'instant'})")
             self.capture(offline_page, "gpu-offline-help", full=True)
         finally:

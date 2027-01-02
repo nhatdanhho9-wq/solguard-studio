@@ -36,6 +36,22 @@ class PitchSlideContract(unittest.TestCase):
         self.assertIn("632 ms", slide)
         self.assertIn("private corpus", lower)
         self.assertIn("skipped when that folder is absent", lower)
+        # #B4: every numeric column (including cargo clippy Blocked cells) must carry class="num".
+        clippy_row = re.search(r"<tr>\s*<td>cargo clippy</td>(.*?)</tr>", slide, re.S)
+        self.assertIsNotNone(clippy_row)
+        self.assertEqual(clippy_row.group(1).count('<td class="num">Blocked</td>'), 3)
+        self.assertNotIn("<td>Blocked</td>", clippy_row.group(1))
+
+    def test_slide4_overflow_checks_note_uses_suppressed_not_cleared(self) -> None:
+        slide = DECK.split('data-title="Real Protocols">', 1)[1].split("</section>", 1)[0]
+        self.assertIn("suppressed", slide.lower())
+        self.assertIn("panics on wrap", slide.lower())
+        self.assertNotIn("cleared", slide.lower())
+
+    def test_slide5_rust_auto_discovery_includes_local_bin(self) -> None:
+        slide = DECK.split('data-title="DX & Inspector">', 1)[1].split("</section>", 1)[0]
+        for token in ("solguard-ast", "PATH", "~/.cargo/bin", "~/.local/bin", "workspace"):
+            self.assertIn(token, slide)
 
     def test_three_minute_copy_is_python_stdlib_not_the_full_gate(self) -> None:
         slide = DECK.split('data-title="Founder Fit">', 1)[1].split("</section>", 1)[0]
@@ -63,6 +79,9 @@ class PitchSlideContract(unittest.TestCase):
         ):
             self.assertIn(token, slide)
         self.assertNotIn("solguard.cliDir", slide)
+        plain_slide = _plain(slide)
+        self.assertIn("Installing Rust/Cargo is optional when using Python alone or when solguard-ast is already on PATH", plain_slide)
+        self.assertNotIn("Rust syn 2.0 stays optional when solguard-ast", plain_slide)
 
 
 if __name__ == "__main__":

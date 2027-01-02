@@ -594,8 +594,8 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             self.assertIn("Python 3.11+", vsix_card)
             self.assertNotIn("If the status stays at Ready, save the file.", vsix_card)
             copy_btns = page.locator("#panel-tests .copy-command")
-            self.assertEqual(copy_btns.count(), 2)
-            copy_btns.nth(1).click()
+            self.assertEqual(copy_btns.count(), 7)
+            page.locator("#cliTrial + .copy-command").click()
             copied_cli = page.evaluate("navigator.clipboard.readText()")
             self.assertIn("cargo build --release", copied_cli)
             self.assertIn("--engine rust-syn", copied_cli)
@@ -603,6 +603,11 @@ class TestSolGuardPlaywrightUI(unittest.TestCase):
             self.assertNotIn("install-pre-commit", copied_cli)
             page.click("#optionalHook summary")
             self.assertIn("install-pre-commit", page.locator("#optionalHook").inner_text())
+            page.locator("#optionalHook .copy-command").click()
+            self.assertEqual(
+                page.evaluate("navigator.clipboard.readText()").strip(),
+                "bash scripts/install-pre-commit.sh",
+            )
             page.click("#optionalHook summary")
             self.assertEqual(
                 page.eval_on_selector("#panel-tests .cmd-box", "el => getComputedStyle(el).whiteSpace"),

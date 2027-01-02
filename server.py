@@ -283,6 +283,41 @@ def _wants_rust_engine(engine: str) -> bool:
     return choice in ("rust", "rust-syn", "auto") and find_rust_engine_bin() is not None
 
 
+def _valid_export_report(report: object) -> bool:
+    """Only render complete summaries whose counts agree with their findings."""
+    if not isinstance(report, dict) or report.get("ok", True) is not True or report.get("error"):
+        return False
+    files = report.get("files_scanned")
+    if (not isinstance(files, list) or not files
+            or not all(isinstance(name, str) and name.strip() for name in files)
+            or len(set(files)) != len(files) or report.get("files_count", len(files)) != len(files)):
+        return False
+    findings = report.get("findings")
+    if not isinstance(findings, list) or report.get("total_findings") != len(findings):
+        return False
+    for n in (report["total_findings"], report.get("lines_scanned"), report.get("security_score"),
+              report.get("sol003_suppressed", 0)):
+        if type(n) is not int or n < 0:
+            return False
+    if report["security_score"] > 100 or not report.get("grade"):
+        return False
+    repo = report.get("repo", {})
+    if (not isinstance(repo, dict) or not isinstance(repo.get("truncated", False), bool)
+            or not isinstance(repo.get("scope_warnings", []), list)
+            or not all(isinstance(w, str) for w in repo.get("scope_warnings", []))
+            or not isinstance(report.get("parse_warnings", []), list)):
+        return False
+    counts = dict.fromkeys(("CRITICAL", "HIGH", "MEDIUM", "LOW"), 0)
+    for f in findings:
+        if (not isinstance(f, dict) or not f.get("rule_id") or f.get("severity") not in tuple(counts)
+                or not isinstance(f.get("snippet") or "", str)
+                or not isinstance(f.get("patch") or {}, dict)
+                or not isinstance((f.get("patch") or {}).get("unified_diff") or "", str)):
+            return False
+        counts[f["severity"]] += 1
+    return report.get("counts") == counts and all(type(v) is int for v in report["counts"].values())
+
+
 def format_markdown_report(report: dict) -> str:
     """Render a deterministic SolGuard audit dict into a structured Markdown report."""
     files_scanned = report.get("files_scanned") or [report.get("filename") or "lib.rs"]
@@ -321,7 +356,7 @@ def format_markdown_report(report: dict) -> str:
     engine_desc = (
         f"SolGuard v{TOOL_VERSION} Rust `syn 2.0` AST ({len(active_rules)} deterministic Anchor rules)"
         if use_rust_catalog
-        else f"SolGuard v{TOOL_VERSION} ({len(active_rules)} deterministic Anchor rules)"
+        else f"SolGuard v{TOOL_VERSION} {engine_tag or 'python-stdlib'} ({len(active_rules)} deterministic Anchor rules)"
     )
 
     target_label = (
@@ -332,10 +367,21 @@ def format_markdown_report(report: dict) -> str:
     if repo_meta and repo_meta.get("slug"):
         r_slug = str(repo_meta.get("slug"))
         r_url = str(repo_meta.get("url") or f"https://github.com/{r_slug}")
-        r_sha = str(repo_meta.get("commit_short") or (repo_meta.get("commit_sha") or "")[:12])
+        r_sha = str(repo_meta.get("commit_short") or str(repo_meta.get("commit_sha") or "")[:12])
         r_sub = str(repo_meta.get("subdir") or ".")
         sha_part = f" @ `{r_sha}`" if r_sha else ""
         repo_line = f"- **Repository**: [`{r_slug}`]({r_url}){sha_part} (subdir: `{r_sub}`)"
+    warnings = []
+    if repo_meta and (repo_meta.get("truncated") or repo_meta.get("scope_warnings")):
+        reason = " ".join(repo_meta.get("scope_warnings") or [])
+        warnings.append("Partial audit. " + (reason or "Some repository files were skipped.") + " Scan the full checkout locally.")
+    elif repo_meta is not None and "truncated" not in repo_meta:
+        warnings.append("Repository coverage unknown. Run a new audit to verify scope.")
+    if report.get("parse_warnings"):
+        warnings.append(f"Partial audit. Rust parsing warnings: {len(report['parse_warnings'])}. Check syntax and rerun.")
+    suppressed = report.get("sol003_suppressed", 0)
+    if suppressed:
+        warnings.append(f"SOL-003 suppressed: {suppressed}. Release overflow checks can still panic. Review arithmetic.")
     files_inline = ", ".join(f"`{fn}`" for fn in files_scanned[:30])
     if len(files_scanned) > 30:
         files_inline += f" (+{len(files_scanned) - 30} more)"
@@ -349,11 +395,14 @@ def format_markdown_report(report: dict) -> str:
         f"- **Target**: {target_label}",
         f"- **Files Scanned**: {files_inline}",
         f"- **Lines Scanned**: {lines_scanned}",
-        f"- **Security Score**: **{score}/100**",
-        f"- **Grade**: **{grade}**",
+        *(["- **Status**: REVIEW"] if warnings else [
+            f"- **Security Score**: **{score}/100**",
+            f"- **Grade**: **{grade}**",
+        ]),
         f"- **Total Findings**: {total_findings} "
         f"(CRITICAL: {counts.get('CRITICAL', 0)}, HIGH: {counts.get('HIGH', 0)}, "
         f"MEDIUM: {counts.get('MEDIUM', 0)}, LOW: {counts.get('LOW', 0)})",
+        *(f"- **{message}**" for message in warnings),
         f"- **Engine**: {engine_desc}",
         "",
         "## Rule Summary Table",
@@ -365,12 +414,15 @@ def format_markdown_report(report: dict) -> str:
     for rule in active_rules:
         rid = rule["id"]
         hit_count = rule_counts.get(rid, 0)
-        status = "FAIL" if hit_count > 0 else "PASS"
+        status = "FAIL" if hit_count > 0 else ("REVIEW" if warnings else "PASS")
         out.append(
             f"| `{_md_escape_cell(rid)}` | {_md_escape_cell(rule['name'])} | {_md_escape_cell(rule['severity'])} | {_md_escape_cell(status)} | {hit_count} |"
         )
 
     out.extend(["", "## Line-by-Line Remediation", ""])
+    if not findings and warnings:
+        out.append("No findings reported in the scanned scope. Review the warnings above.")
+        return "\n".join(out)
     if not findings:
         out.append(
             f"All {len(active_rules)} deterministic Anchor security rules (`SOL-001`..`SOL-{len(active_rules):03d}`) "
@@ -674,6 +726,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 },
             )
         normalized = []
+        names = set()
         for idx, item in enumerate(files):
             if not isinstance(item, dict):
                 return None, (400, {"ok": False, "error": "invalid_file_entry", "index": idx})
@@ -689,7 +742,12 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                         "detail": "Each file must include non-empty string 'filename' and string 'source'.",
                     },
                 )
+            if fn.strip() in names:
+                return None, (400, {"ok": False, "error": "duplicate_filename", "index": idx})
+            names.add(fn.strip())
             normalized.append({"filename": fn.strip(), "source": src})
+        if not any(item["source"].strip() for item in normalized):
+            return None, (400, {"ok": False, "error": "source_required"})
         return normalized, None
 
     def _read_json_body(self):
@@ -834,7 +892,10 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             return
 
         if p == "/api/audit":
-            src = str(body.get("source") or "")
+            src = body.get("source")
+            if not isinstance(src, str) or not src.strip():
+                self._send_json({"ok": False, "error": "source_required"}, 400)
+                return
             fn = str(body.get("filename") or "lib.rs")
             engine = str(body.get("engine") or "python").strip().lower()
             t0 = time.perf_counter()
@@ -852,6 +913,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
             if "account_graph" not in report:
                 report["account_graph"] = _safe_extract_account_graph(files_map)
             _enrich_findings_with_patches(report, files_map, report.get("account_graph"))
+            report["ok"] = True
             report["engine_used"] = engine_used
             report.setdefault("engine", engine_used)
             report["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
@@ -908,9 +970,12 @@ class SolGuardHandler(BaseHTTPRequestHandler):
 
         elif p == "/api/export-markdown":
             engine = str(body.get("engine") or "python").strip().lower()
-            if isinstance(body.get("report"), dict) and isinstance(body["report"].get("findings"), list):
+            if "report" in body:
                 report = body["report"]
-                slug = ((report.get("repo") or {}).get("name") or report.get("filename") or "solguard-github")
+                if not _valid_export_report(report):
+                    self._send_json({"ok": False, "error": "invalid_report"}, 400)
+                    return
+                slug = ((report.get("repo") or {}).get("name") or report.get("filename") or "solguard-project")
                 dl_name = _safe_md_filename(str(slug))
             elif "files" in body:
                 normalized, ferr = self._validate_project_files(body.get("files"))
@@ -931,7 +996,7 @@ class SolGuardHandler(BaseHTTPRequestHandler):
                 files_map = {item["filename"]: item["source"] for item in normalized}
                 _enrich_findings_with_patches(report, files_map)
                 dl_name = _safe_md_filename("solguard-project" if len(normalized) > 1 else normalized[0]["filename"])
-            elif isinstance(body.get("source"), str):
+            elif isinstance(body.get("source"), str) and body["source"].strip():
                 src = body["source"]
                 fn = str(body.get("filename") or "lib.rs").strip() or "lib.rs"
                 if _wants_rust_engine(engine):

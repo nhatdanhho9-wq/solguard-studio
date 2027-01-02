@@ -35,10 +35,13 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SolGuardHoverProvider = void 0;
 const vscode = __importStar(require("vscode"));
+const codeActions_1 = require("./codeActions");
 class SolGuardHoverProvider {
     store;
-    constructor(store) {
+    stateStore;
+    constructor(store, stateStore) {
         this.store = store;
+        this.stateStore = stateStore;
     }
     provideHover(document, position) {
         const findings = this.store.get(document.uri.fsPath) || [];
@@ -46,8 +49,14 @@ class SolGuardHoverProvider {
         if (!matching.length) {
             return undefined;
         }
+        const snapshot = this.stateStore?.get(document.uri.fsPath);
+        const docStale = (0, codeActions_1.isSnapshotStale)(document, snapshot);
+        const patchStale = matching.some((f) => f.patch && !(0, codeActions_1.evaluatePatchFreshness)(document, f.patch, snapshot).fresh);
         const md = new vscode.MarkdownString();
         md.isTrusted = true;
+        if (docStale.stale || patchStale) {
+            md.appendMarkdown(`> ⚠️ **Stale audit (document edited since last scan):** Save or run **SolGuard: Audit Active Anchor File** to refresh diagnostics and Quick Fixes.\n\n`);
+        }
         for (const f of matching) {
             md.appendMarkdown(`### 🛡️ SolGuard \`${f.rule_id}\` (${f.severity}) — ${f.title}\n\n`);
             if (f.patch?.attack_path) {

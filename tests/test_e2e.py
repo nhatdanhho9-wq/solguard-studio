@@ -61,10 +61,11 @@ class Gallery(unittest.TestCase):
         package_hash = sha256((ROOT / "vscode-extension" / VSIX).read_bytes()).hexdigest()
         for w, h in VIEWPORTS:
             for name in ("benchmark", "all-cases", "sealevel", "dx", "sol002-signer-align",
-                         "rpc", "rpc-pyusd", "rpc-jupiter",
+                         "rpc", "rpc-pyusd", "rpc-jupiter", "rpc-manual-copy",
                          "inspector-filter", "invalid-address", "../screenshots/inspector-retry",
                          "../screenshots/inspector-program", "../screenshots/inspector-fields",
                          "../screenshots/studio-github", "../screenshots/studio-github-error",
+                         "../screenshots/studio-github-clone-error",
                          "../screenshots/studio-github-findings", "../screenshots/studio-attack-path-gpu",
                          "../screenshots/studio-rules", "../screenshots/studio-preset-multifile"):
                 self.assertIn(f"{name}-{w}x{h}.png", files)
@@ -336,6 +337,22 @@ class BrowserJourneys(unittest.TestCase):
                 self.assertIn("Freeze authority", page.inner_text("#rpcChecks"))
                 self.assertNotIn("Mint authority", page.inner_text("#rpcChecks"))
                 self.assertEqual(json.loads(self.download("#rpcDownload")), mint)
+                # #B12: Verify and capture #rpcManual clipboard-denied fallback at both viewports.
+                page.context.clear_permissions()
+                page.context.grant_permissions([])
+                page.click("#rpcCopy")
+                manual = page.locator("#rpcManual")
+                expect(manual).to_be_visible()
+                expect(page.locator("#rpcFeedback")).to_have_text("Copy the selected text manually.")
+                manual_val = manual.input_value()
+                self.assertIn("Freeze authority", manual_val)
+                self.assertEqual(manual.evaluate("e => e.value.slice(e.selectionStart, e.selectionEnd)"), manual_val)
+                self.check_frame(
+                    "rpc-manual-copy",
+                    source="demo_submission/inspector-pyusd.json",
+                    info="Clipboard denied fallback (#rpcManual visible and selected)",
+                    through="#rpcActions",
+                )
                 page.fill("#rpcAddr", "invalid")
                 self.assertFalse(page.is_visible("#rpcDownload"))
                 self.assertEqual(page.inner_text("#rpcChecks"), "")
@@ -382,6 +399,36 @@ class BrowserJourneys(unittest.TestCase):
                 self.assertIn("GitHub", page.inner_text("#ghFindingsList"))
                 self.assertTrue(page.is_enabled("#btnAuditGithub"))
                 self.check_frame("studio-github-error", info=page.inner_text("#ghFindingsList"))
+                # #B3: Verify real HTTP 400 clone error on the server, then capture UI error state cleanly.
+                from urllib.error import HTTPError
+                from urllib.request import Request, urlopen
+
+                req = Request(
+                    self.harness.base_url + "/api/audit-github",
+                    data=json.dumps({"url": "https://github.com/nhatdanhho9-wq/solguard-nonexistent-repo-404-check", "engine": "python"}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urlopen(req, timeout=20) as resp:
+                        clone_err = json.loads(resp.read().decode())
+                except HTTPError as exc:
+                    self.assertEqual(exc.code, 400)
+                    clone_err = json.loads(exc.read().decode())
+                self.assertFalse(clone_err.get("ok"))
+                self.assertTrue(clone_err.get("error"))
+                page.route("**/api/audit-github", lambda r: r.fulfill(status=200, json=clone_err), times=1)
+                page.fill("#ghUrl", "https://github.com/nhatdanhho9-wq/solguard-nonexistent-repo-404-check")
+                page.fill("#ghSubdir", "")
+                page.click("#btnAuditGithub")
+                expect(page.locator("#ghFindingsList")).to_contain_text("GitHub Audit Error")
+                expect(page.locator("#ghFindingsList")).to_contain_text("Check the public repository URL")
+                self.assertTrue(page.is_enabled("#btnAuditGithub"))
+                self.check_frame(
+                    "studio-github-clone-error",
+                    source="live-http-400-replay",
+                    info=page.inner_text("#ghFindingsList"),
+                )
                 page.context.close()
 
     def test_catalog(self):
@@ -588,8 +635,10 @@ class BrowserJourneys(unittest.TestCase):
         result = response.value.json()
         self.assertTrue(result["ok"], result.get("error"))
         page.wait_for_selector("#ghSummaryGrid")
+        page.wait_for_selector("#ghFindingsList .finding")
         self.assertIn(result["repo"]["commit_short"], page.inner_text("#ghSummaryGrid"))
-        self.check_frame("studio-github", info=page.inner_text("#ghSummaryGrid"), through="#ghToolbar")
+        self.assertIn("Zero Critical", page.inner_text("#ghFindingsList"))
+        self.check_frame("studio-github", info=page.inner_text("#ghSummaryGrid"), through="#ghFindingsList .finding:first-child")
         # Exercise known labeled fixtures in the project itself.
         page.fill("#ghUrl", "https://github.com/nhatdanhho9-wq/solguard-studio")
         page.fill("#ghSubdir", "benchmark/cases/sealevel_attacks/0-signer-authorization__insecure")

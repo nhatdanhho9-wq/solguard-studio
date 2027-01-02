@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import pathlib
+import subprocess
 import sys
 from typing import Any, Dict, List, Optional
 
@@ -150,6 +151,45 @@ RULES_CATALOG: List[Dict[str, Any]] = [
 RULES_BY_ID: Dict[str, Dict[str, Any]] = {r["id"]: r for r in RULES_CATALOG}
 
 
+def ci_sources(target: str) -> Dict[str, str]:
+    """Use the same tracked source set for SARIF and PR review, relative to the target."""
+    root = pathlib.Path.cwd().resolve()
+    scope = pathlib.Path(os.path.abspath(target))
+    if not scope.is_relative_to(root) or scope.resolve() != scope:
+        raise ValueError("CI target must be inside the checkout without symbolic links")
+    base = scope.parent if scope.is_file() else scope
+    paths = subprocess.check_output(["git", "ls-files", "-z", "--", "*.rs"])
+    files = {}
+    for name in paths.decode("utf-8").split("\0"):
+        if not name or name.startswith(("benchmark/cases/", "benchmark_sandbox/", "outbox/")):
+            continue
+        path = root / name
+        if not path.is_relative_to(scope):
+            continue
+        if path.resolve() != path or not path.is_file():
+            raise ValueError(f"Cannot scan missing or symlinked Rust source: {name}")
+        files[path.relative_to(base).as_posix()] = path.read_text(encoding="utf-8")
+    if not files:
+        raise ValueError(f"No tracked Rust sources outside fixtures under {target}")
+    return files
+
+
+def scan_incomplete(report: Dict[str, Any]) -> bool:
+    return bool(not report.get("files_scanned") or report.get("parse_warnings")
+                or (report.get("repo") or {}).get("truncated"))
+
+
+def review_warnings(report: Dict[str, Any]) -> List[str]:
+    warnings = []
+    suppressed = report.get("sol003_suppressed", 0)
+    if suppressed:
+        warnings.append(f"REVIEW — SOL-003 suppressed: {suppressed}. Release overflow-checks prevent "
+                        "wraparound but arithmetic can still panic. Use checked arithmetic.")
+    if scan_incomplete(report):
+        warnings.append("REVIEW — Incomplete scan. Check file coverage and parse warnings.")
+    return warnings
+
+
 def _normalize_sarif_uri(target_path: str, finding_file: str) -> str:
     clean_file = finding_file.replace("\\", "/").lstrip("./")
     if not target_path:
@@ -168,6 +208,7 @@ def _normalize_sarif_uri(target_path: str, finding_file: str) -> str:
 
 
 def build_sarif(report: Dict[str, Any], target_path: str) -> Dict[str, Any]:
+    warnings = review_warnings(report)
     active_rules = list(RULES_CATALOG)
     engine_tag = str(report.get("engine_used") or report.get("engine") or "").lower()
     finding_ids = {str(f.get("rule_id") or "") for f in report.get("findings", [])}
@@ -267,6 +308,13 @@ def build_sarif(report: Dict[str, Any], target_path: str) -> Dict[str, Any]:
                     }
                 },
                 "results": sarif_results,
+                "properties": {"sol003_suppressed": report.get("sol003_suppressed", 0)},
+                "invocations": [{
+                    "executionSuccessful": True,
+                    "toolExecutionNotifications": [
+                        {"level": "warning", "message": {"text": msg}} for msg in warnings
+                    ],
+                }],
             }
         ],
     }
@@ -275,9 +323,11 @@ def build_sarif(report: Dict[str, Any], target_path: str) -> Dict[str, Any]:
 def format_text_report(report: Dict[str, Any], target_path: str) -> str:
     files = report.get("files_scanned", [])
     counts = report.get("counts", {})
+    warnings = review_warnings(report)
     lines = [
         f"SolGuard Static Security Audit — {target_path}",
         f"Files scanned: {len(files)} | Lines scanned: {report.get('lines_scanned', 0)}",
+        "Status: REVIEW" if warnings else
         f"Security Score: {report.get('security_score', 100)}/100 (Grade {report.get('grade', 'A+')})",
         (
             f"Findings: {report.get('total_findings', 0)} "
@@ -285,12 +335,16 @@ def format_text_report(report: Dict[str, Any], target_path: str) -> str:
             f"MEDIUM: {counts.get('MEDIUM', 0)}, LOW: {counts.get('LOW', 0)})"
         ),
     ]
+    lines.extend(warnings)
+    for loc in report.get("sol003_suppressed_locations", []):
+        lines.append(f"  {loc['file']}:{loc['line']}")
     if not files:
         lines.append("Note: No .rs files found under target path.")
         return "\n".join(lines)
     findings = report.get("findings", [])
     if not findings:
-        lines.append("Status: PASS — 0 vulnerabilities detected.")
+        if not warnings:
+            lines.append("Status: PASS — 0 vulnerabilities detected.")
         return "\n".join(lines)
     lines.append("-" * 72)
     for f in findings:
@@ -343,6 +397,8 @@ def should_fail(report: Dict[str, Any], fail_on: str) -> bool:
     threshold = FAIL_ON_THRESHOLDS.get(fail_on.lower(), 99)
     if threshold >= 99:
         return False
+    if review_warnings(report):
+        return True
     for f in report.get("findings", []):
         rank = SEVERITY_RANK.get(str(f.get("severity", "")).upper(), 0)
         if rank >= threshold:
@@ -359,6 +415,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_scan = sub.add_parser("scan", help="Scan a Rust file or Anchor project directory.")
     p_scan.add_argument("path", help="Path to a .rs file or directory containing Anchor programs.")
+    p_scan.add_argument("--ci-scope", action="store_true",
+                        help="Scan tracked Rust files under path, excluding benchmark fixtures and run artifacts.")
     p_scan.add_argument(
         "--format",
         choices=["text", "json", "sarif"],
@@ -369,7 +427,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--fail-on",
         choices=["critical", "high", "medium", "none"],
         default="none",
-        help="Exit non-zero when any finding meets or exceeds this severity (default: none).",
+        help="Fail on this severity, incomplete scans or SOL-003 suppressions (default: none, report only).",
     )
     p_scan.add_argument(
         "-o",
@@ -461,19 +519,25 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Error: path does not exist: {target}", file=sys.stderr)
             return 2
 
+        base_dir = (os.path.dirname(target) or ".") if os.path.isfile(target) else target
+        try:
+            sources = ci_sources(target) if args.ci_scope else target
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            print(f"Error selecting CI sources: {exc}", file=sys.stderr)
+            return 2
+        source_root = os.path.abspath(base_dir) if args.ci_scope else None
         use_rust = args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin() is not None)
         if use_rust:
             if not find_rust_engine_bin():
                 print(f"Error: compiled `solguard-ast` binary not found for --engine {args.engine}.", file=sys.stderr)
                 return 2
-            report = audit_with_rust_engine(target, fmt="json")
+            report = audit_with_rust_engine(sources, fmt="json", source_root=source_root)
             report["engine_used"] = str(report.get("engine") or "solguard-ast-rust-syn-2.0")
             report.setdefault("engine", report["engine_used"])
         else:
-            report = audit_anchor_project(target)
+            report = audit_anchor_project(sources, source_root=source_root)
             report["engine_used"] = "python-stdlib"
             report.setdefault("engine", report["engine_used"])
-        base_dir = os.path.dirname(target) if os.path.isfile(target) else target
         files_map: Dict[str, str] = {}
         if os.path.isfile(target):
             try:

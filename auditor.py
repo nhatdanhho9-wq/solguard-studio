@@ -1584,12 +1584,12 @@ def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None
         findings.extend(_collect_findings_for_source(source, filename, parsed=parsed_map[filename], ctx=ctx))
     findings.extend(_seed_collision_findings(ctx["seen_seeds"], lines_by_file))
     covered = _files_with_release_overflow_checks(files, files_or_dir, source_root)
-    suppressed = 0
+    suppressed = []
     if covered:
         kept: List[Dict[str, Any]] = []
         for finding in findings:
             if finding.get("rule_id") == "SOL-003" and finding.get("file") in covered:
-                suppressed += 1
+                suppressed.append({"file": finding["file"], "line": finding["line"]})
                 continue
             kept.append(finding)
         findings = kept
@@ -1597,7 +1597,9 @@ def audit_anchor_project(files_or_dir: Any, *, source_root: Optional[str] = None
     if covered:
         # Silent wrap is the SOL-003 threat. Release overflow-checks panic instead.
         report["release_overflow_checks"] = True
-        report["sol003_suppressed"] = suppressed
+        report["sol003_suppressed"] = len(suppressed)
+        if suppressed:
+            report["sol003_suppressed_locations"] = suppressed
     return report
 
 

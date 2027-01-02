@@ -74,13 +74,13 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --engine rust-syn
 
 ### VS Code
 
-Install Python 3.11+ and [download the extension from this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true). In VS Code, choose **Extensions → … → Install from VSIX** and select the downloaded file. From a checkout you can also run the following command.
+Install Python 3.11+ and [download the extension from this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true). In VS Code, choose **Extensions → … → Install from VSIX** and select the downloaded file. From a browser download you can run `code --install-extension ~/Downloads/solguard-vscode-2.0.0.vsix`, or from a checkout run the following command.
 
 ```bash
 code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix
 ```
 
-Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually.
+Open a Rust file and check **Problems**. With `solguard.auditOnSave` enabled by default, SolGuard scans a Rust file on open and on save, including a file already open at startup. **Ready** means the extension is loaded. Use **SolGuard: Audit Active Anchor File** to scan manually. When release `overflow-checks = true` suppresses `SOL-003` hits, the status bar flags review instead of clean. Unsaved edits invalidate stale Quick Fixes until you re-audit so old line offsets cannot overwrite newer edits.
 
 Leave `solguard.engine` at `auto` and `solguard.cliDir` empty. The bundled Python scanner needs no checkout or Cargo build. Set `solguard.pythonPath` if `python3` does not point to Python 3.11+.
 
@@ -89,7 +89,7 @@ For Rust, the extension looks for `solguard-ast` in the workspace, on `PATH`, in
 <details>
 <summary>Extension contents and Quick Fix checks</summary>
 
-The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py` and `rust_ast.py`. The [Problems panel](evidence/vscode-installed-1440x900.png) shows SOL-003 arithmetic hints and `has_one = authority` for SOL-002. The SOL-003 Quick Fix uses `anchor_lang::prelude::ProgramError::ArithmeticOverflow`. Run `node vscode-extension/test/extension.test.js` to check Attack-Path hovers, Quick Fix edits for SOL-001, SOL-003, SOL-011 and SOL-013, and how `auditDocument` reads unsaved changes.
+The VSIX bundles `auditor.py`, `patch_suggester.py`, `rust_engine_bridge.py` and `rust_ast.py`. The [Problems panel](evidence/vscode-installed-1440x900.png) shows SOL-003 arithmetic hints and `has_one = authority` for SOL-002. The SOL-003 Quick Fix uses `anchor_lang::prelude::ProgramError::ArithmeticOverflow`. Run `node vscode-extension/test/extension.test.js` to check Attack-Path hovers, version-checked Quick Fix edits for SOL-001, SOL-003, SOL-011 and SOL-013, GPU destination/scope disclosure, and how `auditDocument` reads unsaved changes.
 
 </details>
 
@@ -101,13 +101,13 @@ To export SARIF, run the following command. The bundled examples intentionally t
 python3 solguard_cli.py scan benchmark/cases/solguard_extended --format sarif --fail-on high --output solguard-results.sarif
 ```
 
-- Run `bash scripts/install-pre-commit.sh` to check staged files before commits in this checkout.
-- The [SARIF workflow](.github/workflows/solguard-audit.yml) uploads results to GitHub Code Scanning.
-- The [PR workflow](.github/workflows/solguard-pr-review.yml) runs `pr_comment_bot.py` on changed lines. A review comment includes an applicable suggestion only when the diff covers the entire edit.
+- Run `bash scripts/install-pre-commit.sh` to check staged files before commits in this checkout. Both CLI scans (whenever `--fail-on` is not `none`) and the pre-commit hook require **REVIEW** (exit 1) when workspace `[profile.release] overflow-checks = true` suppresses `SOL-003` hits, because overflow checks still panic at runtime instead of returning cleanly. Use `--fail-on none` (or `SOLGUARD_FAIL_ON=none`) to report without blocking.
+- The [SARIF workflow](.github/workflows/solguard-audit.yml) and [PR workflow](.github/workflows/solguard-pr-review.yml) share `--ci-scope`, scanning all Git-tracked `.rs` files outside `benchmark/cases/` and local scratch/corpus directories while keeping the 92-case benchmark in a separate job.
+- The PR workflow runs `pr_comment_bot.py` on changed lines only (`REQUEST_CHANGES` triggers only on blocking issues or suppressions in the diff, listing pre-existing findings separately). A review comment includes an applicable suggestion only when the diff covers the entire edit.
 
 ### Optional GPU triage
 
-In the Static Auditor, clicking **Explain with server GPU** sends the selected finding and the full source file from that audit to the Studio server at `/api/gpu-triage`. The server forwards finding details and nearby lines to the GPU service. Triage runs only on request and leaves static findings unchanged.
+In the Static Auditor, clicking **Explain with server GPU** sends the selected finding and the full source file from that audit to the Studio server at `/api/gpu-triage`. The server forwards finding details and nearby lines to the GPU service. In VS Code, GPU triage discloses the exact configured destination URL and data scope (`±12` nearby lines for direct `/triage` vs. full audited file for `/api/gpu-triage`) in a confirmation dialog before sending anything. Triage runs only on request and leaves static findings unchanged.
 
 Try **Vulnerable Vault** when the RTX 3060 is ready. The [VS Code example](evidence/vscode-gpu-1440x900.png) shows the SOL-003 explanation and suggested Rust edit in separate sections.
 
@@ -193,11 +193,11 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 For the build shown in the screenshots, run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
 
-The [public route capture](evidence/public-routes.json) on 2 January 2027 verified live parity across all four routes (`matches_local: true`): Studio (`234089a857ed`), Inspector (`6e64f9f62683`), Pitch Deck (`0c7dd2ad596f`), and hosted VSIX (`66f88c7edc5c`) all serve exact byte-for-byte matches of this checkout.
+The [public route capture](evidence/public-routes.json) at 2027-01-02T06:15:06Z used `curl --compressed` ([transcript](evidence/public-routes-curl.json)) and is `matches_local: false`. Live bytes differ on `/` `234089a857ed` (110,398 bytes); `/pitch` `0c7dd2ad596f` (39,657 bytes); `/downloads/solguard-vscode-2.0.0.vsix` `66f88c7edc5c` (67,469 bytes). Still equal on `/inspector` `6e64f9f62683`. GitHub `e3a0d384eb25` matches the live host.
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 67,469-byte VSIX in this checkout has SHA-256 `66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 74,530-byte VSIX in this checkout has SHA-256 `bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f`. Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 

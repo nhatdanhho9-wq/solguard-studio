@@ -32,8 +32,8 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health
 from vsix_release import VSIX_PATH, read_vsix
 
 
-DIGEST = "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c"
-VSIX_BYTES = 67469
+DIGEST = "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f"
+VSIX_BYTES = 74530
 FILE = "vulnerable_vault.rs"
 FIX = ".checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?"
 EXPECTED_RUST_LINE = f"vault.balance = vault.balance{FIX};"
@@ -251,6 +251,7 @@ class InstalledVSIX(unittest.TestCase):
         (profile / "User").mkdir(parents=True)
         upstream_url = os.getenv("SOLGUARD_GPU_TRIAGE_URL", DEFAULT_GPU_TRIAGE_URL)
         cls.health = probe_gpu_health(upstream_url)
+        cls.is_studio_proxy = _is_studio_proxy(upstream_url)
         endpoint = upstream_url
         if cls.health.get("ready") is True:
             recorder = HTTPServer(("127.0.0.1", 0), TriageRecorder)
@@ -261,13 +262,15 @@ class InstalledVSIX(unittest.TestCase):
             cls.addClassCleanup(recorder.server_close)
             cls.addClassCleanup(worker.join)
             cls.addClassCleanup(recorder.shutdown)
-            suffix = "/api/gpu-triage" if _is_studio_proxy(upstream_url) else ""
+            suffix = "/api/gpu-triage" if cls.is_studio_proxy else ""
             endpoint = f"http://127.0.0.1:{recorder.server_port}{suffix}"
+        cls.endpoint = endpoint
         (profile / "User/settings.json").write_text(json.dumps({
             "solguard.engine": "python", "solguard.gpuTriageUrl": endpoint,
             "update.mode": "none", "telemetry.telemetryLevel": "off", "chat.disableAIFeatures": True,
             "workbench.startupEditor": "none", "workbench.tips.enabled": False,
             "workbench.secondarySideBar.defaultVisibility": "hidden", "window.newWindowDimensions": "maximized",
+            "window.dialogStyle": "custom",
             "editor.fontSize": 16, "editor.hover.above": False, "editor.wordWrap": "on",
             "editor.minimap.enabled": False,
         }))
@@ -325,11 +328,14 @@ class InstalledVSIX(unittest.TestCase):
             print(path, digest, flush=True)
             return {path.name: digest}
 
-    def action(self, label):
+    def action(self, label, exact=True):
         self.page.locator(".tab").filter(has_text=FILE).click()
         self.line.get_by_text("vault", exact=True).first.click()
         self.page.keyboard.press("Control+.")
-        self.page.get_by_role("option", name=f"SolGuard: {label} [SOL-003]").click()
+        if exact:
+            self.page.get_by_role("option", name=f"SolGuard: {label} [SOL-003]").click()
+        else:
+            self.page.get_by_role("option", name=re.compile(re.escape(label))).first.click()
 
     def assert_text_fits(self, target, container, label):
         # Monaco can replace a line between the viewport check and measurement.
@@ -388,12 +394,42 @@ class InstalledVSIX(unittest.TestCase):
         expect(self.page.locator(".notification-toast:visible")).to_have_count(0, timeout=15000)
         self.capture("preview")
         self.page.keyboard.press("Control+w")
+        save_dialog = self.page.locator(".monaco-dialog-box:visible")
+        try:
+            save_dialog.wait_for(state="visible", timeout=2000)
+            save_dialog.get_by_role("button", name="Don't Save").click()
+            expect(save_dialog).to_be_hidden(timeout=5000)
+        except Exception:
+            pass
 
     def test_triage_local_gpu(self):
         health = self.health
-        self.action("Local GPU AI Triage")
-        warning = self.page.locator(".notification-toast").filter(has_text="SolGuard Local GPU Triage unavailable")
-        triage_tab = self.page.locator(".tab").filter(has_text="SolGuard GPU Triage — SOL-003")
+        is_proxy = self.is_studio_proxy
+        expected_action_prefix = "SolGuard: Server GPU AI Triage [SOL-003]" if is_proxy else "SolGuard: Local GPU AI Triage [SOL-003]"
+        expected_scope_token = "full audited source file" if is_proxy else "nearby source lines"
+        expected_confirm_label = "Send Full File to Server GPU" if is_proxy else "Send to Local GPU"
+        expected_tab_title = "SolGuard Server GPU Triage — SOL-003" if is_proxy else "SolGuard Local GPU Triage — SOL-003"
+        expected_heading = "SolGuard Server GPU AI Triage — SOL-003" if is_proxy else "SolGuard Local GPU AI Triage — SOL-003"
+
+        # 1. Trigger GPU action, verify pre-send confirmation modal discloses destination + scope, then cancel -> 0 requests
+        self.action(expected_action_prefix, exact=False)
+        dialog = self.page.locator(".monaco-dialog-box:visible")
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog_text = dialog.inner_text()
+        self.assertIn(self.endpoint if is_proxy else f"{self.endpoint.rstrip('/')}/triage", dialog_text)
+        self.assertIn(expected_scope_token, dialog_text)
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(dialog).to_be_hidden(timeout=10000)
+        if health.get("ready") is True:
+            self.assertEqual(len(self.exchanges), 0, "Cancelling pre-send modal must transmit zero requests")
+
+        # 2. Re-trigger GPU action and confirm pre-send disclosure
+        self.action(expected_action_prefix, exact=False)
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role("button", name=expected_confirm_label).click()
+
+        warning = self.page.locator(".notification-toast").filter(has_text="GPU Triage unavailable")
+        triage_tab = self.page.locator(".tab").filter(has_text=expected_tab_title)
         expect(warning.or_(triage_tab)).to_be_visible(timeout=55000)
         if warning.is_visible():
             expect(warning).to_contain_text("Deterministic diagnostics remain active.")
@@ -416,15 +452,24 @@ class InstalledVSIX(unittest.TestCase):
         self.assertIs(health["deterministic_engine_untouched"], True)
         self.assertEqual(health["cost_usd"], 0)
         active_tab = self.page.locator(".tab.active")
-        expect(active_tab).to_contain_text("SolGuard GPU Triage — SOL-003")
+        expect(active_tab).to_contain_text(expected_tab_title)
         self.assertNotIn("Untitled-", active_tab.inner_text())
         inner = self.page.frame_locator("iframe.webview.ready").frame_locator("#active-frame")
         rust_el = inner.locator("pre.rust-code code")
         expect(rust_el).to_be_visible(timeout=15000)
         text = inner.locator("body").inner_text().replace("\xa0", " ")
         rust_text = rust_el.inner_text().replace("\xa0", " ")
+        self.assertIn(expected_heading, text)
+        self.assertIn("Destination", text)
+        self.assertIn("Data Sent", text)
+        if is_proxy:
+            self.assertIn("Full audited file", text)
+            self.assertNotIn("Local GPU", text)
+            self.assertNotIn("local RTX 3060", text)
         self.assertEqual(len(self.exchanges), 1, "Expected one VSIX inference request")
         result = check_triage(self.exchanges[0], text, rust_text)
+        result["destination_disclosed"] = True
+        result["data_scope"] = "full_file" if is_proxy else "nearby_lines"
         overflow = inner.locator("pre.rust-code").evaluate(
             "pre => ({ pre: pre.scrollWidth - pre.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth })"
         )
@@ -438,3 +483,24 @@ class InstalledVSIX(unittest.TestCase):
             with (Path(PROOF) / "vscode-gpu.json").open("x") as output:
                 json.dump(result, output, indent=2)
                 output.write("\n")
+
+    def test_z_unsaved_edit_disables_stale_quick_fix(self):
+        """Editing an open file without saving disables stale Quick Fixes and offers Re-audit."""
+        page = self.page
+        page.locator(".tab").filter(has_text=FILE).click()
+        self.line.get_by_text("vault", exact=True).first.click()
+        page.keyboard.press("End")
+        page.keyboard.type(" /* unsaved */")
+        try:
+            page.keyboard.press("Control+.")
+            menu = page.locator(".context-view .monaco-list:visible")
+            expect(menu).to_be_visible(timeout=15000)
+            menu_text = menu.inner_text()
+            self.assertIn("Re-audit Active Anchor File", menu_text)
+            self.assertNotIn("SolGuard Quick Fix [SOL-003]: Replace", menu_text)
+            page.keyboard.press("Escape")
+        finally:
+            page.keyboard.press("Escape")
+            # Undo the unsaved comment so workspace returns clean.
+            for _ in range(2):
+                page.keyboard.press("Control+z")

@@ -1,7 +1,7 @@
 {
   "name": "solguard-vscode",
   "displayName": "SolGuard Studio — Solana Anchor Security Auditor",
-  "description": "Instant, deterministic Solana/Anchor static security diagnostics, Attack-Path hovers, one-click Rust Quick-Fix previews, and opt-in local GPU AI triage.",
+  "description": "Instant, deterministic Solana/Anchor static security diagnostics, Attack-Path hovers, version-checked Rust Quick-Fix previews, and opt-in GPU AI triage with pre-send destination disclosure.",
   "version": "2.0.0",
   "publisher": "solguard-studio",
   "license": "MIT",
@@ -51,7 +51,7 @@
       },
       {
         "command": "solguard.aiTriageFinding",
-        "title": "SolGuard: Local GPU AI Triage (Opt-In, $0)"
+        "title": "SolGuard: GPU AI Triage (Opt-In, $0)"
       }
     ],
     "configuration": {
@@ -86,7 +86,7 @@
         "solguard.gpuTriageUrl": {
           "type": "string",
           "default": "http://127.0.0.1:8100",
-          "description": "Optional local GPU AI triage service endpoint ($0 API cost). Supports a local RTX 3060 /triage server or a Studio /api/gpu-triage URL."
+          "description": "Optional GPU AI triage endpoint ($0 API cost). Direct /triage endpoints send the selected finding + ±12 nearby lines; Studio /api/gpu-triage URLs send the selected finding + full audited source file. Destination and scope are disclosed in a confirmation dialog before sending."
         }
       }
     }

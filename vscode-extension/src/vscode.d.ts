@@ -90,6 +90,7 @@ declare module "vscode" {
     kind?: CodeActionKind;
     diagnostics?: Diagnostic[];
     isPreferred?: boolean;
+    disabled?: { readonly reason: string };
     edit?: WorkspaceEdit;
     command?: Command;
     constructor(title: string, kind?: CodeActionKind);
@@ -120,6 +121,7 @@ declare module "vscode" {
     readonly fileName: string;
     readonly languageId: string;
     readonly lineCount: number;
+    readonly version?: number;
     readonly isDirty?: boolean;
     lineAt(line: number): TextLine;
     getText(range?: Range): string;
@@ -202,13 +204,33 @@ declare module "vscode" {
     export function registerCommand(command: string, callback: (...args: any[]) => any): Disposable;
   }
 
+  export interface MessageOptions {
+    modal?: boolean;
+    detail?: string;
+  }
+
   export namespace window {
     export const activeTextEditor: TextEditor | undefined;
     export function createStatusBarItem(alignment?: StatusBarAlignment, priority?: number): StatusBarItem;
     export function createOutputChannel(name: string): OutputChannel;
-    export function showInformationMessage(message: string): Thenable<string | undefined>;
-    export function showWarningMessage(message: string): Thenable<string | undefined>;
-    export function showErrorMessage(message: string): Thenable<string | undefined>;
+    export function showInformationMessage(message: string, ...items: string[]): Thenable<string | undefined>;
+    export function showInformationMessage(
+      message: string,
+      options: MessageOptions,
+      ...items: string[]
+    ): Thenable<string | undefined>;
+    export function showWarningMessage(message: string, ...items: string[]): Thenable<string | undefined>;
+    export function showWarningMessage(
+      message: string,
+      options: MessageOptions,
+      ...items: string[]
+    ): Thenable<string | undefined>;
+    export function showErrorMessage(message: string, ...items: string[]): Thenable<string | undefined>;
+    export function showErrorMessage(
+      message: string,
+      options: MessageOptions,
+      ...items: string[]
+    ): Thenable<string | undefined>;
     export function showTextDocument(doc: TextDocument, options?: { preview?: boolean }): Thenable<TextEditor>;
     export function createWebviewPanel(
       viewType: string,

@@ -22,8 +22,10 @@ STALE_VSCODE_SHA256 = {
     "vscode-hover-1440x900.png": "6bd1690759c75835d9ef08fe547d9ced36873d790f05e7d3f0da3c09c5622197",
     "vscode-gpu-1440x900.png": "37dc982783ef4461e6df4b6efe43f7f028b47488c6148eb485a8efba0121ddc7",
 }
+STALE_LOCAL_GPU_LABEL_PNG_SHA256 = "73753f90062e6b6ade7b31a636c936bbc518f56b1bd5664d04c3ba6e2c788020"
 OFFLINE_GPU_PNG_SHA256 = "220244a60eb527b0053e37eea9ed9cce3a6d310b72f03728ba686be7f06899d6"
 VALID_GPU_VERDICTS = frozenset({"TRUE_POSITIVE", "LIKELY_FALSE_POSITIVE", "NEEDS_CONTEXT"})
+VALID_GPU_SCOPES = frozenset({"full_file", "nearby_lines"})
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 PROSE_PREFIX_RE = re.compile(r"^(?:Use|Add|Ensure|Replace|Set|Verify|Check|Upgrade)\b", re.I)
 
@@ -108,7 +110,14 @@ def _validate_gpu_triage(
             STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"],
             "Stale raw-Markdown Untitled-2 GPU PNG cannot be promoted as vscode-gpu-1440x900.png",
         )
+        case.assertNotEqual(
+            digest,
+            STALE_LOCAL_GPU_LABEL_PNG_SHA256,
+            "Stale 'Local GPU AI Triage' PNG cannot be promoted after #B7 destination disclosure fix",
+        )
         case.assertIs(gpu.get("rendered_in_webview"), True, "Verified GPU proof must render in a VS Code Webview panel")
+        case.assertIs(gpu.get("destination_disclosed"), True, "Verified GPU proof must verify pre-send destination disclosure")
+        case.assertIn(gpu.get("data_scope"), VALID_GPU_SCOPES, f"Invalid GPU data_scope: {gpu.get('data_scope')!r}")
         rust_block = gpu.get("rust_block")
         case.assertIsInstance(rust_block, str)
         case.assertTrue(bool(rust_block.strip()), "Verified GPU proof must record the rendered Rust code block")
@@ -225,6 +234,8 @@ class VSCodeProof(unittest.TestCase):
                 "deterministic_engine_untouched": True,
                 "response_sha256": "a" * 64,
                 "rendered_in_webview": True,
+                "destination_disclosed": True,
+                "data_scope": "full_file",
                 "rust_block": "vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
                 "screenshots": {"vscode-gpu-1440x900.png": live_digest},
             }
@@ -244,9 +255,12 @@ class VSCodeProof(unittest.TestCase):
                 ("wrong_vsix_sha", {"vsix_sha256": "0" * 64}),
                 ("verified_false", {"verified": False}),
                 ("raw_untitled_markdown", {"rendered_in_webview": False}),
+                ("missing_destination_disclosed", {"destination_disclosed": False}),
+                ("invalid_data_scope", {"data_scope": "unknown"}),
                 ("prose_in_rust_block", {"rust_block": "Use `.checked_sub(amount)` in `Cargo.toml`."}),
                 ("backtick_in_rust_block", {"rust_block": "vault.balance = `vault.balance.checked_sub(amount)`"}),
                 ("stale_untitled2_png", {"screenshots": {"vscode-gpu-1440x900.png": STALE_VSCODE_SHA256["vscode-gpu-1440x900.png"]}}),
+                ("stale_local_label_png", {"screenshots": {"vscode-gpu-1440x900.png": STALE_LOCAL_GPU_LABEL_PNG_SHA256}}),
             ]
             for label, patch_fields in mutations:
                 with self.subTest(case=label):
@@ -336,8 +350,12 @@ const finding = JSON.parse(process.argv[2]);
 const payload = JSON.parse(process.argv[3]);
 const md = ext.formatGpuTriageMarkdown(finding, payload);
 const html = ext.renderGpuTriageHtml(finding, payload);
+const remoteUrl = 'https://solguard.dtmino.com/api/gpu-triage';
+const remoteMd = ext.formatGpuTriageMarkdown(finding, payload, remoteUrl);
+const remoteHtml = ext.renderGpuTriageHtml(finding, payload, remoteUrl);
 const offline = ext.formatGpuOfflineMessage('http://127.0.0.1:8100', new Error('connect ECONNREFUSED 127.0.0.1:8100'));
-console.log(JSON.stringify({ md, html, offline }));
+const remoteOffline = ext.formatGpuOfflineMessage(remoteUrl, new Error('connect ECONNREFUSED'));
+console.log(JSON.stringify({ md, html, remoteMd, remoteHtml, offline, remoteOffline }));
 """
             res = subprocess.run(
                 ["node", "-e", script, str(ext_js), json.dumps(finding), json.dumps(payload)],
@@ -349,7 +367,10 @@ console.log(JSON.stringify({ md, html, offline }));
             out = json.loads(res.stdout)
             md = out["md"]
             html = out["html"]
+            remote_md = out["remoteMd"]
+            remote_html = out["remoteHtml"]
             offline = out["offline"]
+            remote_offline = out["remoteOffline"]
 
             fence = re.search(r"```rust\n([\s\S]*?)\n```", md)
             self.assertIsNotNone(fence, f"Missing ```rust block in Markdown:\n{md}")
@@ -365,3 +386,14 @@ console.log(JSON.stringify({ md, html, offline }));
             self.assertIn("<code>balance</code>", html)
             self.assertIn("service is offline", offline)
             self.assertNotIn("ECONNREFUSED", offline)
+
+            # Remote Studio URL must disclose destination & full file scope and never say Local GPU.
+            self.assertIn("SolGuard Remote Server GPU AI Triage", remote_html)
+            self.assertIn("solguard.dtmino.com/api/gpu-triage", remote_html)
+            self.assertIn("Full audited file", remote_html)
+            self.assertNotIn("Local GPU", remote_html)
+            self.assertNotIn("local RTX 3060", remote_html)
+            self.assertIn("SolGuard Remote Server GPU AI Triage", remote_md)
+            self.assertNotIn("Local GPU", remote_md)
+            self.assertIn("SolGuard Remote GPU Triage unavailable", remote_offline)
+            self.assertNotIn("Local GPU", remote_offline)

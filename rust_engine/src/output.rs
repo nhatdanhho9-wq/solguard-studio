@@ -1,6 +1,13 @@
 use crate::model::{rule_catalog, AuditReport};
 use serde_json::{json, Value};
 
+fn suppression_notice(report: &AuditReport) -> String {
+    format!(
+        "REVIEW — SOL-003 suppressed: {}. Release overflow-checks prevent wraparound but arithmetic can still panic. Use checked arithmetic.",
+        report.sol003_suppressed
+    )
+}
+
 pub fn render_sarif(report: &AuditReport) -> Value {
     let rules: Vec<Value> = rule_catalog()
         .into_iter()
@@ -56,7 +63,7 @@ pub fn render_sarif(report: &AuditReport) -> Value {
         })
         .collect();
 
-    json!({
+    let mut sarif = json!({
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
@@ -70,7 +77,18 @@ pub fn render_sarif(report: &AuditReport) -> Value {
             },
             "results": results
         }]
-    })
+    });
+    let run = &mut sarif["runs"][0];
+    run["properties"] = json!({"sol003_suppressed": report.sol003_suppressed});
+    if report.sol003_suppressed > 0 {
+        run["invocations"] = json!([{
+            "executionSuccessful": true,
+            "toolExecutionNotifications": [{
+                "level": "warning", "message": {"text": suppression_notice(report)}
+            }]
+        }]);
+    }
+    sarif
 }
 
 pub fn render_text(report: &AuditReport, show_diff: bool) -> String {
@@ -79,19 +97,31 @@ pub fn render_text(report: &AuditReport, show_diff: bool) -> String {
         "SolGuard Studio v{} [{}]\n",
         report.engine_version, report.engine
     ));
+    let incomplete = report.files_scanned.is_empty() || !report.parse_warnings.is_empty();
+    let score = if incomplete || report.sol003_suppressed > 0 {
+        "Review required".to_string()
+    } else {
+        format!("{}/100 ({})", report.security_score, report.grade)
+    };
     out.push_str(&format!(
-        "Files: {} | LOC: {} | Score: {}/100 ({}) | Findings: {}\n",
-        report.files_scanned.len(),
-        report.lines_scanned,
-        report.security_score,
-        report.grade,
-        report.total_findings
+        "Files: {} | LOC: {} | Score: {} | Findings: {}\n",
+        report.files_scanned.len(), report.lines_scanned, score, report.total_findings
     ));
+    if report.sol003_suppressed > 0 {
+        out.push_str(&format!("{}\n", suppression_notice(report)));
+        for loc in &report.sol003_suppressed_locations {
+            out.push_str(&format!("  {}:{}\n", loc.file, loc.line));
+        }
+    }
     if !report.parse_warnings.is_empty() {
         out.push_str(&format!("Parse warnings: {}\n", report.parse_warnings.len()));
     }
     if report.findings.is_empty() {
-        out.push_str("PASS: 0 security findings detected.\n");
+        if incomplete {
+            out.push_str("REVIEW: incomplete scan.\n");
+        } else if report.sol003_suppressed == 0 {
+            out.push_str("PASS: 0 security findings detected.\n");
+        }
         return out;
     }
     out.push('\n');

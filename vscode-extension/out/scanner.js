@@ -33,6 +33,8 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.isLoopbackHost = isLoopbackHost;
+exports.describeGpuTriageTarget = describeGpuTriageTarget;
 exports.resolveSolGuardDir = resolveSolGuardDir;
 exports.resolveRustEngineBin = resolveRustEngineBin;
 exports.runSolGuardScan = runSolGuardScan;
@@ -43,6 +45,153 @@ const http = __importStar(require("http"));
 const https = __importStar(require("https"));
 const os = __importStar(require("os"));
 const path = __importStar(require("path"));
+function isLoopbackHost(hostname) {
+    const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+    return (normalized === "localhost" ||
+        normalized === "::1" ||
+        normalized === "127.0.0.1" ||
+        /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized));
+}
+function describeGpuTriageTarget(baseUrl) {
+    const configuredUrl = (baseUrl || "http://127.0.0.1:8100").trim() || "http://127.0.0.1:8100";
+    let parsed;
+    try {
+        parsed = new URL(configuredUrl);
+    }
+    catch {
+        return {
+            configuredUrl,
+            requestUrl: configuredUrl,
+            origin: configuredUrl,
+            hostLabel: configuredUrl,
+            endpointPath: "",
+            isLoopback: false,
+            isRemote: true,
+            isStudioProxy: false,
+            kind: "remote-direct",
+            scopeCode: "nearby_lines",
+            scopeShort: "nearby lines",
+            scopeDescription: "selected finding and nearby source lines (±12 lines)",
+            titlePrefix: "SolGuard GPU AI Triage",
+            panelTitlePrefix: "SolGuard GPU Triage",
+            actionLabel: "GPU AI Triage",
+            confirmButton: "Send to GPU Server",
+            valid: false,
+        };
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        const fallbackHost = `${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
+        return {
+            configuredUrl,
+            requestUrl: configuredUrl,
+            origin: `${parsed.protocol}//${fallbackHost}`,
+            hostLabel: fallbackHost || configuredUrl,
+            endpointPath: parsed.pathname || "",
+            isLoopback: false,
+            isRemote: true,
+            isStudioProxy: false,
+            kind: "remote-direct",
+            scopeCode: "nearby_lines",
+            scopeShort: "nearby lines",
+            scopeDescription: "selected finding and nearby source lines (±12 lines)",
+            titlePrefix: "SolGuard GPU AI Triage",
+            panelTitlePrefix: "SolGuard GPU Triage",
+            actionLabel: "GPU AI Triage",
+            confirmButton: "Send to GPU Server",
+            valid: false,
+        };
+    }
+    const isLoopback = isLoopbackHost(parsed.hostname);
+    const isRemote = !isLoopback;
+    const cleanPath = parsed.pathname.replace(/\/+$/, "");
+    const isStudioProxy = cleanPath.endsWith("/api/gpu-triage");
+    const endpointPath = isStudioProxy ? cleanPath : "/triage";
+    const hostLabel = `${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
+    const origin = `${parsed.protocol}//${hostLabel}`;
+    const requestUrl = isStudioProxy ? `${origin}${cleanPath}${parsed.search}` : `${origin}/triage`;
+    if (isRemote && isStudioProxy) {
+        return {
+            configuredUrl,
+            requestUrl,
+            origin,
+            hostLabel,
+            endpointPath,
+            isLoopback,
+            isRemote,
+            isStudioProxy,
+            kind: "remote-studio",
+            scopeCode: "full_file",
+            scopeShort: "full file",
+            scopeDescription: "selected finding and the full audited source file",
+            titlePrefix: "SolGuard Remote Server GPU AI Triage",
+            panelTitlePrefix: "SolGuard Remote GPU Triage",
+            actionLabel: "Remote Server GPU AI Triage",
+            confirmButton: "Send Full File to Remote Server",
+            valid: true,
+        };
+    }
+    if (isRemote) {
+        return {
+            configuredUrl,
+            requestUrl,
+            origin,
+            hostLabel,
+            endpointPath,
+            isLoopback,
+            isRemote,
+            isStudioProxy,
+            kind: "remote-direct",
+            scopeCode: "nearby_lines",
+            scopeShort: "nearby lines",
+            scopeDescription: "selected finding and nearby source lines (±12 lines)",
+            titlePrefix: "SolGuard Remote GPU AI Triage",
+            panelTitlePrefix: "SolGuard Remote GPU Triage",
+            actionLabel: "Remote GPU AI Triage",
+            confirmButton: "Send Snippet to Remote Server",
+            valid: true,
+        };
+    }
+    if (isStudioProxy) {
+        return {
+            configuredUrl,
+            requestUrl,
+            origin,
+            hostLabel,
+            endpointPath,
+            isLoopback,
+            isRemote,
+            isStudioProxy,
+            kind: "local-studio",
+            scopeCode: "full_file",
+            scopeShort: "full file",
+            scopeDescription: "selected finding and the full audited source file",
+            titlePrefix: "SolGuard Server GPU AI Triage",
+            panelTitlePrefix: "SolGuard Server GPU Triage",
+            actionLabel: "Server GPU AI Triage",
+            confirmButton: "Send Full File to Server GPU",
+            valid: true,
+        };
+    }
+    return {
+        configuredUrl,
+        requestUrl,
+        origin,
+        hostLabel,
+        endpointPath,
+        isLoopback,
+        isRemote,
+        isStudioProxy,
+        kind: "local-direct",
+        scopeCode: "nearby_lines",
+        scopeShort: "nearby lines",
+        scopeDescription: "selected finding and nearby source lines (±12 lines)",
+        titlePrefix: "SolGuard Local GPU AI Triage",
+        panelTitlePrefix: "SolGuard Local GPU Triage",
+        actionLabel: "Local GPU AI Triage",
+        confirmButton: "Send to Local GPU",
+        valid: true,
+    };
+}
 function hasAuditorModules(dir) {
     return (fs.existsSync(path.join(dir, "auditor.py")) &&
         fs.existsSync(path.join(dir, "patch_suggester.py")) &&
@@ -228,17 +377,19 @@ function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", s
 }
 function requestGpuTriage(baseUrl, finding, sourceContext, fullSource) {
     return new Promise((resolve, reject) => {
-        let parsedBase;
+        const info = describeGpuTriageTarget(baseUrl);
+        if (!info.valid) {
+            reject(new Error(`Invalid GPU triage URL: ${baseUrl}`));
+            return;
+        }
+        let target;
         try {
-            parsedBase = new URL(baseUrl.trim());
+            target = new URL(info.requestUrl);
         }
         catch {
             reject(new Error(`Invalid GPU triage URL: ${baseUrl}`));
             return;
         }
-        const cleanPath = parsedBase.pathname.replace(/\/+$/, "");
-        const isStudioProxy = cleanPath.endsWith("/api/gpu-triage");
-        const target = isStudioProxy ? parsedBase : new URL("/triage", parsedBase.protocol + "//" + parsedBase.hostname + (parsedBase.port ? ":" + parsedBase.port : ""));
         const findingPayload = {
             rule_id: finding.rule_id,
             severity: finding.severity,
@@ -249,7 +400,7 @@ function requestGpuTriage(baseUrl, finding, sourceContext, fullSource) {
             root_cause: finding.root_cause,
             fix: finding.fix,
         };
-        const body = isStudioProxy
+        const body = info.isStudioProxy
             ? JSON.stringify({
                 finding: findingPayload,
                 source: fullSource || sourceContext,

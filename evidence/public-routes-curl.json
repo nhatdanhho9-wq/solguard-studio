@@ -1,0 +1,74 @@
+{
+  "measured_at": "2027-01-02T06:15:06Z",
+  "origin": "https://solguard.dtmino.com",
+  "method": "curl --compressed",
+  "urllib_sha_authoritative": false,
+  "routes": [
+    {
+      "route": "/",
+      "status": 200,
+      "local_bytes": 117198,
+      "remote_bytes": 110398,
+      "local_sha256": "80a3be7ae1385e45801c0beebebd87f44b2658ff532c1e61c411bb4b67b056dc",
+      "remote_sha256": "234089a857ed2708e1ea32b9190bd20ec93d02b16cdc40a09ff73d51c5b4de69",
+      "match": false,
+      "beacon_stripped_match": false
+    },
+    {
+      "route": "/inspector",
+      "status": 200,
+      "local_bytes": 29670,
+      "remote_bytes": 29670,
+      "local_sha256": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
+      "remote_sha256": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
+      "match": true,
+      "beacon_stripped_match": false
+    },
+    {
+      "route": "/pitch",
+      "status": 200,
+      "local_bytes": 39787,
+      "remote_bytes": 39657,
+      "local_sha256": "922b069edcee31c1db192d9006a80552a26cdb071b65f8314c7cda7b021a985a",
+      "remote_sha256": "0c7dd2ad596fa15408828d0f01061ffa00ed01cb9b7d70a9ce6a1fa762ce86bb",
+      "match": false,
+      "beacon_stripped_match": false
+    },
+    {
+      "route": "/downloads/solguard-vscode-2.0.0.vsix",
+      "status": 200,
+      "local_bytes": 74530,
+      "remote_bytes": 67469,
+      "local_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
+      "remote_sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c",
+      "match": false,
+      "beacon_stripped_match": false
+    }
+  ],
+  "all_match": false,
+  "health_status": 200,
+  "health": {
+    "ok": true,
+    "service": "solguard-stvn",
+    "version": "2.0.1",
+    "cli_version": "2.0.0",
+    "rules_count": 13,
+    "rust_engine_available": true,
+    "rust_rules_count": 13,
+    "studio_available": true,
+    "inspector_enabled": true,
+    "pitch_available": true,
+    "benchmark_ready": true,
+    "real_world_audits_ready": true,
+    "vsix_available": true,
+    "release_ready": true,
+    "gpu_triage": {
+      "ready": true,
+      "status": "ready",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "gpu_name": "NVIDIA GeForce RTX 3060",
+      "cost_usd": 0.0,
+      "layer": "opt-in-local-gpu-ai-triage"
+    }
+  }
+}

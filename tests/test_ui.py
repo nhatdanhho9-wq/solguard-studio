@@ -399,9 +399,20 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     "() => !document.getElementById('gpuTelemetryBox').innerText.includes('Querying')"
                 )
 
-                # #B3/#B4: Honest open & save + Ready + solguard.cliDir wording aligned with README and Slide 5
+                # #B2/#B3/#B4: Honest open & save + Ready + VSIX install paths (Downloads, checkout, GUI) + ~/.local/bin
                 vsix_card_text = page.locator("#panel-tests .card").first.inner_text()
-                for token in ("Problems", "open & save", "Ready", "solguard.cliDir", "Python 3.11+"):
+                for token in (
+                    "Problems",
+                    "open & save",
+                    "Ready",
+                    "solguard.cliDir",
+                    "Python 3.11+",
+                    "~/.cargo/bin",
+                    "~/.local/bin",
+                    "Extensions → … → Install from VSIX",
+                    "~/Downloads/solguard-vscode-2.0.0.vsix",
+                    "vscode-extension/solguard-vscode-2.0.0.vsix",
+                ):
                     self.assertIn(token, vsix_card_text)
                 self.assertNotIn("Real-time", vsix_card_text)
                 self.assertNotIn("before saving", vsix_card_text)
@@ -431,19 +442,28 @@ class TestStudioAndInspectorUI(unittest.TestCase):
                     self.assertEqual(item["whiteSpace"], "pre", item)
                     self.assertLessEqual(item["diff"], 1, f"Tab 5 box clipped at {width}x{height}: {item}")
 
-                # Copy buttons work cleanly
+                # Expand all 3 optional CLI details and verify all 7 Copy buttons work cleanly (#B2/#B4)
+                for summary in page.locator("#panel-tests details summary").all():
+                    summary.click()
                 copy_btns = page.locator("#panel-tests .copy-command")
-                copy_btns.nth(0).click()
-                self.assertEqual(
-                    page.evaluate("navigator.clipboard.readText()").strip(),
-                    "code --install-extension solguard-vscode-2.0.0.vsix",
-                )
-                copy_btns.nth(1).click()
-                cli_copied = page.evaluate("navigator.clipboard.readText()")
-                self.assertIn("cargo build --release", cli_copied)
-                self.assertIn("--engine rust-syn", cli_copied)
-                self.assertIn("--fail-on high", cli_copied)
-                self.assertNotIn("install-pre-commit", cli_copied)
+                self.assertEqual(copy_btns.count(), 7)
+                expected_snippets = [
+                    "~/Downloads/solguard-vscode-2.0.0.vsix",
+                    "code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix",
+                    "python3 solguard_cli.py rules",
+                    "cargo build --release",
+                    "--format sarif --output solguard.sarif",
+                    "bash scripts/install-pre-commit.sh",
+                    "pr_comment_bot.py --base-ref HEAD~1 --dry-run",
+                ]
+                for idx, snippet in enumerate(expected_snippets):
+                    copy_btns.nth(idx).click()
+                    copied = page.evaluate("navigator.clipboard.readText()").strip()
+                    self.assertIn(snippet, copied, f"Copy button #{idx} mismatch: {copied!r}")
+                    if idx == 3:
+                        self.assertIn("--engine rust-syn", copied)
+                        self.assertIn("--fail-on high", copied)
+                        self.assertNotIn("install-pre-commit", copied)
 
                 overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
                 self.assertLessEqual(overflow, 0)

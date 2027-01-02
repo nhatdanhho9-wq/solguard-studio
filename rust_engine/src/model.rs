@@ -262,6 +262,12 @@ fn skip_zero(v: &usize) -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SuppressedLocation {
+    pub file: String,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditReport {
     pub engine: String,
     pub engine_version: String,
@@ -282,6 +288,8 @@ pub struct AuditReport {
     /// SOL-003 hits removed because release overflow-checks already abort the wrap.
     #[serde(default, skip_serializing_if = "skip_zero")]
     pub sol003_suppressed: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sol003_suppressed_locations: Vec<SuppressedLocation>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

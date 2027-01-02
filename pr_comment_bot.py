@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
 
 from auditor import audit_anchor_project
 from patch_suggester import suggest_patch
+from solguard_cli import ci_sources, review_warnings, scan_incomplete
 from rust_engine_bridge import audit_with_rust_engine, find_rust_engine_bin
 
 SEV_EMOJI = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡", "LOW": "🔵"}
@@ -35,56 +36,78 @@ SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
 def parse_unified_diff_lines(diff_text: str) -> Dict[str, Set[int]]:
     """Extract {repo_rel_path: set(added_or_modified_new_line_numbers)} from a unified git diff."""
     changed: Dict[str, Set[int]] = {}
-    current_file: Optional[str] = None
-    cur_new_line = 0
-    for raw in diff_text.splitlines():
-        if raw.startswith("+++ b/"):
-            current_file = raw[6:].strip()
-            changed.setdefault(current_file, set())
-        elif raw.startswith("+++ /dev/null"):
-            current_file = None
-        elif raw.startswith("@@ ") and current_file is not None:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", raw)
-            if m:
-                cur_new_line = int(m.group(1))
-        elif current_file is not None:
-            if raw.startswith("+") and not raw.startswith("+++"):
-                changed[current_file].add(cur_new_line)
-                cur_new_line += 1
-            elif raw.startswith("-") and not raw.startswith("---"):
-                continue
+    current_file = None
+    old_left = new_left = line_no = 0
+    saw_header = False
+    for raw in diff_text.split("\n"):
+        if raw.startswith("\\ No newline at end of file"):
+            continue
+        if old_left or new_left:
+            if raw.startswith("+"):
+                if current_file:
+                    changed[current_file].add(line_no)
+                new_left -= 1
+                line_no += 1
+            elif raw.startswith("-"):
+                old_left -= 1
             elif raw.startswith(" "):
-                cur_new_line += 1
+                old_left -= 1
+                new_left -= 1
+                line_no += 1
+            else:
+                raise ValueError("Incomplete diff hunk")
+            if min(old_left, new_left) < 0:
+                raise ValueError("Diff hunk length mismatch")
+        elif raw.startswith("diff --git "):
+            saw_header = True
+            current_file = None
+        elif raw.startswith("+++ "):
+            saw_header = True
+            name = raw[4:].split("\t", 1)[0]
+            if name == "/dev/null":
+                current_file = None
+            elif name.startswith("b/"):
+                current_file = name[2:]
+                changed.setdefault(current_file, set())
+            else:
+                raise ValueError("Expected a Git diff with unquoted b/ paths")
+        elif raw.startswith("@@"):
+            match = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw)
+            if not match:
+                raise ValueError("Malformed diff hunk")
+            old_left = int(match[1] or 1)
+            line_no = int(match[2])
+            new_left = int(match[3] or 1)
+            if new_left and not current_file:
+                raise ValueError("Missing destination path in diff")
+        elif raw.startswith("+") or (raw.startswith("-") and not raw.startswith("--- ")):
+            raise ValueError("Unexpected change outside a diff hunk")
+    if old_left or new_left or (diff_text.strip() and not saw_header):
+        raise ValueError("Incomplete or unrecognized Git diff")
     return changed
 
 
 def get_git_diff(base_ref: str = "HEAD~1", head_ref: str = "HEAD", cwd: Optional[str] = None) -> str:
-    """Return unified diff between base_ref and head_ref (best-effort)."""
-    try:
-        proc = subprocess.run(
-            ["git", "diff", "--unified=0", f"{base_ref}...{head_ref}"],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        if proc.returncode == 0:
-            return proc.stdout
-    except Exception:
-        pass
-    return ""
+    """An empty diff is valid. A failed comparison must stop the review."""
+    return subprocess.run(
+        ["git", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
+         "--unified=0", "--end-of-options", f"{base_ref}...{head_ref}", "--", "*.rs"],
+        cwd=cwd, capture_output=True, text=True, timeout=15, check=True,
+    ).stdout
 
 
 def _normalize_rel(target_path: str, finding_file: str) -> str:
-    clean = finding_file.replace("\\", "/").lstrip("./")
-    if target_path and os.path.isdir(target_path) and not os.path.isabs(target_path):
-        prefix = os.path.normpath(target_path).replace("\\", "/").lstrip("./")
-        if prefix and prefix != "." and not clean.startswith(prefix + "/"):
-            return f"{prefix}/{clean}"
-    if target_path and os.path.isfile(target_path) and not os.path.isabs(target_path):
-        return os.path.normpath(target_path).replace("\\", "/").lstrip("./")
-    return clean
+    clean = pathlib.Path(finding_file).as_posix()
+    if not target_path:
+        return clean
+    target = pathlib.Path(target_path)
+    try:
+        relative = target.absolute().relative_to(pathlib.Path.cwd())
+    except ValueError:
+        return clean
+    if target.is_file():
+        return relative.as_posix()
+    return (relative / clean).as_posix()
 
 
 def _read_source_for_finding(target_path: str, finding_file: str) -> str:
@@ -116,60 +139,17 @@ def build_pr_review_payload(
     grade = report.get("grade", "A+")
     findings = list(report.get("findings", []))
     threshold = {"none": 99, "critical": 4, "high": 3, "medium": 2}.get(fail_on.lower(), 3)
-    has_blocking = any(SEV_RANK.get(str(f.get("severity", "")).upper(), 0) >= threshold for f in findings)
-
-    event = "REQUEST_CHANGES" if has_blocking else "COMMENT"
-    status_badge = "❌ Action Required" if has_blocking else ("⚠️ Advisories" if findings else "✅ Clean Pass")
-
-    summary_lines = [
-        f"## 🛡️ SolGuard Studio v2.0 — Anchor Security Review ({status_badge})",
-        "",
-        f"- **Security Score:** `{score}/100` (Grade **{grade}**)",
-        f"- **Files Scanned:** `{len(report.get('files_scanned', []))}` | **LOC:** `{report.get('lines_scanned', 0)}`",
-        (
-            f"- **Findings:** `{len(findings)}` "
-            f"(🔴 CRITICAL: `{counts.get('CRITICAL', 0)}` | 🟠 HIGH: `{counts.get('HIGH', 0)}` | "
-            f"🟡 MEDIUM: `{counts.get('MEDIUM', 0)}` | 🔵 LOW: `{counts.get('LOW', 0)}`)"
-        ),
-        "",
-    ]
-
-    if findings:
-        summary_lines.extend(
-            [
-                "| Severity | Rule | Location | Issue |",
-                "|---|---|---|---|",
-            ]
-        )
-        for f in findings[:30]:
-            sev = str(f.get("severity", "MEDIUM")).upper()
-            rel = _normalize_rel(target_path, str(f.get("file") or report.get("filename") or "lib.rs"))
-            title = str(f.get("title", f.get("rule_id", ""))).replace("|", "\\|")
-            summary_lines.append(
-                f"| {SEV_EMOJI.get(sev, '⚪')} `{sev}` | `{f.get('rule_id')}` | `{rel}:{f.get('line', 1)}` | {title} |"
-            )
-    else:
-        summary_lines.append("Zero Anchor security vulnerabilities detected across scanned Rust files.")
-
-    summary_lines.extend(
-        [
-            "",
-            "<sub>Deterministic static analysis by <b>SolGuard Studio v2.0</b> · Zero external dependencies · Reproduce locally: <code>python3 solguard_cli.py scan programs --fix-preview</code></sub>",
-        ]
-    )
-
+    scoped = []
     inline_comments: List[Dict[str, Any]] = []
     source_cache: Dict[str, str] = {}
     for f in findings:
-        if len(inline_comments) >= max_inline_comments:
-            break
         raw_file = str(f.get("file") or report.get("filename") or "lib.rs")
         rel_path = _normalize_rel(target_path, raw_file)
         line_no = max(1, int(f.get("line") or 1))
 
         file_lines: Optional[Set[int]] = None
         if changed_lines is not None:
-            file_lines = changed_lines.get(rel_path) or changed_lines.get(raw_file)
+            file_lines = changed_lines.get(rel_path)
             if not file_lines:
                 continue
 
@@ -219,6 +199,9 @@ def build_pr_review_payload(
         ):
             continue
 
+        scoped.append(f)
+        if len(inline_comments) >= max_inline_comments:
+            continue
         attack = patch["attack_path"]
         sev = str(f.get("severity", "MEDIUM")).upper()
 
@@ -280,6 +263,76 @@ def build_pr_review_payload(
             comment_obj["start_side"] = "RIGHT"
         inline_comments.append(comment_obj)
 
+    # Apply the same diff filter to severity decisions and suggestions. The
+    # comment limit is purely presentational and must never hide a blocker.
+    warnings = review_warnings(report)
+    suppressed = report.get("sol003_suppressed", 0)
+    locations = report.get("sol003_suppressed_locations", [])
+    scoped_suppressed = suppressed
+    missing_locations = changed_lines is not None and len(locations) != suppressed
+    if changed_lines is not None and suppressed:
+        scoped_suppressed = sum(
+            loc["line"] in changed_lines.get(_normalize_rel(target_path, loc["file"]), set())
+            for loc in locations
+        )
+    changed_blocker = (bool(scoped_suppressed) and fail_on != "none") or any(
+        SEV_RANK.get(str(f.get("severity", "")).upper(), 0) >= threshold for f in scoped
+    )
+    has_blocking = changed_blocker or ((scan_incomplete(report) or missing_locations) and fail_on != "none")
+    event = "REQUEST_CHANGES" if changed_blocker else "COMMENT"
+    if has_blocking:
+        status_badge = "❌ Action Required"
+    elif warnings:
+        status_badge = "⚠️ Review required"
+    elif findings:
+        status_badge = "⚠️ Advisories" if scoped else "No findings on changed lines"
+    else:
+        status_badge = "✅ Clean Pass"
+
+    summary_lines = [
+        f"## 🛡️ SolGuard Studio v2.0 — Anchor Security Review ({status_badge})",
+        "",
+        "- **Status:** REVIEW" if warnings else f"- **Security Score:** `{score}/100` (Grade **{grade}**)",
+        f"- **Files Scanned:** `{len(report.get('files_scanned', []))}` | **LOC:** `{report.get('lines_scanned', 0)}`",
+        (
+            f"- **Full scan findings:** `{len(findings)}` "
+            f"(🔴 CRITICAL: `{counts.get('CRITICAL', 0)}` | 🟠 HIGH: `{counts.get('HIGH', 0)}` | "
+            f"🟡 MEDIUM: `{counts.get('MEDIUM', 0)}` | 🔵 LOW: `{counts.get('LOW', 0)}`)"
+        ),
+        "",
+    ]
+
+    summary_lines.extend(f"> {notice}" for notice in warnings)
+    if changed_lines is not None:
+        summary_lines.append(f"**Findings on changed lines:** {len(scoped)} · "
+                             f"**Outside the diff:** {len(findings) - len(scoped)}")
+        if suppressed:
+            summary_lines.append("**Suppressed locations unavailable.**" if missing_locations else
+                                 f"**Suppressed on changed lines:** {scoped_suppressed}")
+    if scoped:
+        summary_lines.extend(
+            [
+                "| Severity | Rule | Location | Issue |",
+                "|---|---|---|---|",
+            ]
+        )
+        for f in scoped[:30]:
+            sev = str(f.get("severity", "MEDIUM")).upper()
+            rel = _normalize_rel(target_path, str(f.get("file") or report.get("filename") or "lib.rs"))
+            title = str(f.get("title", f.get("rule_id", ""))).replace("|", "\\|")
+            summary_lines.append(
+                f"| {SEV_EMOJI.get(sev, '⚪')} `{sev}` | `{f.get('rule_id')}` | `{rel}:{f.get('line', 1)}` | {title} |"
+            )
+    elif not warnings and not findings:
+        summary_lines.append("Zero Anchor security vulnerabilities detected across scanned Rust files.")
+
+    summary_lines.extend(
+        [
+            "",
+            "<sub>Deterministic static analysis by <b>SolGuard Studio v2.0</b> · Zero external dependencies · Reproduce the CI scan with <code>python3 solguard_cli.py scan . --ci-scope --fix-preview</code></sub>",
+        ]
+    )
+
     return {
         "event": event,
         "body": "\n".join(summary_lines),
@@ -289,6 +342,9 @@ def build_pr_review_payload(
             "security_score": score,
             "grade": grade,
             "total_findings": len(findings),
+            "scoped_findings": len(scoped),
+            "sol003_suppressed": suppressed,
+            "scoped_sol003_suppressed": scoped_suppressed,
             "inline_comments_count": len(inline_comments),
             "has_blocking": has_blocking,
             "fail_on": fail_on,
@@ -328,6 +384,34 @@ def post_pr_review(
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
+def _valid_review_report(report: Any) -> bool:
+    """Do not publish a verdict from an error payload or inconsistent source locations."""
+    if not isinstance(report, dict) or report.get("ok", True) is not True or report.get("error"):
+        return False
+    files = report.get("files_scanned")
+    findings = report.get("findings")
+    locations = report.get("sol003_suppressed_locations", [])
+    suppressed = report.get("sol003_suppressed", 0)
+    if (not isinstance(files, list) or not files or not isinstance(findings, list)
+            or report.get("total_findings") != len(findings)
+            or type(suppressed) is not int or suppressed < 0
+            or not isinstance(locations, list) or (locations and len(locations) != suppressed)):
+        return False
+    if any(not isinstance(name, str) or not name or pathlib.Path(name).is_absolute()
+           or ".." in pathlib.Path(name).parts for name in files):
+        return False
+    counts = dict.fromkeys(SEV_RANK, 0)
+    for item in findings + locations:
+        if (not isinstance(item, dict) or item.get("file") not in files
+                or type(item.get("line")) is not int or item["line"] < 1):
+            return False
+    for finding in findings:
+        if not finding.get("rule_id") or finding.get("severity") not in tuple(counts):
+            return False
+        counts[finding["severity"]] += 1
+    return report.get("counts") == counts
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="SolGuard GitHub PR Inline Comment & Review Bot.")
     parser.add_argument("target", nargs="?", default=".", help="Path to Anchor file or directory to scan.")
@@ -346,30 +430,51 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("-o", "--output", default=None, help="Write JSON payload to file.")
     args = parser.parse_args(argv)
 
+    if args.post and not args.dry_run and not (args.base_ref or args.diff_file):
+        parser.error("--post requires --base-ref or --diff-file to scope the review")
     if args.report_json:
-        report = json.loads(pathlib.Path(args.report_json).read_text(encoding="utf-8"))
+        try:
+            report = json.loads(pathlib.Path(args.report_json).read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            print(f"Error reading SolGuard report: {exc}", file=sys.stderr)
+            return 2
     else:
         if not os.path.exists(args.target):
             print(f"Error: target path not found: {args.target}", file=sys.stderr)
             return 2
+        sources = args.target
+        source_root = None
+        if args.base_ref:
+            try:
+                sources = ci_sources(args.target)
+            except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+                print(f"Error selecting PR sources: {exc}", file=sys.stderr)
+                return 2
+            path = pathlib.Path(args.target).absolute()
+            source_root = str(path.parent if path.is_file() else path)
         use_rust = args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin() is not None)
         if use_rust:
             if not find_rust_engine_bin():
                 print("Error: compiled solguard-ast binary not found (pass --engine python).", file=sys.stderr)
                 return 2
-            report = audit_with_rust_engine(args.target, fmt="json")
+            report = audit_with_rust_engine(sources, fmt="json", source_root=source_root)
             report.setdefault("engine", "solguard-ast-rust-syn-2.0")
         else:
-            report = audit_anchor_project(args.target)
+            report = audit_anchor_project(sources, source_root=source_root)
             report.setdefault("engine", "python-stdlib")
 
-    changed_lines: Optional[Dict[str, Set[int]]] = None
-    if args.diff_file:
-        changed_lines = parse_unified_diff_lines(pathlib.Path(args.diff_file).read_text(encoding="utf-8", errors="replace"))
-    elif args.base_ref:
-        diff_txt = get_git_diff(base_ref=args.base_ref)
-        if diff_txt.strip():
-            changed_lines = parse_unified_diff_lines(diff_txt)
+    if not _valid_review_report(report):
+        print("Error: invalid or incomplete SolGuard report.", file=sys.stderr)
+        return 2
+    changed_lines = None
+    try:
+        if args.diff_file:
+            changed_lines = parse_unified_diff_lines(pathlib.Path(args.diff_file).read_text(encoding="utf-8"))
+        elif args.base_ref:
+            changed_lines = parse_unified_diff_lines(get_git_diff(base_ref=args.base_ref))
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        print(f"Error reading PR diff: {exc}", file=sys.stderr)
+        return 2
 
     payload = build_pr_review_payload(
         report,
@@ -386,7 +491,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         token = os.environ.get("GITHUB_TOKEN", "").strip()
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
         pr_raw = os.environ.get("PR_NUMBER", "").strip()
-        commit_id = os.environ.get("GITHUB_SHA", "").strip() or None
+        commit_id = os.environ.get("PR_HEAD_SHA") or os.environ.get("GITHUB_SHA") or None
         if not (token and repo and pr_raw.isdigit()):
             print("Error: --post requires GITHUB_TOKEN, GITHUB_REPOSITORY, and numeric PR_NUMBER.", file=sys.stderr)
             return 2

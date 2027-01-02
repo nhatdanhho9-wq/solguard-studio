@@ -1,6 +1,6 @@
 use crate::model::{
     AccountFieldNode, AccountGraph, AccountStructNode, AttackPath, AuditReport, ConstraintEdge,
-    Finding, InstructionNode, Severity,
+    Finding, InstructionNode, Severity, SuppressedLocation,
 };
 use crate::parser::{
     parse_rust_source, ParsedAccountAttr, ParsedAccountsStruct, ParsedField, ParsedFile,
@@ -1064,6 +1064,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
             },
             release_overflow_checks: false,
             sol003_suppressed: 0,
+            sol003_suppressed_locations: Vec::new(),
         };
     }
 
@@ -1074,7 +1075,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
 
     for (filename, source) in files {
         let pf = parse_rust_source(source, filename);
-        total_lines += pf.lines.len();
+        total_lines = total_lines.saturating_add(pf.lines.len());
         lines_by_file.insert(filename.clone(), pf.lines.clone());
         if let Some(ref w) = pf.parse_warning {
             parse_warnings.push(w.clone());
@@ -1119,7 +1120,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
     let mut seen_seeds: BTreeMap<String, Vec<(String, usize, String, String, bool, String)>> =
         BTreeMap::new();
     let mut findings: Vec<Finding> = Vec::new();
-    let mut sol003_suppressed: usize = 0;
+    let mut sol003_suppressed_locations = Vec::new();
 
     for pf in &parsed_files {
         let fname_file = &pf.filename;
@@ -1818,7 +1819,10 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                 if suppress_sol003.contains(fname_file.as_str()) {
                     // Release `overflow-checks = true` turns this wrap into a transaction abort.
                     sol003_lines.insert(ev.line);
-                    sol003_suppressed += 1;
+                    sol003_suppressed_locations.push(SuppressedLocation {
+                        file: fname_file.clone(),
+                        line: ev.line,
+                    });
                     continue;
                 }
                 sol003_lines.insert(ev.line);
@@ -2532,6 +2536,7 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
         parse_warnings,
         account_graph,
         release_overflow_checks: !suppress_sol003.is_empty(),
-        sol003_suppressed,
+        sol003_suppressed: sol003_suppressed_locations.len(),
+        sol003_suppressed_locations,
     }
 }

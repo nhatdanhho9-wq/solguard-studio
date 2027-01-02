@@ -1,8 +1,16 @@
 import * as vscode from "vscode";
-import { FindingsStore } from "./codeActions";
+import {
+  AuditStateStore,
+  evaluatePatchFreshness,
+  FindingsStore,
+  isSnapshotStale,
+} from "./codeActions";
 
 export class SolGuardHoverProvider implements vscode.HoverProvider {
-  constructor(private readonly store: FindingsStore) {}
+  constructor(
+    private readonly store: FindingsStore,
+    private readonly stateStore?: AuditStateStore
+  ) {}
 
   provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
     const findings = this.store.get(document.uri.fsPath) || [];
@@ -11,8 +19,20 @@ export class SolGuardHoverProvider implements vscode.HoverProvider {
       return undefined;
     }
 
+    const snapshot = this.stateStore?.get(document.uri.fsPath);
+    const docStale = isSnapshotStale(document, snapshot);
+    const patchStale = matching.some(
+      (f) => f.patch && !evaluatePatchFreshness(document, f.patch, snapshot).fresh
+    );
+
     const md = new vscode.MarkdownString();
     md.isTrusted = true;
+
+    if (docStale.stale || patchStale) {
+      md.appendMarkdown(
+        `> ⚠️ **Stale audit (document edited since last scan):** Save or run **SolGuard: Audit Active Anchor File** to refresh diagnostics and Quick Fixes.\n\n`
+      );
+    }
 
     for (const f of matching) {
       md.appendMarkdown(`### 🛡️ SolGuard \`${f.rule_id}\` (${f.severity}) — ${f.title}\n\n`);

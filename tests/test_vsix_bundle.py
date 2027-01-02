@@ -109,8 +109,106 @@ if (missing !== extensionDir) throw new Error('fallback ' + missing);
         self.assertIn("solguard.rustBin", props)
         self.assertIn("PATH", props["solguard.rustBin"]["description"])
         self.assertIn("~/.cargo/bin", props["solguard.rustBin"]["description"])
-        commands = {c["command"] for c in package["contributes"]["commands"]}
+        gpu_desc = props["solguard.gpuTriageUrl"]["description"]
+        self.assertIn("/api/gpu-triage", gpu_desc)
+        self.assertIn("confirmation", gpu_desc.lower())
+        commands = {c["command"]: c["title"] for c in package["contributes"]["commands"]}
         self.assertIn("solguard.selectEngine", commands)
+        self.assertIn("solguard.aiTriageFinding", commands)
+        self.assertNotIn("Local GPU", commands["solguard.aiTriageFinding"])
+
+    def test_vsix_blocks_stale_quickfix_and_classifies_remote_gpu_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            staging = pathlib.Path(temp)
+            with zipfile.ZipFile(VSIX) as archive:
+                archive.extractall(staging)
+            extension_dir = staging / "extension"
+            script = r"""
+const Module = require('module');
+const origLoad = Module._load;
+class Position { constructor(line, character) { this.line = line; this.character = character; } }
+class Range {
+  constructor(a, b, c, d) {
+    if (a instanceof Position && b instanceof Position) { this.start = a; this.end = b; }
+    else { this.start = new Position(a, b); this.end = new Position(c, d); }
+  }
+}
+class WorkspaceEdit { constructor() { this.edits = []; } replace(u, r, t) { this.edits.push({ u, r, t }); } }
+class CodeAction { constructor(title, kind) { this.title = title; this.kind = kind; } }
+const vscodeMock = {
+  CodeActionKind: { QuickFix: { value: 'quickfix' } },
+  Position, Range, WorkspaceEdit, CodeAction,
+  workspace: { getConfiguration: () => ({ get: (k, d) => k === 'gpuTriageUrl' ? 'https://solguard.dtmino.com/api/gpu-triage' : d }) },
+};
+Module._load = function (req) { return req === 'vscode' ? vscodeMock : origLoad.apply(this, arguments); };
+
+const { describeGpuTriageTarget } = require(process.argv[1]);
+const { evaluatePatchFreshness, SolGuardCodeActionProvider } = require(process.argv[2]);
+
+const remote = describeGpuTriageTarget('https://solguard.dtmino.com/api/gpu-triage');
+if (!remote.isRemote || !remote.isStudioProxy || remote.scopeCode !== 'full_file') {
+  throw new Error('bad remote classification: ' + JSON.stringify(remote));
+}
+if (remote.titlePrefix.includes('Local GPU') || remote.actionLabel.includes('Local GPU')) {
+  throw new Error('remote target still labeled Local GPU: ' + JSON.stringify(remote));
+}
+
+const origLines = ['fn f() {', '    vault.balance = vault.balance - amount;', '}'];
+const editedLines = ['fn f() {', '    vault.balance = vault.balance.saturating_sub(amount);', '}'];
+const makeDoc = (lines, version) => ({
+  uri: { fsPath: '/tmp/v.rs' },
+  version,
+  lineCount: lines.length,
+  lineAt: (i) => ({ lineNumber: i, text: lines[i], range: new Range(i, 0, i, lines[i].length) }),
+  getText: () => lines.join('\n'),
+});
+const patch = {
+  start_line: 2,
+  end_line: 2,
+  summary: 'Use checked_sub',
+  original_lines: [origLines[1]],
+  patched_lines: ['    vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;'],
+  confidence: 'high',
+};
+const snap = { version: 1, text: origLines.join('\n'), lineCount: 3, auditedAt: Date.now() };
+if (!evaluatePatchFreshness(makeDoc(origLines, 1), patch, snap).fresh) {
+  throw new Error('expected fresh patch');
+}
+if (evaluatePatchFreshness(makeDoc(editedLines, 2), patch, snap).fresh) {
+  throw new Error('expected stale patch on edited line');
+}
+if (evaluatePatchFreshness(makeDoc(origLines, 2), patch, snap).fresh) {
+  throw new Error('expected stale patch on version drift');
+}
+const prov = new SolGuardCodeActionProvider(
+  new Map([['/tmp/v.rs', [{ rule_id: 'SOL-003', line: 2, patch }]]]),
+  new Map([['/tmp/v.rs', snap]])
+);
+const staleActions = prov.provideCodeActions(makeDoc(editedLines, 2), new Range(1, 0, 1, 10), { diagnostics: [] });
+const qf = staleActions.find(a => a.title.includes('Quick Fix [SOL-003]'));
+if (!qf || !qf.disabled || qf.edit) {
+  throw new Error('stale Quick Fix must be disabled without edit: ' + JSON.stringify(qf));
+}
+const ai = staleActions.find(a => a.command && a.command.command === 'solguard.aiTriageFinding');
+if (!ai || ai.title.includes('Local GPU') || !ai.title.includes('solguard.dtmino.com') || !ai.title.includes('full file')) {
+  throw new Error('remote AI CodeAction must disclose destination and scope: ' + JSON.stringify(ai));
+}
+console.log('vsix-state-and-privacy-ok');
+"""
+            res = subprocess.run(
+                [
+                    "node",
+                    "-e",
+                    script,
+                    str(extension_dir / "out" / "scanner.js"),
+                    str(extension_dir / "out" / "codeActions.js"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("vsix-state-and-privacy-ok", res.stdout)
 
     def test_vsix_auto_discovers_rust_bin_without_clidir(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -401,7 +401,10 @@ fn main() {
             }
 
             if let Some(min_sev) = threshold {
-                if report
+                if report.files_scanned.is_empty()
+                    || !report.parse_warnings.is_empty()
+                    || report.sol003_suppressed > 0
+                    || report
                     .findings
                     .iter()
                     .any(|f| f.severity.rank() >= min_sev.rank())

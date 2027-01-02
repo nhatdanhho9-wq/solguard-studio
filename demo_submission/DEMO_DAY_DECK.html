@@ -786,7 +786,7 @@
             </tr>
             <tr>
               <td>cargo clippy</td><td class="num">0/92</td>
-              <td>Blocked</td><td>Blocked</td><td>Blocked</td>
+              <td class="num">Blocked</td><td class="num">Blocked</td><td class="num">Blocked</td>
               <td>Requires a buildable Cargo project. Standalone cases cannot compile.</td>
             </tr>
           </tbody>
@@ -819,11 +819,11 @@
           </thead>
           <tbody>
             <tr><td><code>paxosglobal/solana-programs</code> (<code>90325c53</code>)</td><td>Stablecoin</td><td class="num">13</td><td class="num">624</td><td class="num">0 (154 ms)</td><td class="num"><strong>0 (13 ms)</strong></td><td><span class="badge">Clean 0 FP</span></td></tr>
-            <tr><td><code>midas-apps/contracts-solana</code> (<code>8a6c3943</code>)</td><td>RWA Vault</td><td class="num">85</td><td class="num">6,970</td><td class="num">3 (1.33s)</td><td class="num"><strong>3 (93 ms)</strong></td><td>Two Token-2022 advisories. <code>SOL-003</code> cleared by release overflow-checks</td></tr>
+            <tr><td><code>midas-apps/contracts-solana</code> (<code>8a6c3943</code>)</td><td>RWA Vault</td><td class="num">85</td><td class="num">6,970</td><td class="num">3 (1.33s)</td><td class="num"><strong>3 (93 ms)</strong></td><td>Two Token-2022 advisories. <code>SOL-003</code> suppressed by release overflow-checks (panics on wrap)</td></tr>
             <tr><td><code>Squads-Protocol/v4</code> (<code>8c41b259</code>)</td><td>Multisig</td><td class="num">41</td><td class="num">5,792</td><td class="num">9 (922 ms)</td><td class="num"><strong>8 (104 ms)</strong></td><td>Intentional multisig CPI + stored bump CU opt</td></tr>
             <tr><td><code>jito-foundation/restaking</code> (<code>3ca67182</code>)</td><td>Restaking</td><td class="num">26</td><td class="num">1,717</td><td class="num">2 (332 ms)</td><td class="num"><strong>2 (47 ms)</strong></td><td>Native Shank non-Anchor <code>invoke_signed</code></td></tr>
-            <tr><td><code>marinade-finance/liquid-staking-program</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks cleared 38/84 (Python/Rust) <code>SOL-003</code> findings. PDA authorities remain.</td></tr>
-            <tr><td><code>raydium-io/raydium-clmm</code> (<code>7eb1844e</code>)</td><td>CLMM DEX</td><td class="num">70</td><td class="num">27,676</td><td class="num">23 (10.63s)</td><td class="num"><strong>28 (329 ms)</strong></td><td>Release overflow-checks cleared 39/15 (Python/Rust) <code>SOL-003</code></td></tr>
+            <tr><td><code>marinade-finance/liquid-staking-program</code> (<code>ee498aa5</code>)</td><td>LST (mSOL)</td><td class="num">52</td><td class="num">7,896</td><td class="num">44 (1.39s)</td><td class="num"><strong>56 (111 ms)</strong></td><td>Release overflow-checks suppressed 38/84 (Python/Rust) <code>SOL-003</code> findings (panics on wrap). PDA authorities remain.</td></tr>
+            <tr><td><code>raydium-io/raydium-clmm</code> (<code>7eb1844e</code>)</td><td>CLMM DEX</td><td class="num">70</td><td class="num">27,676</td><td class="num">23 (10.63s)</td><td class="num"><strong>28 (329 ms)</strong></td><td>Release overflow-checks suppressed 39/15 (Python/Rust) <code>SOL-003</code> (panics on wrap)</td></tr>
             <tr><td><code>orca-so/whirlpools</code> (<code>044d0828</code>)</td><td>CLMM AMM</td><td class="num">171</td><td class="num">53,070</td><td class="num">221 (29.7s)</td><td class="num"><strong>160 (469 ms)</strong></td><td>Python fell from 284 to 221 findings after filtering <code>#[error_code]</code> variants and pinned CPI calls. Rust reported 160 in a separate run.</td></tr>
             <tr><td><code>drift-labs/protocol-v2</code> (faucet / full)</td><td>Perp DEX</td><td class="num">1 / 187</td><td class="num">143 / 152.9k</td><td class="num">6 (84 ms)</td><td class="num"><strong>4 (9 ms) / 118 (1.36s)</strong></td><td>Full 152,968 LOC monorepo audited in 1.36s (19 <code>SOL-003</code>, no release flag)</td></tr>
           </tbody>
@@ -843,7 +843,7 @@
       <div class="grid-3">
         <div class="card">
           <h3>In VS Code</h3>
-          <p>Install Python 3.11+ for the bundled Python engine. For Rust, Auto mode finds <code>solguard-ast</code> on PATH, in ~/.cargo/bin, or in the workspace. <strong>Ready</strong> means the extension is loaded. Check <strong>Problems</strong> for diagnostics on open and save, including the active file at startup.</p>
+          <p>Install Python 3.11+ for the bundled Python engine. For Rust, Auto mode finds <code>solguard-ast</code> on PATH, in ~/.cargo/bin, ~/.local/bin, or in the workspace. <strong>Ready</strong> means the extension is loaded. Check <strong>Problems</strong> for diagnostics on open and save, including the active file at startup.</p>
         </div>
         <div class="card">
           <h3>On GitHub</h3>
@@ -917,7 +917,7 @@
         </div>
         <button type="button" class="top-btn" id="copyCommand" aria-live="polite">Copy command</button>
         <div class="cmd-strip" id="quickCommand"><span>git clone https://github.com/</span><wbr><span>nhatdanhho9-wq/</span><wbr><span>solguard-studio.git</span> <span>&amp;&amp; cd solguard-studio</span> <span>&amp;&amp; python3 solguard_cli.py</span> <span>scan benchmark/cases/</span><wbr><span>solguard_extended</span> <span>--fix-preview</span></div>
-        <p>The optional full gate, <code>bash verify.sh</code>, needs those tools. Chrome also works. Rust <code>syn 2.0</code> stays optional when <code>solguard-ast</code> is already on PATH. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#install-free-quickstart">Quickstart ↗</a></p>
+        <p>The optional full gate, <code>bash verify.sh</code>, needs those tools. Chrome also works. Installing Rust/Cargo is optional when using Python alone or when <code>solguard-ast</code> is already on PATH. <a href="https://github.com/nhatdanhho9-wq/solguard-studio#install-free-quickstart">Quickstart ↗</a></p>
       </div>
     </div>
   </section>

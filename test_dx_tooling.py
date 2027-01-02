@@ -390,8 +390,11 @@ class TestPreCommitAndVsix(unittest.TestCase):
                     text=True,
                     env=dict(os.environ, SOLGUARD_ENGINE=eng),
                 )
-                self.assertEqual(r_ovf.returncode, 0, f"{eng}: {r_ovf.stdout + r_ovf.stderr}")
-                self.assertIn(f"[SolGuard:{eng}] PASS", r_ovf.stdout)
+                self.assertEqual(r_ovf.returncode, 1, f"{eng}: {r_ovf.stdout + r_ovf.stderr}")
+                self.assertIn(f"[SolGuard:{eng}] REVIEW", r_ovf.stdout)
+                self.assertIn("SOL-003 suppressed: 1", r_ovf.stdout)
+                self.assertIn("panic", r_ovf.stdout)
+                self.assertNotIn("PASS", r_ovf.stdout)
 
     def test_install_pre_commit_in_temp_git_repo(self) -> None:
         installer = ROOT / "scripts" / "install-pre-commit.sh"

@@ -1,15 +1,15 @@
 {
-  "utc": "2027-01-02T04:31:36.274318+00:00",
+  "utc": "2027-01-02T06:16:29.203635+00:00",
   "vscode": "1.151.1",
   "version": "2.0.0",
   "engine": "python",
-  "vsix_sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c",
+  "vsix_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
   "installed": {
-    "extension/auditor.py": "009ae0dcf88940231f9048de6899b73e6cd8733bc959fe15457c58388226c971",
-    "extension/out/codeActions.js": "bcc87ddf63217feda8ed3a7725793c9b302f4033a23675ff4a5d81849f047ccb",
-    "extension/out/extension.js": "291a66077f7b8f402769b0a86ef659171bbdcd2522c927c8df648d67736e8776",
-    "extension/out/hover.js": "3550a3bf2d2e8e500a196c262309f204ed48724656ebc8d9fd82cfd05481b723",
-    "extension/out/scanner.js": "a612f9f8ba2f655b22293775b90226c523e6e6bee22c485003ce6cb25b261a58",
+    "extension/auditor.py": "d313217ba9dbb2e6358d82f5d1b391f4098e5b2b1b116c5bbca0572d3799fcce",
+    "extension/out/codeActions.js": "db67799cb93e7c0699b454572120ae62fde7855813e70461b3647be417f1b23e",
+    "extension/out/extension.js": "71447f9a6ca933b71f6762c559480f951c5cc9627b8cb0e2e5b32cb2ce89e519",
+    "extension/out/hover.js": "5ddc89d1a8b1958fd8563a9f4c38a99b256eddcfdfa157dcea0469f358326ee4",
+    "extension/out/scanner.js": "69bb295a73302cc2afc07463287a5b680cef8fa55e30bddacbcebc264d15d3a8",
     "extension/patch_suggester.py": "aeb89621340d5bd7b6154b9db0e34f20e8650841d60bf18cb8a84a0fd386c6b7",
     "extension/rust_ast.py": "a79515888f45956c049f9997277a89a5f9617aed32a66bdd5b7f16d2a99fecd1",
     "extension/rust_engine_bridge.py": "055e19fbd9de4e1fe65931ba35e14e2571594784e11131f3087a20a3adecbd23"
@@ -35,14 +35,14 @@
     }
   ],
   "screenshots": {
-    "vscode-ready-1440x900.png": "c66e1013ecd55e7ffa5d9172f1b158c4335e07b34be121370d28d8389c313cd8",
+    "vscode-ready-1440x900.png": "d48a4e40d8822a44c41df49e2cf56b7a9a04006d8002759689a57719223bee57",
     "vscode-installed-1440x900.png": "0cb94895268d5e47b42908e38c12380e945643ef1f092c3a140786a9a3182c27",
-    "vscode-hover-1440x900.png": "31b6b3344d292aac4ef536ef8e3dc277399c565d4c9c472a44abf766e633dc14",
-    "vscode-quick-fix-1440x900.png": "d9ff878a5d7dfd0c48849d2a142ffe801f6b54e56186a8642562bceed33b6199",
+    "vscode-hover-1440x900.png": "03ae0864363aaee325d3077e27db6459e4099768a9b99411d8bfaa93e854cc7c",
+    "vscode-quick-fix-1440x900.png": "b37b6d9a54277648f7abd12aab9278b811b0c397fdc6908d8625f458e7821384",
     "vscode-fixed-1440x900.png": "e30ebaffe87558e443cf1678b22c30a65a64ceca41d7b73118f90c387a3d1be3"
   },
   "preview_diff": {
-    "utc": "2027-01-02T04:31:36.274318+00:00",
+    "utc": "2027-01-02T06:16:29.203635+00:00",
     "rule_id": "SOL-003",
     "file": "vulnerable_vault.rs",
     "line": 14,
@@ -56,27 +56,29 @@
   "gpu_triage": {
     "triage_verdict": "TRUE_POSITIVE",
     "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
-    "latency_ms": 9306.9,
+    "latency_ms": 8864.2,
     "cost_usd": 0.0,
     "deterministic_engine_untouched": true,
-    "response_sha256": "b2fbbb8142e20f6d7eb4da7aa4a427d84cc2b2d7057e8fa69bb99538262ef45f",
+    "response_sha256": "e8fcb751e043131dc18c967076eb85a15c3cb1bb1d44ae31e8878d28030c3c45",
     "rendered_in_webview": true,
     "rust_block": "vault.balance = vault.balance.checked_sub(amount).ok_or(anchor_lang::prelude::ProgramError::ArithmeticOverflow)?;",
-    "utc": "2027-01-02T04:31:36.274318+00:00",
+    "destination_disclosed": true,
+    "data_scope": "full_file",
+    "utc": "2027-01-02T06:16:29.203635+00:00",
     "status": "verified",
     "verified": true,
     "gpu_name": "NVIDIA GeForce RTX 3060",
     "rule_id": "SOL-003",
     "file": "vulnerable_vault.rs",
     "line": 14,
-    "vsix_sha256": "66f88c7edc5cc3bf4821b8c15fd57c5f163376ac77c11c82f00233297cf80a1c",
+    "vsix_sha256": "bb3de2991d4cac9e560230a5a1233192150a2ad26eb74ed939f41c53ff11824f",
     "screenshots": {
-      "vscode-gpu-1440x900.png": "73753f90062e6b6ade7b31a636c936bbc518f56b1bd5664d04c3ba6e2c788020"
+      "vscode-gpu-1440x900.png": "1bd48bf462652b5618272a80b240f1082ce010fc2817039426a67d3f8e7b03db"
     }
   },
   "close_vault": {
     "screenshots": {
-      "vscode-authority-1440x900.png": "c8bb660cc2b5be89aab7bafa7ceb8f48c346638cb9686b9de58f7b8880324288",
+      "vscode-authority-1440x900.png": "d9b7c70712fbe750e86050beeeb282db7f7c94d04d945cf513ea835b9fc60d13",
       "vscode-close-1440x900.png": "382979ddd2d86687a9f10859e121cdf46f25cb7c4642265d0e063292913f392a"
     },
     "diagnostics_after": 11,
@@ -97,5 +99,5 @@
       }
     ]
   },
-  "vsix_bytes": 67469
+  "vsix_bytes": 74530
 }

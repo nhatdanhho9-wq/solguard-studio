@@ -34,42 +34,144 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SolGuardCodeActionProvider = void 0;
+exports.isSnapshotStale = isSnapshotStale;
+exports.evaluatePatchFreshness = evaluatePatchFreshness;
 const vscode = __importStar(require("vscode"));
+const scanner_1 = require("./scanner");
+function isSnapshotStale(document, snapshot) {
+    if (!snapshot) {
+        return { stale: false };
+    }
+    if (snapshot.version !== undefined &&
+        document.version !== undefined &&
+        document.version !== snapshot.version) {
+        return {
+            stale: true,
+            reason: "Document changed since the last SolGuard audit. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+        };
+    }
+    if (typeof document.getText === "function" && document.getText() !== snapshot.text) {
+        return {
+            stale: true,
+            reason: "Document has unsaved edits since the last SolGuard audit. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+        };
+    }
+    return { stale: false };
+}
+function evaluatePatchFreshness(document, patch, snapshot) {
+    const docState = isSnapshotStale(document, snapshot);
+    const startLine0 = patch.start_line - 1;
+    const endLine0 = patch.end_line - 1;
+    const expectedCount = endLine0 - startLine0 + 1;
+    if (!Number.isInteger(patch.start_line) ||
+        !Number.isInteger(patch.end_line) ||
+        startLine0 < 0 ||
+        endLine0 < startLine0 ||
+        endLine0 >= document.lineCount) {
+        return {
+            fresh: false,
+            documentStale: docState.stale,
+            linesMatch: false,
+            reason: docState.reason ||
+                "Patch line range no longer fits the current document. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+        };
+    }
+    if (!Array.isArray(patch.original_lines) || patch.original_lines.length !== expectedCount) {
+        return {
+            fresh: false,
+            documentStale: docState.stale,
+            linesMatch: false,
+            reason: docState.reason ||
+                "Patch is missing original_lines verification context. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+        };
+    }
+    for (let offset = 0; offset < patch.original_lines.length; offset += 1) {
+        const actualLine = document.lineAt(startLine0 + offset).text.replace(/\r$/, "");
+        const expectedLine = String(patch.original_lines[offset]).replace(/\r$/, "");
+        if (actualLine !== expectedLine) {
+            return {
+                fresh: false,
+                documentStale: docState.stale,
+                linesMatch: false,
+                reason: docState.reason ||
+                    "Target lines changed since the last SolGuard audit. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+            };
+        }
+    }
+    if (docState.stale) {
+        return {
+            fresh: false,
+            documentStale: true,
+            linesMatch: true,
+            reason: docState.reason,
+        };
+    }
+    return { fresh: true, documentStale: false, linesMatch: true };
+}
 class SolGuardCodeActionProvider {
     store;
+    stateStore;
+    getGpuTriageUrl;
     static providedCodeActionKinds = [vscode.CodeActionKind.QuickFix];
-    constructor(store) {
+    constructor(store, stateStore, getGpuTriageUrl) {
         this.store = store;
+        this.stateStore = stateStore;
+        this.getGpuTriageUrl = getGpuTriageUrl;
     }
     provideCodeActions(document, range, context) {
         const findings = this.store.get(document.uri.fsPath) || [];
         if (!findings.length) {
             return [];
         }
+        const snapshot = this.stateStore?.get(document.uri.fsPath);
+        const configuredGpuUrl = this.getGpuTriageUrl
+            ? this.getGpuTriageUrl()
+            : vscode.workspace?.getConfiguration?.("solguard")?.get("gpuTriageUrl", "http://127.0.0.1:8100") ??
+                "http://127.0.0.1:8100";
+        const gpuTarget = (0, scanner_1.describeGpuTriageTarget)(configuredGpuUrl);
         // A selection ending at column zero excludes the next line.
         const endLine = range.end.line > range.start.line && range.end.character === 0
-            ? range.end.line - 1 : range.end.line;
+            ? range.end.line - 1
+            : range.end.line;
         const actions = [];
+        let stalePatchDetected = false;
         for (const finding of findings) {
             const findingLine0 = Math.max(0, finding.line - 1);
             if (findingLine0 < range.start.line || findingLine0 > endLine) {
                 continue;
             }
+            const matchingDiagnostics = context.diagnostics.filter((d) => {
+                const code = typeof d.code === "object" && d.code !== null
+                    ? String(d.code.value)
+                    : String(d.code || "");
+                return code === finding.rule_id && d.range.start.line === findingLine0;
+            });
             const patch = finding.patch;
             if (patch && patch.patched_lines.length > 0) {
-                const startLine0 = Math.max(0, Math.min(document.lineCount - 1, patch.start_line - 1));
-                const endLine0 = Math.max(startLine0, Math.min(document.lineCount - 1, patch.end_line - 1));
-                const replaceRange = new vscode.Range(document.lineAt(startLine0).range.start, document.lineAt(endLine0).range.end);
-                const quickFix = new vscode.CodeAction(`SolGuard Quick Fix [${finding.rule_id}]: ${patch.summary}`, vscode.CodeActionKind.QuickFix);
-                const edit = new vscode.WorkspaceEdit();
-                edit.replace(document.uri, replaceRange, patch.patched_lines.join("\n"));
-                quickFix.edit = edit;
-                quickFix.isPreferred = patch.confidence === "high";
-                quickFix.diagnostics = context.diagnostics.filter((d) => {
-                    const code = typeof d.code === "object" && d.code !== null ? String(d.code.value) : String(d.code || "");
-                    return code === finding.rule_id && d.range.start.line === findingLine0;
-                });
-                actions.push(quickFix);
+                const freshness = evaluatePatchFreshness(document, patch, snapshot);
+                if (freshness.fresh) {
+                    const startLine0 = patch.start_line - 1;
+                    const endLine0 = patch.end_line - 1;
+                    const replaceRange = new vscode.Range(document.lineAt(startLine0).range.start, document.lineAt(endLine0).range.end);
+                    const quickFix = new vscode.CodeAction(`SolGuard Quick Fix [${finding.rule_id}]: ${patch.summary}`, vscode.CodeActionKind.QuickFix);
+                    const edit = new vscode.WorkspaceEdit();
+                    edit.replace(document.uri, replaceRange, patch.patched_lines.join("\n"));
+                    quickFix.edit = edit;
+                    quickFix.isPreferred = patch.confidence === "high";
+                    quickFix.diagnostics = matchingDiagnostics;
+                    actions.push(quickFix);
+                }
+                else {
+                    stalePatchDetected = true;
+                    const staleQuickFix = new vscode.CodeAction(`SolGuard Quick Fix [${finding.rule_id}] (Stale — Re-audit Required): ${patch.summary}`, vscode.CodeActionKind.QuickFix);
+                    staleQuickFix.disabled = {
+                        reason: freshness.reason ||
+                            "Document changed since the last SolGuard audit. Save or run SolGuard: Audit Active Anchor File to refresh Quick Fixes.",
+                    };
+                    staleQuickFix.isPreferred = false;
+                    staleQuickFix.diagnostics = matchingDiagnostics;
+                    actions.push(staleQuickFix);
+                }
                 const diffAction = new vscode.CodeAction(`SolGuard: Preview Unified Diff [${finding.rule_id}]`, vscode.CodeActionKind.QuickFix);
                 diffAction.command = {
                     title: "Preview Unified Diff",
@@ -78,13 +180,21 @@ class SolGuardCodeActionProvider {
                 };
                 actions.push(diffAction);
             }
-            const aiAction = new vscode.CodeAction(`SolGuard: Local GPU AI Triage [${finding.rule_id}] ($0)`, vscode.CodeActionKind.QuickFix);
+            const aiAction = new vscode.CodeAction(`SolGuard: ${gpuTarget.actionLabel} [${finding.rule_id}] → ${gpuTarget.hostLabel} (${gpuTarget.scopeShort})`, vscode.CodeActionKind.QuickFix);
             aiAction.command = {
-                title: "Local GPU AI Triage",
+                title: gpuTarget.actionLabel,
                 command: "solguard.aiTriageFinding",
                 arguments: [finding, document.uri.fsPath],
             };
             actions.push(aiAction);
+        }
+        if (stalePatchDetected) {
+            const reauditAction = new vscode.CodeAction("SolGuard: Re-audit Active Anchor File (Refresh Stale Quick Fixes)", vscode.CodeActionKind.QuickFix);
+            reauditAction.command = {
+                title: "Re-audit Active Anchor File",
+                command: "solguard.auditActiveFile",
+            };
+            actions.push(reauditAction);
         }
         return actions;
     }

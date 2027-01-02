@@ -159,11 +159,15 @@ def _collect_rust_files(
         else:
             raise FileNotFoundError(f"Subdirectory '{subdir}' not found in repository.")
 
-    def _walk(skip_tests: bool) -> Tuple[List[Dict[str, str]], bool, int]:
+    def _walk(skip_tests: bool) -> Tuple[List[Dict[str, str]], List[str], int]:
         files: List[Dict[str, str]] = []
         total_bytes = 0
-        truncated = False
-        for dirpath, dirnames, filenames in os.walk(scan_root):
+        warnings: set[str] = set()
+
+        def unreadable(_error: OSError) -> None:
+            warnings.add("Some paths could not be read.")
+
+        for dirpath, dirnames, filenames in os.walk(scan_root, onerror=unreadable):
             dirnames[:] = sorted(
                 d
                 for d in dirnames
@@ -178,36 +182,38 @@ def _collect_rust_files(
                     continue
                 full = pathlib.Path(dirpath) / fn
                 if full.is_symlink():
+                    warnings.add("Rust symlinks were skipped.")
                     continue
+                if len(files) >= MAX_RS_FILES:
+                    warnings.add(f"Reached the {MAX_RS_FILES}-file limit.")
+                    return files, sorted(warnings), total_bytes
                 try:
-                    st = full.stat()
-                except OSError:
-                    continue
-                if st.st_size > 512 * 1024:
-                    continue
-                if len(files) >= MAX_RS_FILES or (total_bytes + st.st_size) > MAX_TOTAL_BYTES:
-                    truncated = True
-                    break
-                try:
-                    src = full.read_text(encoding="utf-8", errors="replace")
-                except OSError:
+                    size = full.stat().st_size
+                    if size > 512 * 1024:
+                        warnings.add("Skipped files larger than 512 KiB.")
+                        continue
+                    if total_bytes + size > MAX_TOTAL_BYTES:
+                        warnings.add("The next file would exceed the 6 MiB limit.")
+                        return files, sorted(warnings), total_bytes
+                    src = full.read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    warnings.add("Some Rust files could not be read as UTF-8.")
                     continue
                 rel = full.relative_to(repo_real).as_posix()
                 files.append({"filename": rel, "source": src})
-                total_bytes += st.st_size
-            if truncated:
-                break
-        return files, truncated, total_bytes
+                total_bytes += size
+        return files, sorted(warnings), total_bytes
 
-    files, truncated, total_bytes = _walk(skip_tests=not include_tests)
-    if not files and not include_tests:
-        files, truncated, total_bytes = _walk(skip_tests=False)
+    files, warnings, total_bytes = _walk(skip_tests=not include_tests)
+    if not files and not include_tests and not warnings:
+        files, warnings, total_bytes = _walk(skip_tests=False)
 
     meta = {
         "effective_subdir": subdir or ".",
         "files_collected": len(files),
         "bytes_collected": total_bytes,
-        "truncated": truncated,
+        "truncated": bool(warnings),
+        "scope_warnings": warnings,
     }
     return files, meta
 
@@ -413,6 +419,8 @@ def audit_github_repo(
         except (ValueError, FileNotFoundError) as exc:
             return {"ok": False, "error": str(exc)}
 
+        if not files and collect_meta["truncated"]:
+            return {"ok": False, "error": "No files audited. " + " ".join(collect_meta["scope_warnings"])}
         if not files:
             return {
                 "ok": False,
@@ -457,6 +465,7 @@ def audit_github_repo(
                 "commit_short": commit_sha[:12] if commit_sha else "",
                 "subdir": collect_meta["effective_subdir"],
                 "truncated": collect_meta["truncated"],
+                "scope_warnings": collect_meta["scope_warnings"],
             },
             "engine": engine_used,
             "engine_used": engine_used,

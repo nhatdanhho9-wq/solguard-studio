@@ -191,11 +191,63 @@ class StudioUX(unittest.TestCase):
                 page.click("#tabBtnTests")
                 vsix = page.locator("#panel-tests .card").first
                 expect(vsix).to_contain_text("Auto mode detects")
+                expect(vsix).to_contain_text("~/.local/bin")
+                expect(vsix).to_contain_text("Extensions → … → Install from VSIX")
+                expect(vsix).to_contain_text("~/Downloads/solguard-vscode-2.0.0.vsix")
+                expect(vsix).to_contain_text("vscode-extension/solguard-vscode-2.0.0.vsix")
                 expect(vsix).to_contain_text("solguard.rustBin")
                 first = page.locator("#pythonTrial")
                 expect(first).to_have_text("python3 solguard_cli.py rules")
                 self.assertLess(first.bounding_box()["y"], page.locator("#cliTrial").bounding_box()["y"])
-                self.assert_fits(page, "#pythonTrial, #cliTrial")
+                self.assert_fits(page, "#pythonTrial, #cliTrial, #vsixInstallCmd, #vsixCheckoutCmd")
+
+    def test_interactive_disclosure_cues_and_tab5_copy_fallback(self):
+        for size in VIEWPORTS:
+            with self.subTest(size=size):
+                page = self.open_page(size)
+                badge = page.locator("#rulesCatalogBadge")
+                expect(badge).to_have_attribute("aria-controls", "rulesDrawer")
+                expect(badge).to_have_attribute("aria-expanded", "false")
+                badge.click()
+                expect(badge).to_have_attribute("aria-expanded", "true")
+                expect(page.locator("#rulesDrawer")).to_be_visible()
+                page.get_by_role("button", name="Close Catalog").click()
+                expect(badge).to_have_attribute("aria-expanded", "false")
+
+                first_card = page.locator("#findingsList .finding").nth(0)
+                second_card = page.locator("#findingsList .finding").nth(1)
+                ap0 = first_card.get_by_role("button", name="Attack Path")
+                df0 = first_card.get_by_role("button", name="Rust Fix Diff")
+                expect(ap0).to_have_attribute("aria-expanded", "true")
+                expect(df0).to_have_attribute("aria-expanded", "true")
+                ap0.click()
+                expect(ap0).to_have_attribute("aria-expanded", "false")
+                expect(page.locator("#ap_aud_0")).to_be_hidden()
+                ap0.click()
+                expect(ap0).to_have_attribute("aria-expanded", "true")
+                expect(page.locator("#ap_aud_0")).to_be_visible()
+
+                ap1 = second_card.get_by_role("button", name="Attack Path")
+                expect(ap1).to_have_attribute("aria-expanded", "false")
+                ap1.click()
+                expect(ap1).to_have_attribute("aria-expanded", "true")
+                expect(page.locator("#ap_aud_1")).to_be_visible()
+
+                # Adversarial edge case: clipboard denied on Tab 5 details copy buttons selects full command.
+                page.click("#tabBtnTests")
+                for summary in page.locator("#panel-tests details summary").all():
+                    summary.click()
+                page.context.clear_permissions()
+                page.context.grant_permissions([])
+                details_btns = page.locator("#panel-tests details .copy-command")
+                expect(details_btns).to_have_count(3)
+                for idx in range(3):
+                    btn = details_btns.nth(idx)
+                    expected = btn.evaluate("b => b.previousElementSibling.textContent")
+                    btn.click()
+                    expect(btn).to_contain_text("manually")
+                    self.assertEqual(page.evaluate("getSelection().toString()"), expected)
+                self.assert_fits(page, "#panel-tests details code, #panel-tests details .copy-command")
 
     def test_filtered_exports_link_replay_and_clear(self):
         mint, program, bonk = _mock_pyusd_payload(), _mock_jup_payload(), _mock_bonk_payload()

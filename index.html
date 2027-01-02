@@ -62,10 +62,14 @@
   }
   .pill.pitch-pill:hover { border-color: var(--violet); background: #261A47; color: #fff; text-decoration: none; }
   .pill.rules-pill {
-    border-color: #3D2B69; background: #16112B; color: #D4BEFF; cursor: pointer;
+    border-color: #543B94; background: #16112B; color: #E2D2FF; cursor: pointer;
     font-family: var(--mono);
   }
-  .pill.rules-pill:hover { border-color: var(--violet); color: #fff; }
+  .pill.rules-pill:hover { border-color: var(--violet); background: #21173D; color: #fff; }
+  .pill.rules-pill[aria-expanded="true"] { border-color: var(--violet); background: #261A47; color: #fff; }
+  .toggle-caret { font-size: 10px; opacity: 0.9; line-height: 1; }
+  .toggle-caret::before { content: "▾"; }
+  [aria-expanded="true"] > .toggle-caret::before { content: "▴"; }
   .pill.gpu-pill { border-color: #2B3B58; background: #101827; color: #B8CEEB; font-family: var(--mono); font-size: 11.5px; }
   .pill.gpu-pill.ready { border-color: #3D2B69; background: #18122E; color: #D8C4FF; }
   .dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--sol); }
@@ -122,6 +126,9 @@
   button.btn.danger { border-color: #5C2434; background: #241118; color: #FF94A8; }
   button.btn.accent { border-color: #4B337A; background: #1B1331; color: #D8C4FF; }
   button.btn.sm { padding: 5px 9px; font-size: 11.5px; }
+  button.btn.toggle-btn[aria-expanded="true"] {
+    border-color: var(--sol); background: #0C261D; color: #9BFAD0;
+  }
   button.btn.preset-btn { border-color: #2A3C56; background: #121B2A; color: #C6D6EA; }
   button.btn.preset-btn:hover { border-color: #4A668F; background: #18253A; color: #FFFFFF; }
   button.btn.preset-btn.active {
@@ -388,10 +395,12 @@
   #rpcChecks .finding-title { overflow-wrap: anywhere; font-family: var(--mono); }
   #rpcChecks .finding { display: grid; gap: 6px; }
   #rpcChecks .finding p { margin: 0; }
-  #pythonTrial { color: var(--sol); font: 12px var(--mono); user-select: all; }
+  #pythonTrial { color: var(--sol); font: 12px var(--mono); user-select: all; display: block; overflow-wrap: anywhere; }
+  #vsixCheckoutCmd { display: block; margin-top: 6px; user-select: all; overflow-wrap: anywhere; }
   #panel-tests summary { cursor: pointer; color: var(--sol); font-size: 13px; }
   #panel-tests details p { font-size: 13px; overflow-wrap: anywhere; }
-  #panel-tests details code { display: block; margin-top: 6px; user-select: all; }
+  #panel-tests details code { display: block; margin-top: 6px; user-select: all; overflow-wrap: anywhere; }
+  #panel-tests details .copy-command, #panel-tests p .copy-command { margin-top: 6px; }
 
   /* Summary KV grid */
   .rpc-grid {
@@ -583,7 +592,7 @@
   <div class="header-badges">
     <a class="pill pitch-pill" id="pitchDeckLink" href="/pitch"><span class="dot violet"></span>Pitch Deck ↗</a>
     <a class="pill sol-pill" href="/inspector"><span class="dot"></span>Mainnet Authority Map ↗</a>
-    <button type="button" class="pill rules-pill" id="rulesCatalogBadge" onclick="toggleRulesDrawer()">13 RULES · SOL-001..013</button>
+    <button type="button" class="pill rules-pill" id="rulesCatalogBadge" aria-controls="rulesDrawer" aria-expanded="false" title="Show or hide the 13-rule catalog" onclick="toggleRulesDrawer()"><span id="rulesBadgeText">13 RULES · SOL-001..013</span><span class="toggle-caret" aria-hidden="true"></span></button>
     <span class="pill" id="rustEnginePill"><span class="dot"></span>Active: Python stdlib</span>
     <span class="pill gpu-pill" id="gpuStatusPill"><span class="dot muted"></span>GPU Triage: checking...</span>
   </div>
@@ -641,10 +650,11 @@
     <div class="card">
       <div class="card-head report-head">
         <h2>Deterministic Audit Report &amp; Attack-Path Studio</h2>
-        <button type="button" class="btn accent sm" id="btnExportMarkdown" onclick="exportMarkdownReport()">Export Markdown Report</button>
+        <button type="button" class="btn accent sm" id="btnExportMarkdown" disabled onclick="exportMarkdownReport()">Export Markdown Report</button>
       </div>
       <div class="engine-bar audit-meta-bar">
-        <span id="auditMeta" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Loading the Vulnerable Vault example…</span>
+        <span id="auditMeta" role="status" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Loading the Vulnerable Vault example…</span>
+        <span id="auditChanged" class="hidden" role="status" style="color:var(--high)">Source changed. Export and Explain use the last audit. Run Static Audit to refresh.</span>
         <span id="exportStatus" class="export-status hidden" aria-live="polite"></span>
       </div>
       <div class="score-bar">
@@ -703,11 +713,12 @@
       <div class="kpi-grid hidden" id="ghSummaryGrid"></div>
       <div id="ghToolbar" class="card-head hidden" style="background:#0B111B">
         <span id="ghStatusMsg" style="font-family:var(--mono);font-size:12px;color:var(--muted)"></span>
-        <button type="button" class="btn accent sm" id="btnExportGhMd" onclick="exportGithubMarkdown()">Export Repo Markdown Report</button>
+        <button type="button" class="btn accent sm" id="btnExportGhMd" onclick="exportMarkdownReport(true)">Export Repo Markdown Report</button>
       </div>
+      <div id="ghExportStatus" class="export-status hidden" role="status"></div>
       <div class="findings unbounded" id="ghFindingsList">
         <div class="callout">
-          <strong>Live Git Clone &amp; Audit:</strong> Paste any public Solana/Anchor GitHub URL or click a protocol preset above. SolGuard performs a shallow single-branch clone into an isolated temporary workspace, audits all <code>.rs</code> files deterministically, generates unified Rust fix diffs &amp; Attack-Path cards, and cleans up automatically.
+          <strong>Live Git Clone &amp; Audit:</strong> Paste any public Solana/Anchor GitHub URL or click a protocol preset above. SolGuard performs a shallow single-branch clone into an isolated temporary workspace, audits production <code>.rs</code> files (up to 250 files, 512 KiB each, 6 MiB total), generates unified Rust fix diffs &amp; Attack-Path cards, and cleans up automatically.
         </div>
       </div>
     </div>
@@ -829,12 +840,23 @@
         </div>
         <div class="card-body stack" style="gap:10px">
           <p class="muted" style="margin:0;font-size:13px">
-            Start with Python 3.11+ and the bundled engine. Auto mode detects <code>solguard-ast</code> on PATH. Use <code>solguard.rustBin</code> for a custom binary or <code>solguard.cliDir</code> for a custom checkout. <code>Ready</code> means the extension is loaded. Check Problems on open &amp; save, including the active Rust file at startup.
+            Start with Python 3.11+ and the bundled engine. Auto mode detects <code>solguard-ast</code> on PATH, in <code>~/.cargo/bin</code>, <code>~/.local/bin</code>, or the workspace. Use <code>solguard.rustBin</code> for a custom binary or <code>solguard.cliDir</code> for a custom checkout. <code>Ready</code> means the extension is loaded. Check Problems on open &amp; save, including the active Rust file at startup.
           </p>
-          <div class="cmd-box">code --install-extension solguard-vscode-2.0.0.vsix</div>
           <div class="btn-row">
             <a class="btn primary" id="btnDownloadVsix" href="/downloads/solguard-vscode-2.0.0.vsix" download>Download solguard-vscode-2.0.0.vsix</a>
           </div>
+          <p class="muted" style="margin:0;font-size:12.5px">
+            <strong>GUI install:</strong> Open <strong>Extensions → … → Install from VSIX</strong> in VS Code and pick the downloaded file.
+          </p>
+          <p class="muted" style="margin:0;font-size:12.5px">
+            <strong>CLI install (from Downloads folder):</strong>
+          </p>
+          <div class="cmd-box" id="vsixInstallCmd">code --install-extension &#92;
+  ~/Downloads/solguard-vscode-2.0.0.vsix</div>
+          <p class="muted" style="margin:0;font-size:12px">
+            From a git checkout:
+            <code id="vsixCheckoutCmd">code --install-extension vscode-extension/solguard-vscode-2.0.0.vsix</code>
+          </p>
         </div>
       </div>
 
@@ -1006,8 +1028,13 @@ function applyHealthBadges(h) {
 function updateEngineHeaderPill() {
   const rustPill = document.getElementById('rustEnginePill');
   if (!rustPill) return;
-  const selected = document.getElementById('panel-github').classList.contains('hidden')
-    ? ACTIVE_ENGINE : document.getElementById('ghEngine').value;
+  const github = !document.getElementById('panel-github').classList.contains('hidden');
+  const report = github ? LAST_GITHUB_REPORT : LAST_AUDIT_REPORT;
+  const selected = github ? document.getElementById('ghEngine').value : ACTIVE_ENGINE;
+  if (selected === 'rust-syn' && report && !isRustReport(report)) {
+    rustPill.innerHTML = '<span class="dot"></span>Active: Python stdlib (fallback)';
+    return;
+  }
   if (selected === 'rust-syn' && RUST_ENGINE_AVAILABLE) {
     rustPill.innerHTML = `<span class="dot violet"></span>Active: Rust syn 2.0 AST (${RUST_RULES_COUNT} rules)`;
   } else if (RUST_ENGINE_AVAILABLE) {
@@ -1107,7 +1134,8 @@ async function refreshGpuHealth(force) {
 function renderRulesCatalog() {
   const count = RULES.length || 13;
   const rustCount = RUST_RULES.length || 13;
-  document.getElementById('rulesCatalogBadge').textContent = `${count} RULES · SOL-001..${String(count).padStart(3, '0')}`;
+  const badgeText = document.getElementById('rulesBadgeText') || document.getElementById('rulesCatalogBadge');
+  badgeText.textContent = `${count} RULES · SOL-001..${String(count).padStart(3, '0')}`;
   document.getElementById('rulesCountLabel').textContent = String(count);
   document.getElementById('rustRulesCountLabel').textContent = String(rustCount);
   document.getElementById('tabBtnAudit').textContent = `1. Anchor Static Auditor (${count} Security Rules)`;
@@ -1185,7 +1213,10 @@ function renderGithubPresets() {
 }
 
 function toggleRulesDrawer() {
-  document.getElementById('rulesDrawer').classList.toggle('hidden');
+  const drawer = document.getElementById('rulesDrawer');
+  const hidden = drawer.classList.toggle('hidden');
+  const badge = document.getElementById('rulesCatalogBadge');
+  if (badge) badge.setAttribute('aria-expanded', String(!hidden));
 }
 
 function showTab(name, rpcFilter = '') {
@@ -1279,6 +1310,7 @@ function selectProjectFile(idx) {
 function syncCurrentFileSource() {
   if (PROJECT_FILES.length > 0 && PROJECT_FILES[ACTIVE_FILE_IDX]) {
     PROJECT_FILES[ACTIVE_FILE_IDX].source = document.getElementById('code').value;
+    updateAuditChanged();
   }
 }
 
@@ -1407,9 +1439,13 @@ function previewLines(source) {
 
 function renderFindingsInto(containerId, report, scopePrefix) {
   const fl = document.getElementById(containerId);
-  const findings = (report && report.findings) || [];
+  const findings = report.findings;
   if (!findings.length) {
-    const ruleTotal = ACTIVE_ENGINE === 'rust-syn' ? (RUST_RULES.length || 13) : (RULES.length || 13);
+    if (auditWarnings(report)) {
+      fl.innerHTML = '<div class="callout">Review required. No findings in the reported scope. See the audit warnings above.</div>';
+      return;
+    }
+    const ruleTotal = (isRustReport(report) ? RUST_RULES : RULES).length || 13;
     fl.innerHTML = `<div class="finding" style="border-left-color:var(--sol)">
       <div class="finding-title" style="color:var(--sol)">Zero Critical / High / Medium Issues Detected</div>
       <p>Verified Signer constraints, PDA seeds + canonical bump, has_one ownership, checked arithmetic, typed Program&lt;'info, Token&gt; CPI, Token-2022 guards, CPI signer seeds, and Anchor declarative close (${ruleTotal} deterministic checks passed).</p>
@@ -1492,12 +1528,12 @@ function renderFindingsInto(containerId, report, scopePrefix) {
         <div class="fix-box">Fix: ${inlineCode(f.fix)}</div>
         <div id="gpuNotice_${uid}" class="gpu-disclosure muted" style="margin-top:10px;font-size:12px">Explain sends this finding and the full source file from the audit${scopePrefix === 'gh' ? ' (when available)' : ''} to the Studio server for GPU analysis.</div>
         <div class="finding-actions">
-          ${ap ? `<button type="button" class="btn sm" onclick="toggleNode('ap_${uid}')">Attack Path</button>` : ''}
-          ${(diffText || afterLines) ? `<button type="button" class="btn sm" onclick="toggleNode('diff_${uid}')">Rust Fix Diff</button>` : ''}
+          ${ap ? `<button type="button" class="btn sm toggle-btn${apOpen ? ' active' : ''}" aria-controls="ap_${uid}" aria-expanded="${apOpen}" onclick="toggleNode('ap_${uid}', this)">Attack Path<span class="toggle-caret" aria-hidden="true"></span></button>` : ''}
+          ${(diffText || afterLines) ? `<button type="button" class="btn sm toggle-btn${apOpen ? ' active' : ''}" aria-controls="diff_${uid}" aria-expanded="${apOpen}" onclick="toggleNode('diff_${uid}', this)">Rust Fix Diff<span class="toggle-caret" aria-hidden="true"></span></button>` : ''}
           <button type="button" class="btn accent sm" id="gpubtn_${uid}" aria-describedby="gpuNotice_${uid}" ${GPU_HEALTH.ready === true ? "" : "disabled"} title="${GPU_HEALTH.ready === true ? "Request a server GPU explanation ($0 API cost)" : "GPU triage is offline. Static analysis stays active."}" onclick="runGpuTriage('${scopePrefix}', ${idx}, '${uid}')">Explain with server GPU ($0 · Opt-In)</button>
           ${idx === 0 ? `<button type="button" class="btn sm gpu-help ${GPU_HEALTH.ready === true ? 'hidden' : ''}" aria-controls="offline_${uid}" aria-expanded="false" onclick="showOfflineHelp(this)">Why offline?</button>` : ''}
         </div>
-        ${idx === 0 ? `<div class="gpu-box hidden" id="offline_${uid}" role="status">GPU triage is offline. No code was sent for inference. The static report is complete. Check GPU telemetry in tab 5 to retry.</div>` : ''}
+        ${idx === 0 ? `<div class="gpu-box hidden" id="offline_${uid}" role="status">GPU triage is offline. No code was sent for inference. Static findings remain available. Check GPU telemetry in tab 5 to retry.</div>` : ''}
         ${apHtml}
         ${diffHtml}
         <div class="gpu-box hidden" id="gpu_${uid}"></div>
@@ -1506,9 +1542,14 @@ function renderFindingsInto(containerId, report, scopePrefix) {
   }).join('');
 }
 
-function toggleNode(id) {
+function toggleNode(id, btn) {
   const el = document.getElementById(id);
-  if (el) el.classList.toggle('hidden');
+  if (!el) return;
+  const open = !el.classList.toggle('hidden');
+  if (btn) {
+    btn.setAttribute('aria-expanded', String(open));
+    btn.classList.toggle('active', open);
+  }
 }
 
 function copyPatchDiff(uid, btn) {
@@ -1601,119 +1642,170 @@ async function runGpuTriage(scopePrefix, idx, uid) {
   }
 }
 
-async function runAudit() {
-  syncCurrentFileSource();
-  const exportEl = document.getElementById('exportStatus');
-  if (exportEl) exportEl.classList.add('hidden');
-  // Bind Explain to the audited text, never to unpublished edits in the editor.
-  const auditedSources = Object.fromEntries(PROJECT_FILES.map(f => [f.filename, f.source]));
-  let r;
-  if (PROJECT_FILES.length > 1) {
-    r = await fetch('/api/audit-project', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({files: PROJECT_FILES, engine: ACTIVE_ENGINE}),
-    });
-  } else {
-    const src = document.getElementById('code').value;
-    const fn = PROJECT_FILES[0] ? PROJECT_FILES[0].filename : document.getElementById('fname').textContent;
-    r = await fetch('/api/audit', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({source: src, filename: fn, engine: ACTIVE_ENGINE}),
-    });
+let auditRequest = 0;
+let githubRequest = 0;
+
+function isRustReport(report) {
+  return report.engine_used.includes('rust');
+}
+
+function auditWarnings(report) {
+  const warnings = [];
+  if (report.repo?.truncated) {
+    const reason = report.repo.scope_warnings?.join(' ') || 'Some repository files were skipped.';
+    warnings.push('Partial audit. ' + reason + ' Scan the full checkout locally.');
   }
-  const d = await r.json();
-  LAST_AUDIT_REPORT = { ...d, file_sources: auditedSources };
+  if (report.parse_warnings?.length) {
+    warnings.push('Partial audit. Rust parsing warnings: ' + report.parse_warnings.length + '. Check syntax and rerun.');
+  }
+  if (report.sol003_suppressed) {
+    warnings.push('SOL-003 suppressed: ' + report.sol003_suppressed + '. Release overflow checks can still panic. Review arithmetic.');
+  }
+  return warnings.join(' ');
+}
 
+async function readAudit(response) {
+  if (response.status === 413) throw new Error('HTTP 413. Reduce the request to 2 MiB or run the CLI locally.');
+  const report = await response.json();
+  if (!response.ok || report?.ok === false || report?.error) {
+    throw new Error(report?.error || 'HTTP ' + response.status);
+  }
+  const validCount = n => Number.isSafeInteger(n) && n >= 0;
+  const levels = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+  if (!Array.isArray(report?.findings) || report.total_findings !== report.findings.length ||
+      !report.findings.every(f => f?.rule_id && levels.includes(f.severity)) ||
+      !levels.every(level => report.counts?.[level] === report.findings.filter(f => f.severity === level).length) ||
+      !Array.isArray(report.files_scanned) || !report.files_scanned.length ||
+      !validCount(report.lines_scanned) || !validCount(report.security_score) || report.security_score > 100 ||
+      !validCount(report.sol003_suppressed ?? 0) || !report.grade ||
+      typeof report.engine_used !== 'string' || !report.engine_used ||
+      (report.parse_warnings !== undefined && !Array.isArray(report.parse_warnings))) {
+    throw new Error('Incomplete audit response. Run the audit again.');
+  }
+  return report;
+}
+
+function updateAuditChanged() {
+  const changed = LAST_AUDIT_REPORT && PROJECT_FILES.some(
+    f => LAST_AUDIT_REPORT.file_sources[f.filename] !== f.source);
+  document.getElementById('auditChanged').classList.toggle('hidden', !changed);
+}
+
+function clearAudit(message) {
+  LAST_AUDIT_REPORT = null;
+  updateAuditChanged();
+  updateEngineHeaderPill();
+  document.getElementById('btnExportMarkdown').disabled = true;
+  document.getElementById('exportStatus').classList.add('hidden');
+  document.getElementById('scoreNum').textContent = '--';
+  document.getElementById('scoreGrade').textContent = 'Grade --';
+  document.getElementById('auditMeta').textContent = message;
+  document.getElementById('sevCounts').replaceChildren();
+  document.getElementById('findingsList').replaceChildren();
+  renderAccountGraph(null, []);
+}
+
+async function runAudit() {
+  const requestId = ++auditRequest;
+  syncCurrentFileSource();
+  clearAudit('Auditing…');
+  const files = PROJECT_FILES.map(({filename, source}) => ({filename, source}));
+  const engine = ACTIVE_ENGINE;
+  try {
+    if (!files.some(f => f.source.trim())) throw new Error('Enter Rust source before scanning.');
+    const project = files.length > 1;
+    const response = await fetch(project ? '/api/audit-project' : '/api/audit', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(project ? {files, engine} : {...files[0], engine}),
+    });
+    const report = await readAudit(response);
+    if (requestId !== auditRequest) return;
+    const scanned = new Set(report.files_scanned);
+    if (scanned.size !== files.length || files.some(f => !scanned.has(f.filename))) {
+      throw new Error('File list does not match the request. Run the audit again.');
+    }
+    LAST_AUDIT_REPORT = {...report, requestId, file_sources: Object.fromEntries(files.map(f => [f.filename, f.source]))};
+    showAudit(LAST_AUDIT_REPORT);
+    updateEngineHeaderPill();
+    updateAuditChanged();
+    document.getElementById('btnExportMarkdown').disabled = false;
+  } catch (error) {
+    if (requestId === auditRequest) clearAudit('Audit failed. ' + error.message);
+  }
+}
+
+function showAudit(d) {
+  const warnings = auditWarnings(d);
+  const rust = isRustReport(d);
   const sEl = document.getElementById('scoreNum');
-  sEl.textContent = d.security_score;
-  sEl.style.color = d.security_score >= 85 ? 'var(--sol)' : (d.security_score >= 50 ? 'var(--high)' : 'var(--crit)');
-  document.getElementById('scoreGrade').textContent = 'Grade ' + d.grade;
-  const scannedCount = (d.files_scanned && d.files_scanned.length) ? d.files_scanned.length : 1;
-  const engLabel = d.engine_used || ACTIVE_ENGINE;
+  sEl.textContent = warnings ? '--' : d.security_score;
+  sEl.style.color = warnings ? 'var(--high)' : d.security_score >= 85 ? 'var(--sol)' : (d.security_score >= 50 ? 'var(--high)' : 'var(--crit)');
+  document.getElementById('scoreGrade').textContent = warnings ? 'Review' : 'Grade ' + d.grade;
+  const scannedCount = d.files_scanned.length;
   const timeTxt = d.elapsed_ms != null ? ` · ${d.elapsed_ms} ms` : '';
-  document.getElementById('auditMeta').textContent = `${scannedCount} file(s) · ${d.lines_scanned} LOC · ${d.total_findings} finding(s) · ${engLabel}${timeTxt}`;
+  document.getElementById('auditMeta').textContent = `${scannedCount} file(s) · ${d.lines_scanned} LOC · ${d.total_findings} finding(s) · ${d.engine_used}${timeTxt} ${warnings}`;
 
-  const ruleTotal = ACTIVE_ENGINE === 'rust-syn' ? (RUST_RULES.length || 13) : (RULES.length || 13);
-  const counts = d.counts || { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
+  const ruleTotal = (rust ? RUST_RULES : RULES).length || 13;
+  const counts = d.counts;
   document.getElementById('sevCounts').innerHTML = `
-    <span class="badge b-crit">CRITICAL: ${counts.CRITICAL || 0}</span>
-    <span class="badge b-high">HIGH: ${counts.HIGH || 0}</span>
-    <span class="badge b-med">MEDIUM: ${counts.MEDIUM || 0}</span>
+    <span class="badge b-crit">CRITICAL: ${counts.CRITICAL}</span>
+    <span class="badge b-high">HIGH: ${counts.HIGH}</span>
+    <span class="badge b-med">MEDIUM: ${counts.MEDIUM}</span>
     ${scannedCount > 1 ? `<span class="badge b-file">MULTI-FILE: ${scannedCount} FILES</span>` : ''}
-    ${ACTIVE_ENGINE === 'rust-syn' ? `<span class="badge b-rust">RUST SYN 2.0 AST</span>` : ''}
-    ${d.total_findings === 0 ? `<span class="badge b-pass">ALL ${ruleTotal} ANCHOR GATES PASSED</span>` : ''}
+    ${rust ? `<span class="badge b-rust">RUST SYN 2.0 AST</span>` : ''}
+    ${!warnings && d.total_findings === 0 ? `<span class="badge b-pass">ALL ${ruleTotal} ANCHOR GATES PASSED</span>` : ''}
   `;
   renderAccountGraph(d.account_graph, d.findings);
   renderFindingsInto('findingsList', d, 'aud');
 }
 
-async function exportMarkdownReport() {
-  syncCurrentFileSource();
-  const payload = PROJECT_FILES.length > 1
-    ? { files: PROJECT_FILES, engine: ACTIVE_ENGINE }
-    : {
-        source: document.getElementById('code').value,
-        filename: PROJECT_FILES[0] ? PROJECT_FILES[0].filename : document.getElementById('fname').textContent,
-        engine: ACTIVE_ENGINE,
-      };
-  const btn = document.getElementById('btnExportMarkdown');
-  const prevLabel = btn.textContent;
+async function exportMarkdownReport(github = false) {
+  const current = () => github ? LAST_GITHUB_REPORT : LAST_AUDIT_REPORT;
+  const snapshot = current();
+  if (!snapshot) return;
+  const btn = document.getElementById(github ? 'btnExportGhMd' : 'btnExportMarkdown');
+  const status = document.getElementById(github ? 'ghExportStatus' : 'exportStatus');
   btn.disabled = true;
-  btn.textContent = 'Exporting...';
+  status.classList.add('hidden');
   try {
-    await triggerMarkdownDownload(payload, btn);
+    // Send only the scanned report. Markdown needs neither full source nor the graph.
+    const {file_sources, account_graph, requestId, ...report} = snapshot;
+    const r = await fetch('/api/export-markdown', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({report}),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
+    if (snapshot !== current()) return;
+    if (!blob.size || !blob.type.startsWith('text/markdown')) throw new Error('Invalid Markdown response.');
+    const disp = r.headers.get('Content-Disposition') || '';
+    const a = document.createElement('a');
+    a.download = disp.match(/filename="([^"]+)"/)?.[1] || 'solguard-audit-report.md';
+    a.href = URL.createObjectURL(blob);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    btn.dataset.lastExport = a.download;
+    status.textContent = `Exported ${a.download} (${blob.size.toLocaleString()} B)`;
+  } catch (error) {
+    if (snapshot === current()) status.textContent = 'Export failed. ' + error.message;
   } finally {
-    btn.disabled = false;
-    btn.textContent = prevLabel;
-  }
-}
-
-async function exportGithubMarkdown() {
-  if (!LAST_GITHUB_REPORT) return;
-  const btn = document.getElementById('btnExportGhMd');
-  const prev = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'Exporting...';
-  try {
-    await triggerMarkdownDownload({ report: LAST_GITHUB_REPORT }, btn);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = prev;
-  }
-}
-
-async function triggerMarkdownDownload(payload, btn) {
-  const r = await fetch('/api/export-markdown', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(payload),
-  });
-  if (!r.ok) throw new Error('Export failed with HTTP ' + r.status);
-  const mdText = await r.text();
-  const disp = r.headers.get('Content-Disposition') || '';
-  const match = disp.match(/filename="([^"]+)"/);
-  const dlName = match ? match[1] : 'solguard-audit-report.md';
-  const blob = new Blob([mdText], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = dlName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  if (btn) btn.dataset.lastExport = dlName;
-  const statusEl = document.getElementById('exportStatus');
-  if (statusEl && btn && btn.id === 'btnExportMarkdown') {
-    statusEl.textContent = `Exported ${dlName} (${mdText.length.toLocaleString()} B)`;
-    statusEl.classList.remove('hidden');
+    if (snapshot === current()) {
+      btn.disabled = false;
+      status.classList.remove('hidden');
+    }
   }
 }
 
 /* ==================== TAB 2: LIVE GITHUB REPO AUDITOR ==================== */
 async function runGithubAudit() {
+  const requestId = ++githubRequest;
+  LAST_GITHUB_REPORT = null;
+  updateEngineHeaderPill();
+  document.getElementById('ghExportStatus').classList.add('hidden');
   const url = document.getElementById('ghUrl').value.trim();
   const subdir = document.getElementById('ghSubdir').value.trim();
   const branch = document.getElementById('ghBranch').value.trim();
@@ -1724,6 +1816,8 @@ async function runGithubAudit() {
   const list = document.getElementById('ghFindingsList');
 
   if (!url) {
+    btn.disabled = false;
+    btn.textContent = 'Clone & Audit Repo';
     grid.classList.add('hidden');
     toolbar.classList.add('hidden');
     list.innerHTML = `<div class="finding"><div class="finding-title">GitHub Repository URL Required</div><p>Enter a public GitHub repository URL (for example <code>https://github.com/paxosglobal/solana-programs</code>) or select a preset above.</p></div>`;
@@ -1742,28 +1836,44 @@ async function runGithubAudit() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, subdir, branch, engine }),
     });
-    const d = await r.json();
-    if (!d.ok) {
-      list.innerHTML = `<div class="finding"><div class="finding-title">GitHub Audit Error</div><p>${escapeHtml(d.error || 'Unable to audit repository.')}</p></div>`;
-      return;
+    const d = await readAudit(r);
+    if (requestId !== githubRequest) return;
+    const repo = d.repo;
+    if (!d.ok || typeof repo?.truncated !== 'boolean' || d.files_count !== d.files_scanned.length) {
+      throw new Error('Missing or inconsistent repository scope. Retry the audit.');
     }
-    LAST_GITHUB_REPORT = d;
-    const repo = d.repo || {};
+    const warnings = auditWarnings(d);
     const timing = d.timing || {};
     const commitUrl = repo.url && repo.commit_sha ? `${repo.url}/commit/${repo.commit_sha}` : repo.url;
     grid.classList.remove('hidden');
     grid.innerHTML = `
       <div class="kv"><div class="k">Repository &amp; Pinned Commit</div><div class="v"><a href="${escapeHtml(commitUrl || '#')}" target="_blank" rel="noopener">${escapeHtml(repo.slug || url)} @ ${escapeHtml(repo.commit_short || 'HEAD')}</a></div></div>
-      <div class="kv"><div class="k">Security Score</div><div class="v" style="color:${d.security_score >= 85 ? 'var(--sol)' : (d.security_score >= 50 ? 'var(--high)' : 'var(--crit)')}">${escapeHtml(d.security_score)}/100 (Grade ${escapeHtml(d.grade)})</div></div>
+      ${warnings ? '<div class="kv"><div class="k">Security Score</div><div class="v" style="color:var(--high)">Review required</div></div>' : `<div class="kv"><div class="k">Security Score</div><div class="v" style="color:${d.security_score >= 85 ? 'var(--sol)' : (d.security_score >= 50 ? 'var(--high)' : 'var(--crit)')}">${escapeHtml(d.security_score)}/100 (Grade ${escapeHtml(d.grade)})</div></div>`}
       <div class="kv"><div class="k">Scope Audited</div><div class="v">${escapeHtml(d.files_count || 0)} .rs files · ${Number(d.lines_scanned || 0).toLocaleString()} LOC (${escapeHtml(repo.subdir || '.')})</div></div>
       <div class="kv"><div class="k">Findings &amp; Runtime</div><div class="v">${escapeHtml(d.total_findings)} findings · clone ${fmtMs(timing.clone_ms)} / scan ${fmtMs(timing.scan_ms)}</div></div>
     `;
+    if (warnings) {
+      const warning = document.createElement('div');
+      warning.className = 'callout';
+      warning.style.gridColumn = '1 / -1';
+      warning.style.color = 'var(--high)';
+      warning.setAttribute('role', 'alert');
+      warning.textContent = warnings;
+      grid.appendChild(warning);
+    }
     toolbar.classList.remove('hidden');
     document.getElementById('ghStatusMsg').textContent = `Engine: ${d.engine_used} · Branch: ${repo.branch || 'default'} · CRITICAL ${d.counts.CRITICAL || 0} · HIGH ${d.counts.HIGH || 0} · MEDIUM ${d.counts.MEDIUM || 0}`;
     renderFindingsInto('ghFindingsList', d, 'gh');
+    LAST_GITHUB_REPORT = d;
+    updateEngineHeaderPill();
+    document.getElementById('btnExportGhMd').disabled = false;
   } catch (e) {
-    list.innerHTML = `<div class="finding"><div class="finding-title">Network Error</div><p>${escapeHtml(e.message)}</p></div>`;
+    if (requestId !== githubRequest) return;
+    grid.classList.add('hidden');
+    toolbar.classList.add('hidden');
+    list.innerHTML = `<div class="finding"><div class="finding-title">GitHub Audit Error</div><p>${escapeHtml(e.message)}</p><p>Check the public repository URL, branch and subdirectory, then retry.</p></div>`;
   } finally {
+    if (requestId !== githubRequest) return;
     btn.disabled = false;
     btn.textContent = 'Clone & Audit Repo';
   }
@@ -2240,12 +2350,12 @@ async function runTests() {
   renderTestOutput();
 }
 
-for (const block of document.querySelectorAll('.cmd-box:not(#gpuTelemetryBox)')) {
+for (const block of document.querySelectorAll('.cmd-box:not(#gpuTelemetryBox), #vsixCheckoutCmd, #pythonTrial, #panel-tests details code')) {
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'btn sm copy-command';
   copy.style.alignSelf = 'flex-start';
-  copy.textContent = 'Copy command' + (block.textContent.includes('\n') ? 's' : '');
+  copy.textContent = 'Copy command' + (block.textContent.includes('&&') ? 's' : '');
   copy.setAttribute('aria-live', 'polite');
   copy.onclick = async () => {
     try {
