@@ -111,7 +111,8 @@ python3 solguard_cli.py scan benchmark/cases/solguard_extended --format sarif --
 
 - Run `bash scripts/install-pre-commit.sh` to check staged files before commits in this checkout. Both CLI scans (whenever `--fail-on` is not `none`) and the pre-commit hook require **REVIEW** (exit 1) when workspace `[profile.release] overflow-checks = true` suppresses `SOL-003` hits, because overflow checks still panic at runtime instead of returning cleanly. Use `--fail-on none` (or `SOLGUARD_FAIL_ON=none`) to report without blocking.
 - The [SARIF workflow](.github/workflows/solguard-audit.yml) and [PR workflow](.github/workflows/solguard-pr-review.yml) share `--ci-scope`, scanning all Git-tracked `.rs` files outside `benchmark/cases/` and local scratch/corpus directories while keeping the 92-case benchmark in a separate job.
-- The PR workflow compares Rust sources and Cargo release profiles with the merge base. Removing a signer constraint can trigger `REQUEST_CHANGES` even when the diff has no added lines. The review summary lists new issues outside the diff. Inline suggestions require the entire edit to fit on changed lines.
+- The PR workflow compares Rust sources and Cargo release profiles with the merge base. With `--report-json`, the bot checks file scope and rescans the pinned HEAD with the report's engine. Local edits cannot replace the committed code in suggestions. Without `--base-ref`, ambiguous local changes require **REVIEW**.
+- Removing a signer constraint can trigger `REQUEST_CHANGES` even when the diff has no added lines. The review summary lists new issues outside the diff. Inline suggestions require the entire edit to fit on changed lines.
 
 ### Optional GPU triage
 
@@ -205,7 +206,7 @@ The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z 
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 86,788-byte VSIX in this checkout has SHA-256 `299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 93,495-byte VSIX in this checkout has SHA-256 `7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 

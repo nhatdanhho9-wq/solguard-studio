@@ -32,8 +32,8 @@ from gpu_triage import DEFAULT_GPU_TRIAGE_URL, get_triage_health
 from vsix_release import VSIX_PATH, read_vsix
 
 
-DIGEST = "299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350"
-VSIX_BYTES = 86788
+DIGEST = "7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6"
+VSIX_BYTES = 93495
 FILE = "vulnerable_vault.rs"
 REVIEW_FILE = "review_scope.rs"
 REVIEW_SOURCE = "// Pending Anchor module — no complete Rust declarations yet\nimplementation;\n"
@@ -527,9 +527,16 @@ class InstalledVSIX(unittest.TestCase):
             page.keyboard.press("Escape")
         finally:
             page.keyboard.press("Escape")
-            # Undo the unsaved comment so workspace returns clean.
-            for _ in range(2):
-                page.keyboard.press("Control+z")
+            # Revert the unsaved edit cleanly so vulnerable_vault.rs has zero dirty state for subsequent tests.
+            page.keyboard.press("F1")
+            quick = page.locator(".quick-input-widget:visible")
+            expect(quick).to_be_visible(timeout=10000)
+            quick.locator("input.input").fill(">File: Revert File")
+            cmd = quick.locator(".quick-input-list .monaco-list-row").filter(has_text="File: Revert File").first
+            expect(cmd).to_be_visible(timeout=10000)
+            cmd.click()
+            expect(self.line).not_to_contain_text("/* unsaved */", timeout=10000)
+            expect(page.locator(".tab.dirty").filter(has_text=FILE)).to_have_count(0, timeout=10000)
 
     def _ensure_problems_panel_open(self):
         page = self.page

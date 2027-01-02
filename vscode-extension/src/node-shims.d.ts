@@ -35,11 +35,13 @@ declare module "fs" {
 
 declare module "path" {
   export const delimiter: string;
+  export const sep: string;
   export function resolve(...paths: string[]): string;
   export function join(...paths: string[]): string;
   export function normalize(p: string): string;
   export function relative(from: string, to: string): string;
   export function basename(p: string): string;
+  export function dirname(p: string): string;
   export function isAbsolute(p: string): boolean;
 }
 

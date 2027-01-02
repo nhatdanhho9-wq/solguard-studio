@@ -152,6 +152,9 @@ RULES_CATALOG: List[Dict[str, Any]] = [
 RULES_BY_ID: Dict[str, Dict[str, Any]] = {r["id"]: r for r in RULES_CATALOG}
 
 
+CI_EXCLUDED_PREFIXES = ("benchmark/cases/", "benchmark_sandbox/", "outbox/")
+
+
 def ci_sources(target: str) -> Dict[str, str]:
     """Use the same tracked source set for SARIF and PR review, relative to the target."""
     root = pathlib.Path.cwd().resolve()
@@ -162,7 +165,7 @@ def ci_sources(target: str) -> Dict[str, str]:
     paths = subprocess.check_output(["git", "ls-files", "-z", "--", "*.rs"])
     files = {}
     for name in paths.decode("utf-8").split("\0"):
-        if not name or name.startswith(("benchmark/cases/", "benchmark_sandbox/", "outbox/")):
+        if not name or name.startswith(CI_EXCLUDED_PREFIXES):
             continue
         path = root / name
         if not path.is_relative_to(scope):

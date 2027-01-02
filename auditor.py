@@ -693,36 +693,57 @@ def _extract_path_root(expr: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
+def _required_conjuncts(expr: str) -> List[str]:
+    """Split only mandatory conditions. Never descend into negations or alternatives."""
+    pending = [expr]
+    required = []
+    while pending:
+        code = _strip_outer_parens(pending.pop())
+        depth = start = 0
+        parts = []
+        for i, ch in enumerate(code):
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif depth == 0 and code.startswith("||", i):
+                break
+            elif depth == 0 and code.startswith("&&", i):
+                parts.append(code[start:i])
+                start = i + 2
+        else:
+            if parts:
+                pending.extend(parts + [code[start:]])
+            elif code:
+                required.append(code)
+    return required
+
+
 def _extract_equality_pairs(expr: str) -> List[Tuple[str, str]]:
-    """Extract strict equality bindings `(lhs_root, rhs_root)` from an Anchor constraint expression."""
+    """Return directed pairs (state root, account whose key must match)."""
     code = _strip_anchor_error(strip_comments_and_strings(expr))
-    if not code or "||" in code:
-        return []
-    pairs: List[Tuple[str, str]] = []
-    for raw_conj in code.split("&&"):
-        conj = _strip_outer_parens(raw_conj)
-        if not conj or conj.startswith("!") or any(op in conj for op in ("!=", "<=", ">=")):
+    pairs = []
+    for conj in _required_conjuncts(code):
+        parts = conj.split("==")
+        if len(parts) == 1:
+            method = re.fullmatch(r"(.+?)\s*\.\s*eq\s*\((.+)\)", conj, re.S)
+            if method:
+                parts = method.groups()
+        if len(parts) != 2:
             continue
-        eq_parts = re.split(r"(?<![=!<>])==(?!=)", conj)
-        if len(eq_parts) == 2:
-            if any(op in eq_parts[0] or op in eq_parts[1] for op in ("<", ">")):
+        for state, key in (parts, parts[::-1]):
+            key = _strip_outer_parens(key).lstrip("&*").strip()
+            match = re.fullmatch(r"([A-Za-z_]\w*)\s*\.\s*(?:to_account_info\(\)\s*\.\s*)?key(?:\s*\(\s*\))?", key)
+            if not match:
                 continue
-            r1 = _extract_path_root(eq_parts[0])
-            r2 = _extract_path_root(eq_parts[1])
-            if r1 and r2 and r1 != r2:
-                pairs.append((r1, r2))
-            continue
-        m_eq = re.match(r"^(.+?)\.eq\(\s*(.+?)\s*\)$", conj)
-        if m_eq:
-            r1 = _extract_path_root(m_eq.group(1))
-            r2 = _extract_path_root(m_eq.group(2))
-            if r1 and r2 and r1 != r2:
-                pairs.append((r1, r2))
+            root = _extract_path_root(re.sub(r"\s*\.\s*", ".", state.strip()))
+            if root and root != match.group(1):
+                pairs.append((root, match.group(1)))
     return pairs
 
 
-def _is_bound_to_signer_via_sibling(st: Dict[str, Any], target_name: str) -> bool:
-    """Return True if sibling constraints bind `target_name` to an enforced Signer via strict equality, has_one, address, or canonical PDA seeds."""
+def _is_bound_to_signer(st: Dict[str, Any], target_name: str) -> bool:
+    """Check the account itself and sibling constraints for a mandatory signer binding."""
     fields = st.get("fields", [])
     signer_names = {
         f["name"] for f in fields if _is_signer_enforced(f.get("attrs", []), f.get("ty", ""))
@@ -755,10 +776,9 @@ def _is_bound_to_signer_via_sibling(st: Dict[str, Any], target_name: str) -> boo
                         if sname not in linked and ho_ident in linked:
                             linked.add(sname)
                             changed = True
-                cons_raw = kv.get("constraint", "")
-                if cons_raw:
+                for cons_raw in a.get("constraints", []):
                     for r1, r2 in _extract_equality_pairs(cons_raw):
-                        if (r1 in linked and r2 in signer_names) or (r2 in linked and r1 in signer_names):
+                        if r1 in linked and r2 in signer_names:
                             return True
                         if sname not in linked and ((r1 == sname and r2 in linked) or (r2 == sname and r1 in linked)):
                             linked.add(sname)
@@ -895,6 +915,12 @@ def _collect_findings_for_source(
     clean_starts = _line_starts(clean_source)
     findings: List[Dict[str, Any]] = []
 
+    # A close destination controls rent recovery, not access to keyed state.
+    keyed_states = {
+        name for name, body in re.findall(r"\bstruct\s+(\w+)\s*\{([^{}]*)\}", clean_source)
+        if re.search(r"\bPubkey\b", body)
+    } if "close" in clean_source else set()
+
     # SOL-001/002/004A/007/010/011/013 (per-struct and per-field)
     for st in parsed["accounts_structs"]:
         related_fns = _funcs_for_struct(parsed, st["name"])
@@ -949,8 +975,10 @@ def _collect_findings_for_source(
             if (
                 re.search(r"(?<![A-Za-z])Account<", ftype)
                 and is_mut
-                and not _has_constraint(attrs, "has_one", "constraint", "seeds", "init", "address", "close")
-                and not _is_bound_to_signer_via_sibling(st, fname)
+                and not _has_constraint(attrs, "has_one", "seeds", "init", "init_if_needed", "address")
+                and (not _has_constraint(attrs, "close")
+                     or any(name in keyed_states for name in re.findall(r"\w+", ftype)))
+                and not _is_bound_to_signer(st, fname)
                 and not any(t in ftype for t in ("TokenAccount", "Mint", "AssociatedTokenAccount"))
             ):
                 signer_field = next((sf for sf in st["fields"]

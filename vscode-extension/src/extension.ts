@@ -29,6 +29,69 @@ const SEVERITY_WEIGHTS: Record<string, number> = {
   LOW: 4,
 };
 
+const WORKSPACE_SKIP_DIRS = new Set([
+  "target",
+  ".git",
+  "node_modules",
+  ".anchor",
+  ".venv",
+  "__pycache__",
+  "dist",
+  "build",
+]);
+
+function isFileSchemeDocument(doc: vscode.TextDocument | undefined): doc is vscode.TextDocument {
+  if (!doc || !doc.uri || typeof doc.uri.fsPath !== "string" || !doc.uri.fsPath) {
+    return false;
+  }
+  return !doc.uri.scheme || doc.uri.scheme === "file";
+}
+
+function isRustDocument(doc: vscode.TextDocument): boolean {
+  return doc.languageId === "rust" || (typeof doc.fileName === "string" && doc.fileName.endsWith(".rs"));
+}
+
+function isCargoTomlDocument(doc: vscode.TextDocument): boolean {
+  return path.basename(doc.uri.fsPath) === "Cargo.toml";
+}
+
+function toPosixRelative(root: string, targetPath: string): string {
+  const rel = path.relative(normalizeFsPath(root), normalizeFsPath(targetPath));
+  return rel.split(path.sep).join("/");
+}
+
+function isInSkippedWorkspaceDir(relPosix: string): boolean {
+  const parts = relPosix.split("/");
+  return parts.slice(0, -1).some((part) => WORKSPACE_SKIP_DIRS.has(part));
+}
+
+function collectOpenFileDocuments(): Map<string, vscode.TextDocument> {
+  const docs = new Map<string, vscode.TextDocument>();
+  for (const d of vscode.workspace.textDocuments || []) {
+    if (!isFileSchemeDocument(d)) continue;
+    docs.set(normalizeFsPath(d.uri.fsPath), d);
+  }
+  const activeDoc = vscode.window.activeTextEditor?.document;
+  if (isFileSchemeDocument(activeDoc)) {
+    const abs = normalizeFsPath(activeDoc.uri.fsPath);
+    if (!docs.has(abs)) {
+      docs.set(abs, activeDoc);
+    }
+  }
+  return docs;
+}
+
+function readDiskTextSafe(filePath: string): string | undefined {
+  try {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      return undefined;
+    }
+    return fs.readFileSync(filePath, "utf-8");
+  } catch {
+    return undefined;
+  }
+}
+
 export function normalizeFsPath(filePath: string): string {
   return path.normalize(path.resolve(filePath));
 }
@@ -139,12 +202,12 @@ function parseWarningTarget(warning: string): { file?: string; line: number; det
   if (fileColonMatch) {
     return { file: fileColonMatch[1].trim(), line: 1, detail: fileColonMatch[2].trim() };
   }
-  const fileDashMatch = warning.match(/^(.+?\.rs)\s+[—–-]\s+(.+)$/);
+  const fileDashMatch = warning.match(/^(.+?(?:\.rs|Cargo\.toml))\s+[—–-]\s+(.+)$/);
   if (fileDashMatch) {
     return { file: fileDashMatch[1].trim(), line: 1, detail: fileDashMatch[2].trim() };
   }
   const dirDashMatch = warning.match(
-    /^(\.|[^:\s][^—–]*?)\s+[—–]\s+((?:could not read|skipped|unreadable|workspace folder scan failed).+)$/i
+    /^(\.|[^:\s][^—–]*?)\s+[—–]\s+((?:could not read|skipped|unreadable|workspace folder scan failed|unsaved editor|open editor buffer).+)$/i
   );
   if (dirDashMatch && !/^REVIEW\b/i.test(dirDashMatch[1].trim())) {
     return { file: dirDashMatch[1].trim(), line: 1, detail: dirDashMatch[2].trim() };
@@ -793,7 +856,10 @@ export function activate(context: vscode.ExtensionContext): {
   const trackedDiagnosticPaths = new Set<string>();
 
   const auditDocument = async (doc: vscode.TextDocument): Promise<SolGuardReport | undefined> => {
-    if (doc.languageId !== "rust" && !doc.fileName.endsWith(".rs")) {
+    if (doc.uri.scheme && doc.uri.scheme !== "file" && doc.uri.scheme !== "untitled") {
+      return undefined;
+    }
+    if (!isRustDocument(doc)) {
       return undefined;
     }
     const normPath = normalizeFsPath(doc.uri.fsPath);
@@ -803,6 +869,7 @@ export function activate(context: vscode.ExtensionContext): {
     fileScanSeq.set(normPath, scanSeq);
     statusBar.text = "$(sync~spin) SolGuard: Auditing...";
     const auditedVersion = doc.version;
+    const auditedDirty = Boolean(doc.isDirty);
     const liveBuffer = doc.isDirty ? doc.getText() : undefined;
     const auditedText =
       typeof liveBuffer === "string"
@@ -813,7 +880,7 @@ export function activate(context: vscode.ExtensionContext): {
             ? fs.readFileSync(normPath, "utf-8")
             : "";
     try {
-      const report = await scanner.runSolGuardScan(
+      let report = await scanner.runSolGuardScan(
         normPath,
         cfg.pythonPath,
         cfg.solguardDir,
@@ -822,6 +889,32 @@ export function activate(context: vscode.ExtensionContext): {
         cfg.rustBin
       );
       if (fileScanSeq.get(normPath) !== scanSeq) return undefined;
+
+      // If an ancestor Cargo.toml has unsaved editor edits, release overflow-checks resolution may be stale.
+      const dirtyCargoWarnings: string[] = [];
+      for (const [cargoAbs, openDoc] of collectOpenFileDocuments()) {
+        if (!openDoc.isDirty || !isCargoTomlDocument(openDoc)) continue;
+        const cargoDir = path.dirname(cargoAbs);
+        if (isPathWithinRoot(normPath, cargoDir)) {
+          dirtyCargoWarnings.push(
+            `Cargo.toml — unsaved edits in editor; save Cargo.toml to confirm release overflow-checks profile.`
+          );
+          break;
+        }
+      }
+      if (dirtyCargoWarnings.length > 0) {
+        const existingScope = Array.isArray(report.scope_warnings) ? [...report.scope_warnings] : [];
+        for (const w of dirtyCargoWarnings) {
+          if (!existingScope.includes(w)) existingScope.push(w);
+        }
+        report = {
+          ...report,
+          scope_warnings: existingScope,
+          grade: "REVIEW",
+          security_score: null,
+        };
+      }
+
       const review = evaluateScanReview(report);
       const taggedFindings = (report.findings || []).map((f) => ({ ...f, scan_seq: scanSeq }));
       findingsStore.set(normPath, taggedFindings);
@@ -831,6 +924,7 @@ export function activate(context: vscode.ExtensionContext): {
         lineCount: auditedText.split(/\r?\n/).length,
         auditedAt: Date.now(),
         scanSeq,
+        isDirty: auditedDirty,
       });
       const diags = [
         ...findingsToDiagnostics(doc, taggedFindings),
@@ -908,9 +1002,75 @@ export function activate(context: vscode.ExtensionContext): {
       error?: string;
     }
 
+    interface CapturedDirtyEntry {
+      text: string;
+      version: number | undefined;
+      relPosix: string;
+      root: string;
+      fromPriorSnapshot: boolean;
+    }
+
+    const openDocsBefore = collectOpenFileDocuments();
+    const capturedDirtyDocs = new Map<string, CapturedDirtyEntry>();
+    const preScanDirtyCargo: Array<{ absPath: string; displayPath: string }> = [];
+
     const outcomes: FolderOutcome[] = [];
     for (const { folder, root } of folders) {
       const cfg = getConfig(root);
+      const sourceOverrides: Record<string, string> = {};
+      const snapshotFiles: string[] = [];
+
+      for (const [docAbs, openDoc] of openDocsBefore) {
+        if (isCargoTomlDocument(openDoc) && openDoc.isDirty) {
+          const cargoDir = path.dirname(docAbs);
+          if (isPathWithinRoot(docAbs, root) || isPathWithinRoot(root, cargoDir)) {
+            const relDisplay = isPathWithinRoot(docAbs, root) ? toPosixRelative(root, docAbs) : "Cargo.toml";
+            preScanDirtyCargo.push({ absPath: docAbs, displayPath: relDisplay });
+          }
+          continue;
+        }
+        if (!isRustDocument(openDoc) || !isPathWithinRoot(docAbs, root)) continue;
+        const relPosix = toPosixRelative(root, docAbs);
+        if (!relPosix || relPosix.startsWith("..") || isInSkippedWorkspaceDir(relPosix)) continue;
+        snapshotFiles.push(relPosix);
+        if (openDoc.isDirty && typeof openDoc.getText === "function") {
+          const liveText = openDoc.getText();
+          sourceOverrides[relPosix] = liveText;
+          capturedDirtyDocs.set(docAbs, {
+            text: liveText,
+            version: openDoc.version,
+            relPosix,
+            root,
+            fromPriorSnapshot: false,
+          });
+        }
+      }
+
+      // Preserve prior dirty auditDocument snapshots even if a headless host did not populate workspace.textDocuments.
+      for (const [snapAbs, prevSnap] of auditStateStore) {
+        if (!prevSnap.isDirty || openDocsBefore.has(snapAbs)) continue;
+        if (!isPathWithinRoot(snapAbs, root)) continue;
+        const relPosix = toPosixRelative(root, snapAbs);
+        if (!relPosix || relPosix.startsWith("..") || isInSkippedWorkspaceDir(relPosix)) continue;
+        if (relPosix in sourceOverrides) continue;
+        const diskText = readDiskTextSafe(snapAbs);
+        if (diskText === undefined || diskText !== prevSnap.text) {
+          sourceOverrides[relPosix] = prevSnap.text;
+          snapshotFiles.push(relPosix);
+          capturedDirtyDocs.set(snapAbs, {
+            text: prevSnap.text,
+            version: prevSnap.version,
+            relPosix,
+            root,
+            fromPriorSnapshot: true,
+          });
+        }
+      }
+
+      const workspaceOptions =
+        Object.keys(sourceOverrides).length > 0 || snapshotFiles.length > 0
+          ? { sourceOverrides, snapshotFiles }
+          : undefined;
       try {
         const report = await scanner.runSolGuardScan(
           root,
@@ -918,7 +1078,8 @@ export function activate(context: vscode.ExtensionContext): {
           cfg.solguardDir,
           cfg.engine,
           undefined,
-          cfg.rustBin
+          cfg.rustBin,
+          workspaceOptions
         );
         outcomes.push({ folder, root, report });
       } catch (err) {
@@ -1092,6 +1253,123 @@ export function activate(context: vscode.ExtensionContext): {
       };
     }
 
+    const openDocs = collectOpenFileDocuments();
+    const extraScopeWarnings: string[] = [];
+    const preservedExistingPaths = new Set<string>();
+    const preservedWithReviewPaths = new Set<string>();
+
+    const findBestSucceededOutcome = (absPath: string) => {
+      let best: (FolderOutcome & { report: SolGuardReport }) | undefined;
+      let bestLen = -1;
+      for (const outcome of succeededOutcomes) {
+        if (isPathWithinRoot(absPath, outcome.root)) {
+          const len = normalizeFsPath(outcome.root).length;
+          if (len > bestLen) {
+            bestLen = len;
+            best = outcome;
+          }
+        }
+      }
+      return best;
+    };
+
+    const addExtraScopeWarning = (targetAbs: string, warning: string) => {
+      if (!extraScopeWarnings.includes(warning)) {
+        extraScopeWarnings.push(warning);
+      }
+      if (!combinedScopeWarnings.includes(warning)) {
+        combinedScopeWarnings.push(warning);
+      }
+      pushWarningBucket(targetAbs, warning, "scope");
+    };
+
+    // Flag unsaved Cargo.toml edits (captured before or started during the workspace scan).
+    const seenDirtyCargo = new Set<string>();
+    for (const item of preScanDirtyCargo) {
+      if (seenDirtyCargo.has(item.absPath)) continue;
+      seenDirtyCargo.add(item.absPath);
+      addExtraScopeWarning(
+        item.absPath,
+        `${item.displayPath} — unsaved edits in editor; save Cargo.toml to confirm release overflow-checks profile.`
+      );
+    }
+    for (const [docAbs, openDoc] of openDocs) {
+      if (!openDoc.isDirty || !isCargoTomlDocument(openDoc)) continue;
+      if (seenDirtyCargo.has(docAbs)) continue;
+      const cargoDir = path.dirname(docAbs);
+      const matchingOutcome = succeededOutcomes.find(
+        (o) => isPathWithinRoot(docAbs, o.root) || isPathWithinRoot(o.root, cargoDir)
+      );
+      if (!matchingOutcome) continue;
+      seenDirtyCargo.add(docAbs);
+      const folderLabel = matchingOutcome.folder.name || path.basename(matchingOutcome.root);
+      const folderPrefix = isMultiRoot ? `${folderLabel}/` : "";
+      const relDisplay = isPathWithinRoot(docAbs, matchingOutcome.root)
+        ? `${folderPrefix}${toPosixRelative(matchingOutcome.root, docAbs)}`
+        : "Cargo.toml";
+      addExtraScopeWarning(
+        docAbs,
+        `${relDisplay} — unsaved edits in editor; save Cargo.toml to confirm release overflow-checks profile.`
+      );
+    }
+
+    // Reconcile open Rust editors against what this workspace scan actually audited.
+    for (const [absPath, openDoc] of openDocs) {
+      if (!isRustDocument(openDoc)) continue;
+      const matchedOutcome = findBestSucceededOutcome(absPath);
+      if (!matchedOutcome) continue;
+      if ((fileScanSeq.get(absPath) ?? 0) > scanSeq) continue;
+
+      const relPosix = toPosixRelative(matchedOutcome.root, absPath);
+      if (isInSkippedWorkspaceDir(relPosix)) {
+        if (openDoc.isDirty) {
+          preservedExistingPaths.add(absPath);
+        }
+        continue;
+      }
+
+      const folderLabel = matchedOutcome.folder.name || path.basename(matchedOutcome.root);
+      const displayRel = isMultiRoot ? `${folderLabel}/${relPosix}` : relPosix;
+      const liveText = typeof openDoc.getText === "function" ? openDoc.getText() : undefined;
+      const captured = capturedDirtyDocs.get(absPath);
+      const scannedText = auditedSources.get(absPath);
+      const priorSnap = auditStateStore.get(absPath);
+
+      if (openDoc.isDirty) {
+        if (captured && liveText === captured.text) {
+          continue;
+        }
+        addExtraScopeWarning(
+          absPath,
+          `${displayRel} — unsaved editor edits changed during workspace scan; re-audit to confirm.`
+        );
+        if (priorSnap && typeof liveText === "string" && priorSnap.text === liveText) {
+          preservedWithReviewPaths.add(absPath);
+        }
+      } else if (typeof liveText === "string" && typeof scannedText === "string" && liveText !== scannedText) {
+        addExtraScopeWarning(
+          absPath,
+          `${displayRel} — open editor buffer differs from disk; save or reload file and re-audit.`
+        );
+        if (priorSnap && priorSnap.text === liveText) {
+          preservedWithReviewPaths.add(absPath);
+        }
+      }
+    }
+
+    if (extraScopeWarnings.length > 0) {
+      const existingScope = Array.isArray(finalReport.scope_warnings) ? [...finalReport.scope_warnings] : [];
+      for (const w of extraScopeWarnings) {
+        if (!existingScope.includes(w)) existingScope.push(w);
+      }
+      finalReport = {
+        ...finalReport,
+        scope_warnings: existingScope,
+        grade: "REVIEW",
+        security_score: null,
+      };
+    }
+
     const review = evaluateScanReview(finalReport);
     if (review.incomplete && reviewWarningsByFile.size === 0 && succeededRoots.length > 0) {
       pushWarningBucket(
@@ -1099,11 +1377,6 @@ export function activate(context: vscode.ExtensionContext): {
         "No Rust (.rs) files found in scanned workspace — scan scope is empty.",
         "scope"
       );
-    }
-
-    const openDocs = new Map<string, vscode.TextDocument>();
-    for (const d of vscode.workspace.textDocuments || []) {
-      openDocs.set(normalizeFsPath(d.uri.fsPath), d);
     }
 
     const activeWorkspaceTargets = new Set<string>([...byFile.keys(), ...reviewWarningsByFile.keys()]);
@@ -1117,6 +1390,7 @@ export function activate(context: vscode.ExtensionContext): {
     for (const existingPath of existingPaths) {
       if (!isPathWithinAnyRoot(existingPath, succeededRoots)) continue;
       if (activeWorkspaceTargets.has(existingPath)) continue;
+      if (preservedExistingPaths.has(existingPath) || preservedWithReviewPaths.has(existingPath)) continue;
       if ((fileScanSeq.get(existingPath) ?? 0) > scanSeq) continue;
       fileScanSeq.set(existingPath, scanSeq);
       findingsStore.delete(existingPath);
@@ -1127,6 +1401,7 @@ export function activate(context: vscode.ExtensionContext): {
 
     for (const abs of scannedCleanPaths) {
       if (activeWorkspaceTargets.has(abs)) continue;
+      if (preservedExistingPaths.has(abs) || preservedWithReviewPaths.has(abs)) continue;
       if ((fileScanSeq.get(abs) ?? 0) > scanSeq) continue;
       fileScanSeq.set(abs, scanSeq);
       findingsStore.delete(abs);
@@ -1141,44 +1416,93 @@ export function activate(context: vscode.ExtensionContext): {
         skippedNewerFiles += 1;
         continue;
       }
+      const fileWarnBucket = reviewWarningsByFile.get(absPath);
+      const openDoc = openDocs.get(absPath);
+      const uri = vscode.Uri.file(absPath);
+
+      if (preservedWithReviewPaths.has(absPath)) {
+        const preservedItems = findingsStore.get(absPath) || [];
+        const lineCount = openDoc ? openDoc.lineCount : auditStateStore.get(absPath)?.lineCount || 1;
+        const findingDiags = openDoc
+          ? findingsToDiagnostics(openDoc, preservedItems)
+          : preservedItems.map((f) => {
+              const lineIdx = Math.max(0, (f.line || 1) - 1);
+              const d = new vscode.Diagnostic(
+                new vscode.Range(lineIdx, 0, lineIdx, 120),
+                `[${f.severity}] ${f.title} — ${f.fix}`,
+                mapSeverity(f.severity)
+              );
+              d.source = "SolGuard";
+              d.code = f.rule_id;
+              return d;
+            });
+        const warnDiags =
+          fileWarnBucket && (fileWarnBucket.parse.length || fileWarnBucket.scope.length)
+            ? buildReviewDiagnostics(
+                {
+                  ...review,
+                  incomplete: true,
+                  parseWarnings: fileWarnBucket.parse,
+                  scopeWarnings: fileWarnBucket.scope,
+                },
+                lineCount,
+                openDoc ? (idx) => openDoc.lineAt(idx).range : undefined
+              )
+            : [];
+        diagnostics.set(uri, [...findingDiags, ...warnDiags]);
+        trackedDiagnosticPaths.add(absPath);
+        continue;
+      }
+
       fileScanSeq.set(absPath, scanSeq);
       const items = (byFile.get(absPath) || []).map((f) => ({ ...f, scan_seq: scanSeq }));
-      const fileWarnBucket = reviewWarningsByFile.get(absPath);
       findingsStore.set(absPath, items);
       const auditedText = auditedSources.get(absPath);
-      const openDoc = openDocs.get(absPath);
+      const captured = capturedDirtyDocs.get(absPath);
       if (typeof auditedText === "string") {
         const openMatchesSnapshot = Boolean(
           openDoc && typeof openDoc.getText === "function" && openDoc.getText() === auditedText
         );
+        const restoredDirtySnap = Boolean(
+          !openDoc && captured?.fromPriorSnapshot && captured.text === auditedText
+        );
         auditStateStore.set(absPath, {
-          version: openMatchesSnapshot ? openDoc?.version : undefined,
+          version: openMatchesSnapshot
+            ? openDoc?.version
+            : restoredDirtySnap
+              ? captured?.version
+              : undefined,
           text: auditedText,
           lineCount: auditedText.split(/\r?\n/).length,
           auditedAt: Date.now(),
           scanSeq,
+          isDirty: openMatchesSnapshot ? Boolean(openDoc?.isDirty) : restoredDirtySnap,
         });
       } else {
         auditStateStore.delete(absPath);
       }
-      const uri = vscode.Uri.file(absPath);
       const lineCount =
         typeof auditedText === "string"
           ? auditedText.split(/\r?\n/).length
           : openDoc
             ? openDoc.lineCount
             : 1;
-      const findingDiags = items.map((f) => {
-        const lineIdx = Math.max(0, (f.line || 1) - 1);
-        const d = new vscode.Diagnostic(
-          new vscode.Range(lineIdx, 0, lineIdx, 120),
-          `[${f.severity}] ${f.title} — ${f.fix}`,
-          mapSeverity(f.severity)
-        );
-        d.source = "SolGuard";
-        d.code = f.rule_id;
-        return d;
-      });
+      const openMatchesForRange = Boolean(
+        openDoc && typeof auditedText === "string" && typeof openDoc.getText === "function" && openDoc.getText() === auditedText
+      );
+      const findingDiags = openMatchesForRange && openDoc
+        ? findingsToDiagnostics(openDoc, items)
+        : items.map((f) => {
+            const lineIdx = Math.max(0, (f.line || 1) - 1);
+            const d = new vscode.Diagnostic(
+              new vscode.Range(lineIdx, 0, lineIdx, 120),
+              `[${f.severity}] ${f.title} — ${f.fix}`,
+              mapSeverity(f.severity)
+            );
+            d.source = "SolGuard";
+            d.code = f.rule_id;
+            return d;
+          });
       const warnDiags =
         fileWarnBucket && (fileWarnBucket.parse.length || fileWarnBucket.scope.length)
           ? buildReviewDiagnostics(
@@ -1188,7 +1512,8 @@ export function activate(context: vscode.ExtensionContext): {
                 parseWarnings: fileWarnBucket.parse,
                 scopeWarnings: fileWarnBucket.scope,
               },
-              lineCount
+              lineCount,
+              openMatchesForRange && openDoc ? (idx) => openDoc.lineAt(idx).range : undefined
             )
           : [];
       diagnostics.set(uri, [...findingDiags, ...warnDiags]);
@@ -1477,16 +1802,26 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand("solguard.previewFixDiff", previewFixDiff),
     vscode.commands.registerCommand("solguard.aiTriageFinding", aiTriageFinding),
     vscode.workspace.onDidOpenTextDocument((doc) => {
+      if (doc.uri.scheme && doc.uri.scheme !== "file") return;
       if (getConfig().auditOnSave) {
         void auditDocument(doc);
       }
     }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
+      if (doc.uri.scheme && doc.uri.scheme !== "file") return;
+      const normPath = normalizeFsPath(doc.uri.fsPath);
+      const existingSnap = auditStateStore.get(normPath);
+      if (existingSnap && existingSnap.isDirty) {
+        auditStateStore.set(normPath, { ...existingSnap, isDirty: false });
+      }
       if (getConfig().auditOnSave) {
         void auditDocument(doc);
       }
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => {
+      if (doc.uri.scheme && doc.uri.scheme !== "file" && doc.uri.scheme !== "untitled") {
+        return;
+      }
       const normPath = normalizeFsPath(doc.uri.fsPath);
       const closeSeq = ++nextScanSeq;
       fileScanSeq.set(normPath, closeSeq);

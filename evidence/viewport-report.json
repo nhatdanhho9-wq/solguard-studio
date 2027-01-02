@@ -2,14 +2,16 @@
   "deck_sha256": "922b069edcee31c1db192d9006a80552a26cdb071b65f8314c7cda7b021a985a",
   "source_sha256": {
     "index.html": "750d7c5aa9f402f9439ae71b30b118d1517a2ff2ca5dce1455be807ffd0ecee6",
-    "inspector.html": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d"
+    "inspector.html": "6e64f9f62683117e8c66fed8b4923a2fac14f94a475a09cc6a69767cf0b6a22d",
+    "demo_submission/inspector-pyusd.json": "7462c9b255acf84fe79f4c4cb7907c1b6bd6c4bf5b7124ad24f91d9a07426106",
+    "demo_submission/inspector-jupiter-v6.json": "2d7a0974bfe953c52416c1f5225b540127f5f407e9fdebe97976fd1571cd12ea"
   },
   "captures": [
     {
       "file": "home-1440x900.png",
       "state": "home",
       "viewport": "1440x900",
-      "sha256": "02981b4a9fd5536264b444760ba71c509e7e1de4a20678b10076b4c0f21f2cff",
+      "sha256": "76e4d1bc16d41aad86a4054be4a7d29ff5e48810b02c2a9cf71e8d15e1cb1fec",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -22,7 +24,7 @@
       "file": "gpu-offline-help-1440x900.png",
       "state": "gpu-offline-help",
       "viewport": "1440x900",
-      "sha256": "243a7e98473b43bc7e233d5b0bd6bb605382ec9d48c219326a2a5cbd052bc409",
+      "sha256": "dc3b76f3b53a281d339d475e4afeccd926b48bc3812c730bda229193979fe518",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -35,14 +37,26 @@
       "file": "inspector-1440x900.png",
       "state": "inspector",
       "viewport": "1440x900",
-      "sha256": "8cbafbb7f5ccd2a0da7f013ecfbf3c993cfb407ae51d222dc05cc1aa456d493e",
-      "route": "/inspector",
+      "sha256": "407f9ce8de064794133a73aa68553ca4befef5ca7ab1e25302ff9afa6aa681e7",
+      "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
       "errors": [],
       "overflow_px": 0,
       "internal_px": 0,
-      "clipped": []
+      "clipped": [],
+      "authority_map_loaded": true,
+      "report_visible": true,
+      "error_message": "",
+      "title": "PYUSD \u00b7 Token-2022 Mint",
+      "account": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "slot": 487507005,
+      "authorities_count": 12,
+      "addresses": [
+        "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX",
+        "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+      ],
+      "fixture": "demo_submission/inspector-pyusd.json"
     },
     {
       "file": "pitch-overview-1440x900.png",
@@ -152,20 +166,32 @@
       "file": "standalone-inspector-1440x900.png",
       "state": "standalone-inspector",
       "viewport": "1440x900",
-      "sha256": "4a4aec9c2cdf48b837e5f1739c1d1d2be5f02067bcc243689ee1266c2bc3df8f",
-      "route": "/inspector",
+      "sha256": "2a2fbba1ad9eec80ef9ce487dbcf3ee845b54917b12d769bbf86ec576be280e2",
+      "route": "/inspector?address=JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       "server": "standalone",
       "javascript": true,
       "errors": [],
       "overflow_px": 0,
       "internal_px": 0,
-      "clipped": []
+      "clipped": [],
+      "authority_map_loaded": true,
+      "report_visible": true,
+      "error_message": "",
+      "title": "Jupiter v6 \u00b7 Executable Solana Program",
+      "account": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      "slot": 487506987,
+      "authorities_count": 1,
+      "addresses": [
+        "CvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ"
+      ],
+      "program_data": "4Ec7ZxZS6Sbdg5UGSLHbAnM7GQHp2eFd4KYWRexAipQT",
+      "fixture": "demo_submission/inspector-jupiter-v6.json"
     },
     {
       "file": "home-390x844.png",
       "state": "home",
       "viewport": "390x844",
-      "sha256": "48d4fd911a366467f1a41889faad5f94f24c2fdae6f0b48f65546c7ea401cde4",
+      "sha256": "07990ef8460ff6a00a5286ff04ecfd99e638d07d5b2b81ef2d04bd2baae0a3b6",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -178,7 +204,7 @@
       "file": "gpu-offline-help-390x844.png",
       "state": "gpu-offline-help",
       "viewport": "390x844",
-      "sha256": "fbcf8e73ff5aaafd70e95d38b6e175add928cd7f4354fb4a6c35206f4dc6e8c6",
+      "sha256": "8f09b107e4c24aa75ce01d6ea214eae4b59cdfcbc1f33c83bc2e756e0cc15a96",
       "route": "/",
       "server": "studio",
       "javascript": true,
@@ -191,14 +217,26 @@
       "file": "inspector-390x844.png",
       "state": "inspector",
       "viewport": "390x844",
-      "sha256": "8fd26177b0322e3e7932ead545545379a94be5d645953cdebef2134646be2100",
-      "route": "/inspector",
+      "sha256": "2d7b7fde838bc61e4925bd737d49e322577d8da1e90665ea8edbe25586b5bb75",
+      "route": "/inspector?address=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
       "server": "studio",
       "javascript": true,
       "errors": [],
       "overflow_px": 0,
       "internal_px": 0,
-      "clipped": []
+      "clipped": [],
+      "authority_map_loaded": true,
+      "report_visible": true,
+      "error_message": "",
+      "title": "PYUSD \u00b7 Token-2022 Mint",
+      "account": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+      "slot": 487507005,
+      "authorities_count": 12,
+      "addresses": [
+        "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX",
+        "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"
+      ],
+      "fixture": "demo_submission/inspector-pyusd.json"
     },
     {
       "file": "pitch-overview-390x844.png",
@@ -308,14 +346,26 @@
       "file": "standalone-inspector-390x844.png",
       "state": "standalone-inspector",
       "viewport": "390x844",
-      "sha256": "a3c973bd3a1407c07d6ca19cb556414b822a33781f427c4d646b7590b2231e20",
-      "route": "/inspector",
+      "sha256": "66c50c5ea2c05a25d3cc5385297880d71caeb4b701f4e72fb34e4935e8ad9764",
+      "route": "/inspector?address=JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       "server": "standalone",
       "javascript": true,
       "errors": [],
       "overflow_px": 0,
       "internal_px": 0,
-      "clipped": []
+      "clipped": [],
+      "authority_map_loaded": true,
+      "report_visible": true,
+      "error_message": "",
+      "title": "Jupiter v6 \u00b7 Executable Solana Program",
+      "account": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      "slot": 487506987,
+      "authorities_count": 1,
+      "addresses": [
+        "CvQZZ23qYDWF2RUpxYJ8y9K4skmuvYEEjH7fK58jtipQ"
+      ],
+      "program_data": "4Ec7ZxZS6Sbdg5UGSLHbAnM7GQHp2eFd4KYWRexAipQT",
+      "fixture": "demo_submission/inspector-jupiter-v6.json"
     }
   ]
 }

@@ -99,6 +99,70 @@ REQUIRED_VSCODE_STATE_SHOTS = (
     ("workspace_review", "vscode-workspace-review-1440x900.png"),
 )
 
+RETIRED_INSPECTOR_ERROR_SHA256 = frozenset({
+    "8cbafbb7f5ccd2a0da7f013ecfbf3c993cfb407ae51d222dc05cc1aa456d493e",
+    "8fd26177b0322e3e7932ead545545379a94be5d645953cdebef2134646be2100",
+    "4a4aec9c2cdf48b837e5f1739c1d1d2be5f02067bcc243689ee1266c2bc3df8f",
+    "a3c973bd3a1407c07d6ca19cb556414b822a33781f427c4d646b7590b2231e20",
+})
+
+REQUIRED_INSPECTOR_LOADED_SHOTS = (
+    ("inspector-1440x900.png", "inspector", "PYUSD · Token-2022 Mint", "demo_submission/inspector-pyusd.json"),
+    ("inspector-390x844.png", "inspector", "PYUSD · Token-2022 Mint", "demo_submission/inspector-pyusd.json"),
+    ("standalone-inspector-1440x900.png", "standalone-inspector", "Jupiter v6 · Executable Solana Program", "demo_submission/inspector-jupiter-v6.json"),
+    ("standalone-inspector-390x844.png", "standalone-inspector", "Jupiter v6 · Executable Solana Program", "demo_submission/inspector-jupiter-v6.json"),
+)
+
+
+def check_required_inspector_loaded_states(root: Path = ROOT) -> list[str]:
+    """Verify all 4 Authority Inspector PNGs in evidence/ show loaded Authority maps, never RPC errors."""
+    errors: list[str] = []
+    evidence_dir = root / "evidence"
+    viewport = json.loads((evidence_dir / "viewport-report.json").read_text(encoding="utf-8"))
+    evidence_readme = (evidence_dir / "README.md").read_text(encoding="utf-8")
+    by_file = {row.get("file"): row for row in viewport.get("captures", []) if isinstance(row, dict)}
+    seen_hashes: dict[str, str] = {}
+
+    for fname, state_name, expected_title, expected_fixture in REQUIRED_INSPECTOR_LOADED_SHOTS:
+        row = by_file.get(fname)
+        if not isinstance(row, dict):
+            errors.append(f"missing viewport-report.json entry: {fname}")
+            continue
+        png_path = evidence_dir / fname
+        if not png_path.is_file():
+            errors.append(f"missing PNG on disk: {fname}")
+            continue
+        raw = png_path.read_bytes()
+        if not (raw.startswith(PNG_SIG) and raw.endswith(PNG_IEND)):
+            errors.append(f"corrupt/truncated PNG: {fname}")
+            continue
+        digest = sha256(raw).hexdigest()
+        if digest != row.get("sha256"):
+            errors.append(f"sha256 mismatch: {fname}")
+        if digest in RETIRED_INSPECTOR_ERROR_SHA256:
+            errors.append(f"retired RPC error-screen PNG published: {fname} ({digest[:12]})")
+        if digest in seen_hashes:
+            errors.append(f"duplicate PNG bytes: {fname} == {seen_hashes[digest]}")
+        seen_hashes[digest] = fname
+        if row.get("state") != state_name:
+            errors.append(f"state mismatch on {fname}: {row.get('state')!r} != {state_name!r}")
+        if row.get("authority_map_loaded") is not True or row.get("report_visible") is not True:
+            errors.append(f"missing authority_map_loaded/report_visible=true: {fname}")
+        if row.get("error_message") != "":
+            errors.append(f"non-empty error_message on {fname}: {row.get('error_message')!r}")
+        if row.get("title") != expected_title:
+            errors.append(f"unexpected title on {fname}: {row.get('title')!r} != {expected_title!r}")
+        if type(row.get("authorities_count")) is not int or row["authorities_count"] < 1:
+            errors.append(f"invalid authorities_count on {fname}: {row.get('authorities_count')!r}")
+        if type(row.get("slot")) is not int or row["slot"] <= 0:
+            errors.append(f"invalid slot on {fname}: {row.get('slot')!r}")
+        if row.get("fixture") != expected_fixture or not (root / expected_fixture).is_file():
+            errors.append(f"invalid/missing fixture on {fname}: {row.get('fixture')!r}")
+        if f"]({fname})" not in evidence_readme:
+            errors.append(f"evidence/README.md missing direct link to {fname}")
+
+    return errors
+
 
 def check_required_vscode_states(root: Path = ROOT) -> list[str]:
     """Verify required interactive VS Code proof states exist, are valid PNGs, and are linked."""
@@ -307,6 +371,141 @@ class TestEvidenceHygiene(unittest.TestCase):
 
         vscode_state_errors = check_required_vscode_states(ROOT)
         self.assertEqual(vscode_state_errors, [], f"Required VS Code state errors: {vscode_state_errors}")
+
+        inspector_loaded_errors = check_required_inspector_loaded_states(ROOT)
+        self.assertEqual(inspector_loaded_errors, [], f"Required Inspector loaded state errors: {inspector_loaded_errors}")
+
+    def test_required_inspector_loaded_gate_rejects_rpc_error_screens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ev = root / "evidence"
+            demo = root / "demo_submission"
+            ev.mkdir(parents=True)
+            demo.mkdir(parents=True)
+            (demo / "inspector-pyusd.json").write_text('{"ok": true}\n', encoding="utf-8")
+            (demo / "inspector-jupiter-v6.json").write_text('{"ok": true}\n', encoding="utf-8")
+
+            blobs = {
+                "inspector-1440x900.png": PNG_SIG + b"pyusd-desktop-loaded" + PNG_IEND,
+                "inspector-390x844.png": PNG_SIG + b"pyusd-mobile-loaded" + PNG_IEND,
+                "standalone-inspector-1440x900.png": PNG_SIG + b"jup-desktop-loaded" + PNG_IEND,
+                "standalone-inspector-390x844.png": PNG_SIG + b"jup-mobile-loaded" + PNG_IEND,
+            }
+            for fname, blob in blobs.items():
+                (ev / fname).write_bytes(blob)
+
+            all_links = " ".join(f"[{fn}]({fn})" for fn in blobs) + "\n"
+            (ev / "README.md").write_text(all_links, encoding="utf-8")
+
+            def build_manifest(overrides: dict[str, dict] | None = None) -> dict:
+                overrides = overrides or {}
+                caps = []
+                for fname, state_name, title, fixture in REQUIRED_INSPECTOR_LOADED_SHOTS:
+                    row = {
+                        "file": fname,
+                        "state": state_name,
+                        "sha256": sha256((ev / fname).read_bytes()).hexdigest(),
+                        "authority_map_loaded": True,
+                        "report_visible": True,
+                        "error_message": "",
+                        "title": title,
+                        "authorities_count": 12 if state_name == "inspector" else 1,
+                        "slot": 487507005 if state_name == "inspector" else 487506987,
+                        "fixture": fixture,
+                    }
+                    row.update(overrides.get(fname, {}))
+                    caps.append(row)
+                return {"captures": caps}
+
+            (ev / "viewport-report.json").write_text(json.dumps(build_manifest()), encoding="utf-8")
+            self.assertEqual(check_required_inspector_loaded_states(root), [])
+
+            # Defect A: report_visible=False / authority_map_loaded=False (red RPC error screen)
+            (ev / "viewport-report.json").write_text(
+                json.dumps(build_manifest({"standalone-inspector-390x844.png": {"report_visible": False}})),
+                encoding="utf-8",
+            )
+            self.assertTrue(any("report_visible" in e for e in check_required_inspector_loaded_states(root)))
+
+            # Defect B: non-empty error_message ("Solana RPC unavailable. Try again.")
+            (ev / "viewport-report.json").write_text(
+                json.dumps(build_manifest({"inspector-1440x900.png": {"error_message": "Solana RPC unavailable. Try again."}})),
+                encoding="utf-8",
+            )
+            self.assertTrue(any("non-empty error_message" in e for e in check_required_inspector_loaded_states(root)))
+
+            # Defect C: zero authorities rendered
+            (ev / "viewport-report.json").write_text(
+                json.dumps(build_manifest({"standalone-inspector-1440x900.png": {"authorities_count": 0}})),
+                encoding="utf-8",
+            )
+            self.assertTrue(any("invalid authorities_count" in e for e in check_required_inspector_loaded_states(root)))
+
+            # Defect D: duplicate PNG reused between Studio and Standalone
+            (ev / "standalone-inspector-1440x900.png").write_bytes(blobs["inspector-1440x900.png"])
+            (ev / "viewport-report.json").write_text(json.dumps(build_manifest()), encoding="utf-8")
+            self.assertTrue(any("duplicate PNG bytes" in e for e in check_required_inspector_loaded_states(root)))
+            (ev / "standalone-inspector-1440x900.png").write_bytes(blobs["standalone-inspector-1440x900.png"])
+
+            # Defect E: missing direct link in evidence/README.md
+            (ev / "viewport-report.json").write_text(json.dumps(build_manifest()), encoding="utf-8")
+            (ev / "README.md").write_text("[PYUSD](../screenshots/inspector-1440x900.png)\n", encoding="utf-8")
+            self.assertTrue(any("missing direct link" in e for e in check_required_inspector_loaded_states(root)))
+            (ev / "README.md").write_text(all_links, encoding="utf-8")
+
+        arsenal = os.getenv("EVO_ARSENAL") or "/opt/evo-arsenal"
+        script = Path(arsenal) / "skills" / "viewport-proof-manifest" / "scripts" / "verify_png_manifest.py"
+        if script.is_file():
+            good = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--root",
+                    str(ROOT),
+                    "--manifest",
+                    str(ROOT / "evidence" / "viewport-report.json"),
+                    "--require-inspector-loaded",
+                    "--require-link",
+                    str(ROOT / "evidence" / "README.md"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+            with tempfile.TemporaryDirectory() as tmp:
+                copy_root = Path(tmp)
+                (copy_root / "evidence").mkdir()
+                (copy_root / "demo_submission").mkdir()
+                for rel in ("index.html", "inspector.html", "demo_submission/inspector-pyusd.json", "demo_submission/inspector-jupiter-v6.json"):
+                    shutil.copyfile(ROOT / rel, copy_root / rel)
+                shutil.copyfile(ROOT / "evidence" / "README.md", copy_root / "evidence" / "README.md")
+                for png in (ROOT / "evidence").glob("*.png"):
+                    shutil.copyfile(png, copy_root / "evidence" / png.name)
+                vp = json.loads((ROOT / "evidence" / "viewport-report.json").read_text(encoding="utf-8"))
+                for row in vp["captures"]:
+                    if row["file"] == "standalone-inspector-390x844.png":
+                        row["report_visible"] = False
+                        row["error_message"] = "Solana RPC unavailable. Try again."
+                (copy_root / "evidence" / "viewport-report.json").write_text(json.dumps(vp), encoding="utf-8")
+                bad = subprocess.run(
+                    [
+                        sys.executable,
+                        str(script),
+                        "--root",
+                        str(copy_root),
+                        "--manifest",
+                        str(copy_root / "evidence" / "viewport-report.json"),
+                        "--require-inspector-loaded",
+                        "--require-link",
+                        str(copy_root / "evidence" / "README.md"),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+                self.assertIn("standalone-inspector-390x844.png", bad.stdout)
 
     def test_required_vscode_states_gate_rejects_missing_or_duplicate_pngs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

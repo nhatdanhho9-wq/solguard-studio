@@ -185,8 +185,7 @@ _PATH = rf"(?:::)?{_IDENT}(?:::{_IDENT})*"
 _GENERIC = r"(?:\s*<[^;{}]+>)?"
 _VISIBILITY = re.compile(r"^pub\b(?:\s*\([^)]*\))?\s*")
 _BLOCK_ITEM = re.compile(
-    rf"(?:(?:async|const|unsafe|extern)\s+)*fn\s+{_IDENT}{_GENERIC}\s*\(.*\)\s*(?:->\s*.+|where\s+.+)?"
-    rf"|(?:struct|union|enum)\s+{_IDENT}{_GENERIC}(?:\s+where\s+.+)?"
+    rf"(?:struct|union|enum)\s+{_IDENT}{_GENERIC}(?:\s+where\s+.+)?"
     rf"|mod\s+{_IDENT}|(?:unsafe\s+)?(?:auto\s+)?trait\s+{_IDENT}{_GENERIC}(?:\s*(?::|where\b).+)?"
     rf"|(?:unsafe\s+)?impl\b{_GENERIC}\s*(?:!?{_PATH}{_GENERIC}\s+for\s+)?"
     rf"(?!for\b)(?:{_PATH}{_GENERIC}|\(.+\)|\[\s*.+\s*\])(?:\s+where\s+.+)?"
@@ -199,6 +198,111 @@ _SEMI_ITEM = re.compile(
     rf"|extern\s+crate\s+{_IDENT}(?:\s+as\s+{_IDENT})?"
     rf"|(?:macro_rules!\s*{_IDENT}|{_PATH}\s*!)\s*(?:\(.*\)|\[.*\])"
 )
+
+
+_FN_PREFIX = re.compile(rf"(?:(?:async|const|unsafe|extern)\s+)*fn\s+{_IDENT}\s*")
+
+
+def _valid_function_header(header: str) -> bool:
+    """Find the end of this function's parameter list, including nested types."""
+    prefix = _FN_PREFIX.match(header)
+    if not prefix:
+        return False
+    rest = header[prefix.end():]
+    if rest.startswith("<"):
+        depth = 0
+        for i, ch in enumerate(rest):
+            if ch == "<":
+                depth += 1
+            elif ch == ">" and rest[i - 1] != "-":
+                depth -= 1
+                if not depth:
+                    rest = rest[i + 1:].lstrip()
+                    break
+    if not rest.startswith("("):
+        return False
+    end = _find_matching_delim(rest, 0, "(", ")")
+    if end < 0:
+        return False
+    tail = rest[end + 1:].strip()
+    return _signature_tail_ok(tail)
+
+
+_CONTAINER_HEADER = re.compile(
+    rf"^(?:mod\s+{_IDENT}\b|(?:unsafe\s+)?(?:auto\s+)?trait\b|(?:unsafe\s+)?impl\b|(?:unsafe\s+)?extern\b)"
+)
+_OTHER_DECL = re.compile(
+    rf"fn\s+{_IDENT}\b|struct\s+{_IDENT}\b|enum\s+{_IDENT}\b|union\s+{_IDENT}\b|"
+    rf"mod\s+{_IDENT}\b|trait\s+{_IDENT}\b|type\s+{_IDENT}\b|use\s+{_IDENT}\b|extern\s+crate\b|"
+    rf"macro_rules!"
+)
+
+
+def _depth0_has_decl(text: str) -> bool:
+    """True when another item starts outside nested (), [], <>, and {}."""
+    round_d = square_d = angle_d = curly_d = 0
+    for index, ch in enumerate(text):
+        if ch == "(":
+            round_d += 1
+        elif ch == ")":
+            round_d = max(0, round_d - 1)
+        elif ch == "[":
+            square_d += 1
+        elif ch == "]":
+            square_d = max(0, square_d - 1)
+        elif ch == "<":
+            angle_d += 1
+        elif ch == ">" and (index == 0 or text[index - 1] != "-"):
+            angle_d = max(0, angle_d - 1)
+        elif ch == "{":
+            curly_d += 1
+        elif ch == "}":
+            curly_d = max(0, curly_d - 1)
+        elif round_d == square_d == angle_d == curly_d == 0 and (
+            index == 0 or not (text[index - 1].isalnum() or text[index - 1] == "_")
+        ) and _OTHER_DECL.match(text, index):
+            return True
+    return False
+
+
+def _signature_tail_ok(tail: str) -> bool:
+    """Parameter lists may only be followed by `-> Type` and/or `where Clause`."""
+    tail = tail.strip()
+    if not tail:
+        return True
+    if not re.fullmatch(r"(?:->\s*\S(?:.*\S)?|where\s+\S(?:.*\S)?)(?:\s+where\s+\S(?:.*\S)?)?", tail):
+        return False
+    return not _depth0_has_decl(tail)
+
+
+def _accept_semi_header(header: str) -> bool:
+    """Reject a tuple struct whose first `)` leaves another declaration behind."""
+    if _SEMI_ITEM.fullmatch(header) is None:
+        return False
+    match = re.match(rf"struct\s+{_IDENT}\b", header)
+    if not match:
+        return True
+    rest = header[match.end():].lstrip()
+    if rest.startswith("<"):
+        depth = 0
+        closed = False
+        for index, ch in enumerate(rest):
+            if ch == "<":
+                depth += 1
+            elif ch == ">" and (index == 0 or rest[index - 1] != "-"):
+                depth -= 1
+                if depth == 0:
+                    rest = rest[index + 1:].lstrip()
+                    closed = True
+                    break
+        if not closed:
+            return False
+    if not rest.startswith("("):
+        return True
+    end = _find_matching_delim(rest, 0, "(", ")")
+    if end < 0:
+        return False
+    return _signature_tail_ok(rest[end + 1:])
 
 
 def _scope_problem(source: str, clean: str, complete: bool) -> str:
@@ -235,8 +339,15 @@ def _scope_problem(source: str, clean: str, complete: bool) -> str:
             if header.startswith(("use ", "use{")) or (header.startswith(("const ", "static ")) and "=" in header):
                 # Group imports and block initializers end at a semicolon.
                 continue
-            if not _BLOCK_ITEM.fullmatch(header):
+            if not (_valid_function_header(header) or _BLOCK_ITEM.fullmatch(header)):
                 return problem
+            body_end = match.start()
+            body_clean = clean[pos + 1:body_end]
+            # `mod` / `impl` / `trait` / `extern` bodies are declarations, not expressions.
+            if _CONTAINER_HEADER.match(header) and body_clean.strip():
+                inner = _scope_problem(source[pos + 1:body_end], body_clean, complete)
+                if inner:
+                    return inner
         else:
             if not header and items and not pending_attribute:
                 if strip_comments_and_strings(source[start:end], keep_strings=True).strip():
@@ -248,7 +359,7 @@ def _scope_problem(source: str, clean: str, complete: bool) -> str:
                 value = source[clean.rfind("=", start, end) + 1:end]
                 if strip_comments_and_strings(value, keep_strings=True).strip():
                     header += " literal"
-            if not _SEMI_ITEM.fullmatch(header):
+            if not _accept_semi_header(header):
                 return problem
         pending_attribute = False
         items += 1
@@ -306,11 +417,12 @@ def _find_matching_brace(source: str, open_idx: int) -> int:
     return _find_matching_delim(source, open_idx, "{", "}")
 
 
-def _split_top_level_commas(s: str) -> List[str]:
+def _split_top_level_commas(s: str, *, expressions: bool = False) -> List[str]:
     parts: List[str] = []
     cur: List[str] = []
     depth_round = depth_square = depth_angle = depth_curly = 0
-    for ch in s:
+    masked = strip_comments_and_strings(s) if expressions else s
+    for i, ch in enumerate(masked):
         if ch == "(":
             depth_round += 1
         elif ch == ")":
@@ -319,7 +431,8 @@ def _split_top_level_commas(s: str) -> List[str]:
             depth_square += 1
         elif ch == "]":
             depth_square = max(0, depth_square - 1)
-        elif ch == "<":
+        elif ch == "<" and (not expressions or depth_angle or masked.endswith("::", 0, i)):
+            # An ordinary comparison in an account constraint opens no type arguments.
             depth_angle += 1
         elif ch == ">":
             depth_angle = max(0, depth_angle - 1)
@@ -331,7 +444,7 @@ def _split_top_level_commas(s: str) -> List[str]:
             parts.append("".join(cur).strip())
             cur = []
         else:
-            cur.append(ch)
+            cur.append(s[i])
     tail = "".join(cur).strip()
     if tail:
         parts.append(tail)
@@ -341,18 +454,21 @@ def _split_top_level_commas(s: str) -> List[str]:
 def _parse_account_attr_args(attr_text: str) -> Dict[str, Any]:
     """Parse inside of #[account(...)] into flags and key=value pairs (raw strings)."""
     # attr_text is content inside parens
-    items = _split_top_level_commas(attr_text)
+    items = _split_top_level_commas(attr_text, expressions=True)
     flags: List[str] = []
     kv: Dict[str, str] = {}
+    constraints = []
     for it in items:
         if not it:
             continue
         m = re.match(r'^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*=\s*(.*)$', it, re.S)
         if m:
             kv[m.group(1)] = m.group(2).strip()
+            if m.group(1) == "constraint":
+                constraints.append(m.group(2).strip())
         else:
             flags.append(it.strip())
-    return {"flags": flags, "kv": kv, "raw": attr_text.strip()}
+    return {"flags": flags, "kv": kv, "constraints": constraints, "raw": attr_text.strip()}
 
 
 def extract_accounts_structs(source: str) -> List[Dict[str, Any]]:
@@ -641,13 +757,18 @@ def collect_project_sources(path: str) -> tuple[Dict[str, str], List[str]]:
     skip = {"target", ".git", "node_modules", ".anchor", ".venv", "__pycache__", "dist", "build"}
     for root, dirs, names in os.walk(base, onerror=walk_error):
         dirs[:] = sorted(d for d in dirs if d not in skip)
-        for directory in dirs:
+        for directory in list(dirs):
             full = os.path.join(root, directory)
             if os.path.islink(full):
                 warnings.append(f"{relative(full)} — skipped directory symlink.")
+                dirs.remove(directory)
         for name in sorted(names):
+            full = os.path.join(root, name)
+            # os.walk lists a broken directory symlink as a file, not a directory.
+            if os.path.islink(full) and not name.endswith(".rs") and "." not in name and name not in skip:
+                warnings.append(f"{relative(full)} — skipped directory symlink.")
+                continue
             if name.endswith(".rs"):
-                full = os.path.join(root, name)
                 read(full, relative(full))
     return files, warnings
 

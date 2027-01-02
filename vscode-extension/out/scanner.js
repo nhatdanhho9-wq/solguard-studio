@@ -309,9 +309,22 @@ function resolveRustEngineBin(configuredBin = "", solguardDir = "", extensionPat
     }
     return undefined;
 }
-function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", sourceOverride, rustBinPath) {
+function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", sourceOverride, rustBinPath, workspaceOptions) {
     return new Promise((resolve, reject) => {
         const useStdin = typeof sourceOverride === "string";
+        const hasWorkspacePayload = Boolean(!useStdin &&
+            workspaceOptions &&
+            ((workspaceOptions.sourceOverrides && Object.keys(workspaceOptions.sourceOverrides).length > 0) ||
+                (workspaceOptions.snapshotFiles && workspaceOptions.snapshotFiles.length > 0)));
+        const stdinMode = useStdin ? "1" : hasWorkspacePayload ? "2" : "0";
+        const stdinData = useStdin
+            ? sourceOverride
+            : hasWorkspacePayload
+                ? JSON.stringify({
+                    overrides: workspaceOptions?.sourceOverrides || {},
+                    snapshot_files: workspaceOptions?.snapshotFiles || [],
+                })
+                : undefined;
         const resolvedRustBin = engine === "python"
             ? undefined
             : rustBinPath || resolveRustEngineBin("", solguardDir, solguardDir);
@@ -321,7 +334,8 @@ function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", s
         }
         const helperCode = [
             "import json, os, sys",
-            "sg_dir, target, eng, use_stdin = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == '1'",
+            "sg_dir, target, eng, stdin_mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]",
+            "use_stdin = stdin_mode == '1'",
             "sys.path.insert(0, sg_dir)",
             "import auditor as _auditor_mod",
             "import rust_ast as _rust_ast_mod",
@@ -367,6 +381,25 @@ function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", s
             "apply_review_status = getattr(_auditor_mod, 'apply_review_status', _fallback_apply_review)",
             "warnings = []",
             "src_override = sys.stdin.read() if use_stdin else None",
+            "ws_overrides = {}",
+            "ws_snapshot_files = set()",
+            "def _norm_rel(rk):",
+            "    norm_k = rk.replace('\\\\', '/')",
+            "    while norm_k.startswith('./'):",
+            "        norm_k = norm_k[2:]",
+            "    return norm_k.lstrip('/')",
+            "if stdin_mode == '2':",
+            "    payload = json.loads(sys.stdin.read() or '{}')",
+            "    for rk, rv in (payload.get('overrides') or {}).items():",
+            "        if isinstance(rk, str) and isinstance(rv, str):",
+            "            norm_k = _norm_rel(rk)",
+            "            if norm_k:",
+            "                ws_overrides[norm_k] = rv",
+            "    for rk in (payload.get('snapshot_files') or []):",
+            "        if isinstance(rk, str):",
+            "            norm_k = _norm_rel(rk)",
+            "            if norm_k:",
+            "                ws_snapshot_files.add(norm_k)",
             "rel_name = os.path.basename(target) or 'lib.rs'",
             "abs_target = os.path.abspath(target)",
             "if use_stdin:",
@@ -377,6 +410,8 @@ function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", s
             "    if not os.path.exists(abs_target) and not os.path.islink(abs_target):",
             "        raise FileNotFoundError(f'Path not found: {target}')",
             "    snapshots, warnings = collect_project_sources(abs_target)",
+            "    for rk in sorted(ws_overrides):",
+            "        snapshots[rk] = ws_overrides[rk]",
             "    source_root = os.path.dirname(abs_target) if (os.path.isfile(abs_target) or os.path.islink(abs_target)) else abs_target",
             "report = None",
             "if eng in ('rust', 'rust-syn', 'auto'):",
@@ -415,12 +450,15 @@ function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", s
             "    head = str(w).split(':', 1)[0].split(' — ', 1)[0].strip()",
             "    if head in snapshots and head not in file_sources:",
             "        file_sources[head] = snapshots[head]",
+            "for rk in sorted(set(ws_overrides.keys()) | ws_snapshot_files):",
+            "    if rk in snapshots and rk not in file_sources:",
+            "        file_sources[rk] = snapshots[rk]",
             "if use_stdin or os.path.isfile(abs_target):",
             "    file_sources.update(snapshots)",
             "report['file_sources'] = file_sources",
             "print(json.dumps(report, ensure_ascii=False))",
         ].join("\n");
-        const child = cp.execFile(pythonPath, ["-c", helperCode, solguardDir, targetPath, engine, useStdin ? "1" : "0"], { maxBuffer: 16 * 1024 * 1024, timeout: 30000, env: childEnv }, (err, stdout, stderr) => {
+        const child = cp.execFile(pythonPath, ["-c", helperCode, solguardDir, targetPath, engine, stdinMode], { maxBuffer: 16 * 1024 * 1024, timeout: 30000, env: childEnv }, (err, stdout, stderr) => {
             if (err) {
                 reject(new Error(`SolGuard scan failed: ${stderr || err.message}`));
                 return;
@@ -433,8 +471,8 @@ function runSolGuardScan(targetPath, pythonPath, solguardDir, engine = "auto", s
                 reject(new Error(`Failed to parse SolGuard JSON output: ${String(parseErr)}`));
             }
         });
-        if (useStdin && child.stdin) {
-            child.stdin.end(sourceOverride);
+        if (typeof stdinData === "string" && child.stdin) {
+            child.stdin.end(stdinData);
         }
     });
 }

@@ -21,6 +21,7 @@ function createVscodeMock() {
   const warningMessages = [];
   const warningPrompts = [];
   const statusBarItems = [];
+  const saveListeners = [];
   const closeListeners = [];
   let nextWarningChoice = undefined;
 
@@ -215,7 +216,8 @@ function createVscodeMock() {
       onDidOpenTextDocument() {
         return { dispose() {} };
       },
-      onDidSaveTextDocument() {
+      onDidSaveTextDocument(cb) {
+        saveListeners.push(cb);
         return { dispose() {} };
       },
       onDidCloseTextDocument(cb) {
@@ -236,6 +238,7 @@ function createVscodeMock() {
       warningMessages,
       warningPrompts,
       statusBarItems,
+      saveListeners,
       closeListeners,
       setWarningChoice(choice) {
         nextWarningChoice = choice;
@@ -1712,6 +1715,288 @@ pub struct VaultState { pub authority: Pubkey, pub balance: u64, pub bump: u8 }
   } finally {
     mock._state.setWarningChoice(undefined);
     await new Promise((resolve) => b5Server.close(resolve));
+  }
+
+  // 12l. Verify #B2: workspace scan preserves unsaved editor buffers, diagnostics, Quick Fix, Hover, GPU & multi-root
+  const dirtyWsBase = path.join(tmpDir, "b2-dirty-ws");
+  const dirtyWsA = path.join(dirtyWsBase, "ws-a");
+  const dirtyWsB = path.join(dirtyWsBase, "ws-b");
+  const dirtyWsSibling = path.join(dirtyWsBase, "ws-a-extra");
+  for (const d of [dirtyWsA, dirtyWsB, dirtyWsSibling]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+  const dirtyFileA = path.join(dirtyWsA, "vault.rs");
+  const dirtyFileB = path.join(dirtyWsB, "scope.rs");
+  const dirtyFileSib = path.join(dirtyWsSibling, "sibling.rs");
+  fs.writeFileSync(dirtyFileA, secureSrc, "utf-8"); // Disk is CLEAN!
+  fs.writeFileSync(dirtyFileB, secureSrc, "utf-8"); // Disk is CLEAN!
+  fs.writeFileSync(dirtyFileSib, vulnSrc, "utf-8");
+
+  let dirtyGpuBody = null;
+  let dirtyGpuReqCount = 0;
+  const dirtyGpuServer = http.createServer((req, res) => {
+    let chunks = "";
+    req.on("data", (d) => (chunks += d));
+    req.on("end", () => {
+      dirtyGpuReqCount += 1;
+      dirtyGpuBody = JSON.parse(chunks || "{}");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(sampleLivePayload));
+    });
+  });
+  await new Promise((resolve) => dirtyGpuServer.listen(0, "127.0.0.1", resolve));
+  const dirtyGpuPort = dirtyGpuServer.address().port;
+  try {
+    // 12l-1. Clean disk, dirty vulnerable editor -> auditDocument then auditWorkspace on BOTH python and rust-syn
+    for (const eng of ["python", "rust-syn"]) {
+      mock.workspace.getConfiguration = () => ({
+        get(key, defVal) {
+          if (key === "cliDir") return SOLGUARD_ROOT;
+          if (key === "engine") return eng;
+          if (key === "auditOnSave") return false;
+          if (key === "gpuTriageUrl") return `http://127.0.0.1:${dirtyGpuPort}/api/gpu-triage`;
+          return defVal;
+        },
+      });
+      mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(dirtyWsA), name: "ws-a" }];
+      const dirtyDocA = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+        version: 2,
+        isDirty: true,
+        text: vulnSrc,
+      });
+      mock.workspace.textDocuments = [dirtyDocA];
+      mock.window.activeTextEditor = { document: dirtyDocA };
+
+      const docRep = await api.auditDocument(dirtyDocA);
+      assert(docRep && docRep.total_findings >= 3, `Expected >=3 findings on dirty buffer (${eng})`);
+      const beforeCount = (mock._state.diagnosticMap.get(dirtyFileA) || []).length;
+      assert(beforeCount >= 3);
+
+      const wsRep = await api.auditWorkspace();
+      assert(wsRep && wsRep.total_findings >= 3, `Workspace scan must NOT wipe unsaved findings (${eng}), got ${JSON.stringify(wsRep)}`);
+      assert(wsRep.security_score !== 100, `Workspace scan must NOT report 100/100 on dirty vuln (${eng})`);
+      const afterDiags = mock._state.diagnosticMap.get(dirtyFileA) || [];
+      assert(afterDiags.length >= 3, `Diagnostics for dirty file must persist after workspace scan (${eng})`);
+      const wsStatus = mock._state.statusBarItems[0].text;
+      assert(!wsStatus.includes("Clean") && !wsStatus.includes("100/100"), `Status bar must not say Clean/100/100 (${eng}): ${wsStatus}`);
+
+      // Quick Fix, Hover, and GPU Triage must stay functional and aligned with the unsaved buffer
+      const wsSol003 = (api.findingsStore.get(dirtyFileA) || []).find((f) => f.rule_id === "SOL-003");
+      assert(wsSol003, `Expected SOL-003 in findingsStore after workspace scan (${eng})`);
+      const qfActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+        dirtyDocA,
+        new mock.Range(wsSol003.line - 1, 0, wsSol003.line - 1, 40),
+        { diagnostics: afterDiags }
+      );
+      const qf = qfActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+      assert(qf && qf.edit && !qf.disabled, `Quick Fix must remain enabled for matching unsaved snapshot (${eng})`);
+      const hov = mock._state.registeredProviders.hover.provideHover(dirtyDocA, new mock.Position(wsSol003.line - 1, 8));
+      assert(hov && !hov.contents.value.includes("Stale audit"), `Hover should not warn stale when workspace scan audited live dirty version (${eng})`);
+
+      // Subsequent unsaved edit disables stale Quick Fix immediately and excludes newer secret from GPU triage
+      const dirtyDocAv3 = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+        version: 3,
+        isDirty: true,
+        text: vulnSrc + "\n// UNPUBLISHED_V3_SECRET\n",
+      });
+      mock.workspace.textDocuments = [dirtyDocAv3];
+      mock.window.activeTextEditor = { document: dirtyDocAv3 };
+      const staleActions = mock._state.registeredProviders.codeActions.provideCodeActions(
+        dirtyDocAv3,
+        new mock.Range(wsSol003.line - 1, 0, wsSol003.line - 1, 40),
+        { diagnostics: afterDiags }
+      );
+      const staleQf = staleActions.find((a) => a.title.includes("Quick Fix [SOL-003]"));
+      assert(staleQf && staleQf.disabled && !staleQf.edit, `Further unsaved edit after workspace scan must disable Quick Fix (${eng})`);
+
+      const aiAction = qfActions.find((a) => a.command?.command === "solguard.aiTriageFinding");
+      assert(aiAction, `Expected GPU CodeAction after workspace scan (${eng})`);
+      dirtyGpuBody = null;
+      const reqBefore = dirtyGpuReqCount;
+      mock._state.setWarningChoice(({ items }) => items[0]);
+      await mock._state.registeredCommands.get("solguard.aiTriageFinding")(...aiAction.command.arguments);
+      assert.strictEqual(dirtyGpuReqCount, reqBefore + 1, `GPU triage must send 1 request for workspace dirty snapshot (${eng})`);
+      assert.strictEqual(dirtyGpuBody && dirtyGpuBody.source, vulnSrc, `GPU triage must send audited dirty buffer, not disk clean text (${eng})`);
+      assert(!String(dirtyGpuBody.source).includes("UNPUBLISHED_V3_SECRET"), `GPU triage must exclude newer post-scan edits (${eng})`);
+    }
+
+    // 12l-2. Multi-root [ws-a, ws-b] with never-audited dirty vuln + dirty unconfirmed Rust + unscanned prefix sibling
+    mock.workspace.getConfiguration = () => ({
+      get(key, defVal) {
+        if (key === "cliDir") return SOLGUARD_ROOT;
+        if (key === "engine") return "python";
+        if (key === "auditOnSave") return false;
+        return defVal;
+      },
+    });
+    mock.workspace.textDocuments = [];
+    mock.window.activeTextEditor = undefined;
+    // Seed unscanned prefix-sibling diagnostics first
+    const sibDoc = makeTextDocument(dirtyFileSib, mock.Uri, mock.Position, mock.Range, { version: 1, isDirty: false });
+    await api.auditDocument(sibDoc);
+    const sibBefore = (mock._state.diagnosticMap.get(dirtyFileSib) || []).length;
+    assert(sibBefore >= 3);
+
+    // Clear dirtyFileA/B prior state to prove auditWorkspace catches NEVER-audited dirty editors too
+    mock._state.diagnosticMap.delete(dirtyFileA);
+    api.findingsStore.delete(dirtyFileA);
+    api.auditStateStore.delete(dirtyFileA);
+
+    const freshDirtyA = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+      version: 5,
+      isDirty: true,
+      text: vulnSrc,
+    });
+    const freshDirtyB = makeTextDocument(dirtyFileB, mock.Uri, mock.Position, mock.Range, {
+      version: 2,
+      isDirty: true,
+      text: "implementation;\n",
+    });
+    mock.workspace.textDocuments = [freshDirtyA, freshDirtyB];
+    mock.workspace.workspaceFolders = [
+      { uri: mock.Uri.file(dirtyWsA), name: "ws-a" },
+      { uri: mock.Uri.file(dirtyWsB), name: "ws-b" },
+    ];
+    const mrDirtyRep = await api.auditWorkspace();
+    assert(mrDirtyRep && mrDirtyRep.grade === "REVIEW" && mrDirtyRep.security_score === null, `Multi-root dirty unconfirmed Rust must force REVIEW: ${JSON.stringify(mrDirtyRep)}`);
+    assert(mrDirtyRep.total_findings >= 3, "Multi-root workspace scan must detect never-audited dirty vuln in ws-a");
+    assert((mock._state.diagnosticMap.get(dirtyFileA) || []).length >= 3, "ws-a dirty findings must be reported in Problems");
+    assert(
+      (mock._state.diagnosticMap.get(dirtyFileB) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("[REVIEW]")),
+      "ws-b dirty incomplete Rust must produce [REVIEW] diagnostic"
+    );
+    assert.strictEqual((mock._state.diagnosticMap.get(dirtyFileSib) || []).length, sibBefore, "Prefix-similar ws-a-extra must remain untouched");
+
+    // 12l-3. Mid-scan dirty edit TOCTOU: file becomes dirty while async auditWorkspace is running -> REVIEW (never Clean 100/100)
+    const cleanOnlyDocA = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+      version: 6,
+      isDirty: false,
+      text: secureSrc,
+    });
+    mock.workspace.workspaceFolders = [{ uri: mock.Uri.file(dirtyWsA), name: "ws-a" }];
+    mock.workspace.textDocuments = [cleanOnlyDocA];
+    mock.window.activeTextEditor = { document: cleanOnlyDocA };
+    let releaseMidScan;
+    const midScanGate = new Promise((resolve) => { releaseMidScan = resolve; });
+    scannerMod.runSolGuardScan = async (...args) => {
+      const res = await origRunScan(...args);
+      if (args[0] === dirtyWsA) await midScanGate;
+      return res;
+    };
+    try {
+      const wsMidTask = api.auditWorkspace();
+      await new Promise((r) => setTimeout(r, 200));
+      // User starts typing a vulnerability mid-scan without saving or calling auditDocument!
+      const midDirtyDoc = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+        version: 7,
+        isDirty: true,
+        text: vulnSrc,
+      });
+      mock.workspace.textDocuments = [midDirtyDoc];
+      mock.window.activeTextEditor = { document: midDirtyDoc };
+      releaseMidScan();
+      const midRep = await wsMidTask;
+      assert(midRep && midRep.grade === "REVIEW" && midRep.security_score === null, `Mid-scan dirty edit must force REVIEW, got ${JSON.stringify(midRep)}`);
+      assert(
+        (mock._state.diagnosticMap.get(dirtyFileA) || []).some((d) => d.code === "SOL-REVIEW" && d.message.includes("changed during workspace scan")),
+        "Mid-scan dirty drift must attach [REVIEW] diagnostic"
+      );
+      assert(
+        mock._state.statusBarItems[0].text.includes("Review") && !mock._state.statusBarItems[0].text.includes("Clean"),
+        `Mid-scan dirty status bar must say Review: ${mock._state.statusBarItems[0].text}`
+      );
+    } finally {
+      scannerMod.runSolGuardScan = origRunScan;
+    }
+
+    // 12l-4. Non-dirty open buffer diverging from clean disk after auditDocument -> preserves findings + REVIEW
+    const divergedDoc = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+      version: 8,
+      isDirty: false,
+      text: vulnSrc,
+    });
+    mock.workspace.textDocuments = [divergedDoc];
+    mock.window.activeTextEditor = { document: divergedDoc };
+    await api.auditDocument(divergedDoc);
+    const divergedRep = await api.auditWorkspace();
+    assert(divergedRep && divergedRep.grade === "REVIEW" && divergedRep.security_score === null, "Buffer-vs-disk mismatch must force REVIEW");
+    const divDiags = mock._state.diagnosticMap.get(dirtyFileA) || [];
+    assert(divDiags.some((d) => d.code === "SOL-REVIEW"), "Buffer-vs-disk mismatch must add [REVIEW] diagnostic");
+    assert((api.findingsStore.get(dirtyFileA) || []).length >= 3, "Buffer-vs-disk mismatch must preserve matching prior findings");
+
+    // 12l-5. Unsaved dirty Cargo.toml forces REVIEW in both auditDocument and auditWorkspace
+    const dirtyCargoPath = path.join(dirtyWsA, "Cargo.toml");
+    fs.writeFileSync(dirtyCargoPath, '[package]\nname = "v"\nversion = "0.1.0"\n', "utf-8");
+    const dirtyCargoDoc = {
+      uri: mock.Uri.file(dirtyCargoPath),
+      fileName: dirtyCargoPath,
+      languageId: "toml",
+      version: 2,
+      isDirty: true,
+      lineCount: 4,
+      lineAt: (i) => ({ lineNumber: i, text: "", range: new mock.Range(i, 0, i, 0) }),
+      getText: () => '[profile.release]\noverflow-checks = true\n',
+    };
+    const cleanDocWithDirtyCargo = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+      version: 9,
+      isDirty: false,
+      text: secureSrc,
+    });
+    mock.workspace.textDocuments = [cleanDocWithDirtyCargo, dirtyCargoDoc];
+    mock.window.activeTextEditor = { document: cleanDocWithDirtyCargo };
+    const docCargoRep = await api.auditDocument(cleanDocWithDirtyCargo);
+    assert(docCargoRep && docCargoRep.grade === "REVIEW" && docCargoRep.security_score === null, "Dirty Cargo.toml must force REVIEW in auditDocument");
+    const wsCargoRep = await api.auditWorkspace();
+    assert(wsCargoRep && wsCargoRep.grade === "REVIEW" && wsCargoRep.security_score === null, "Dirty Cargo.toml must force REVIEW in auditWorkspace");
+    assert(
+      (mock._state.diagnosticMap.get(dirtyCargoPath) || []).some((d) => d.code === "SOL-REVIEW"),
+      "Dirty Cargo.toml must surface [REVIEW] diagnostic"
+    );
+
+    // 12l-6. Closing a git:// diff document must NOT wipe diagnostics of the open file:// document
+    const openFileDoc = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+      version: 10,
+      isDirty: true,
+      text: vulnSrc,
+    });
+    mock.workspace.textDocuments = [openFileDoc];
+    mock.window.activeTextEditor = { document: openFileDoc };
+    await api.auditDocument(openFileDoc);
+    const beforeGitClose = (mock._state.diagnosticMap.get(dirtyFileA) || []).length;
+    assert(beforeGitClose >= 3);
+    const gitDiffDoc = {
+      ...openFileDoc,
+      uri: new mock.Uri(dirtyFileA, "git"),
+      isDirty: false,
+    };
+    for (const listener of mock._state.closeListeners) {
+      listener(gitDiffDoc);
+    }
+    assert.strictEqual((mock._state.diagnosticMap.get(dirtyFileA) || []).length, beforeGitClose, "Closing git:// diff tab must not delete file:// diagnostics");
+    assert((api.findingsStore.get(dirtyFileA) || []).length >= 3, "Closing git:// diff tab must not delete file:// findingsStore");
+
+    // 12l-7. Minimal host fallback (dirty auditDocument without workspace.textDocuments) + save cleanup
+    mock.workspace.textDocuments = [];
+    mock.window.activeTextEditor = undefined;
+    const fallbackWsRep = await api.auditWorkspace();
+    assert(fallbackWsRep && fallbackWsRep.total_findings >= 3, "Prior dirty auditDocument snapshot must survive workspace scan even when textDocuments is empty");
+    assert((mock._state.diagnosticMap.get(dirtyFileA) || []).length >= 3);
+    // Firing onDidSaveTextDocument clears dirty flag; subsequent workspace scan clears diagnostics once disk is clean
+    const savedCleanDoc = makeTextDocument(dirtyFileA, mock.Uri, mock.Position, mock.Range, {
+      version: 11,
+      isDirty: false,
+      text: secureSrc,
+    });
+    for (const listener of mock._state.saveListeners) {
+      listener(savedCleanDoc);
+    }
+    const postSaveWsRep = await api.auditWorkspace();
+    assert(postSaveWsRep && postSaveWsRep.total_findings === 0 && postSaveWsRep.security_score === 100, `Saved clean file should audit 100/100: ${JSON.stringify(postSaveWsRep)}`);
+    assert.strictEqual(mock._state.diagnosticMap.has(dirtyFileA), false, "Saved clean file diagnostics should clear cleanly");
+  } finally {
+    scannerMod.runSolGuardScan = origRunScan;
+    mock._state.setWarningChoice(undefined);
+    await new Promise((resolve) => dirtyGpuServer.close(resolve));
   }
 
   mock.workspace.getConfiguration = savedCfgForB1;

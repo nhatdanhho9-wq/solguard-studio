@@ -563,6 +563,166 @@ const ext = require(path.join(extDir, 'out', 'extension.js'));
                 locked_file.chmod(0o644)
                 locked_dir.chmod(0o755)
 
+    def test_vsix_preserves_unsaved_editor_buffers_during_workspace_scan(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="solguard-vsix-dirty-ws-") as temp:
+            staging = pathlib.Path(temp)
+            with zipfile.ZipFile(VSIX) as archive:
+                archive.extractall(staging)
+            extension_dir = staging / "extension"
+            ws_a = staging / "ws-a"
+            ws_b = staging / "ws-b"
+            ws_a.mkdir()
+            ws_b.mkdir()
+            safe_src = (
+                "use anchor_lang::prelude::*;\n"
+                "#[program]\n"
+                "pub mod safe_m {\n"
+                "    use super::*;\n"
+                "    pub fn ok_fn(ctx: Context<OkCtx>) -> Result<()> { Ok(()) }\n"
+                "}\n"
+                "#[derive(Accounts)]\n"
+                "pub struct OkCtx<'info> { pub authority: Signer<'info> }\n"
+            )
+            vuln_src = (
+                "use anchor_lang::prelude::*;\n"
+                "#[program]\n"
+                "pub mod v {\n"
+                "    use super::*;\n"
+                "    pub fn w(ctx: Context<W>, a: u64) -> Result<()> {\n"
+                "        ctx.accounts.vault.balance = ctx.accounts.vault.balance - a;\n"
+                "        Ok(())\n"
+                "    }\n"
+                "}\n"
+                "#[derive(Accounts)]\n"
+                "pub struct W<'info> {\n"
+                "    #[account(mut)]\n"
+                "    pub vault: Account<'info, V>,\n"
+                "    pub authority: AccountInfo<'info>,\n"
+                "}\n"
+                "#[account]\n"
+                "pub struct V { pub authority: Pubkey, pub balance: u64 }\n"
+            )
+            (ws_a / "vault.rs").write_text(safe_src, encoding="utf-8")
+            (ws_b / "scope.rs").write_text(safe_src, encoding="utf-8")
+
+            script = r"""
+const Module = require('module');
+const path = require('path');
+
+class Position { constructor(line, character) { this.line = line; this.character = character; } }
+class Range {
+  constructor(a, b, c, d) {
+    if (a instanceof Position) { this.start = a; this.end = b; }
+    else { this.start = new Position(a, b); this.end = new Position(c, d); }
+  }
+}
+class Uri { constructor(p, s = 'file') { this.fsPath = p; this.path = p; this.scheme = s; } static file(p) { return new Uri(p); } static parse(v) { return new Uri(v, 'https'); } }
+class Diagnostic { constructor(r, m, s = 0) { this.range = r; this.message = m; this.severity = s; } }
+class WorkspaceEdit { constructor() { this.edits = []; } replace(u, r, t) { this.edits.push({ u, r, t }); } }
+class CodeAction { constructor(t, k) { this.title = t; this.kind = k; } }
+class MarkdownString { constructor(v = '') { this.value = v; } appendMarkdown(v) { this.value += v; return this; } appendCodeblock(v) { this.value += v; return this; } }
+class Hover { constructor(c, r) { this.contents = c; this.range = r; } }
+
+function makeDoc(filePath, text, version = 1, isDirty = false) {
+  const lines = text.split(/\r?\n/);
+  return {
+    uri: Uri.file(filePath), fileName: filePath, languageId: 'rust', version, isDirty,
+    lineCount: lines.length,
+    lineAt: (i) => ({ lineNumber: i, text: lines[i] || '', range: new Range(i, 0, i, (lines[i] || '').length) }),
+    getText: () => text,
+  };
+}
+
+const diagnosticMap = new Map();
+const providers = {};
+const statusBars = [];
+let wsFolders = [];
+const vscodeMock = {
+  DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+  StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: -1 }, ConfigurationTarget: { Global: 1 },
+  CodeActionKind: { QuickFix: { value: 'quickfix' } },
+  Position, Range, Uri, Diagnostic, WorkspaceEdit, CodeAction, MarkdownString, Hover,
+  languages: {
+    createDiagnosticCollection: () => ({ set: (u, d) => diagnosticMap.set(u.fsPath, d || []), delete: (u) => diagnosticMap.delete(u.fsPath), clear: () => diagnosticMap.clear(), dispose() {} }),
+    registerCodeActionsProvider: (_s, p) => { providers.ca = p; return { dispose() {} }; },
+    registerHoverProvider: (_s, p) => { providers.h = p; return { dispose() {} }; },
+  },
+  commands: { registerCommand: () => ({ dispose() {} }) },
+  window: {
+    activeTextEditor: undefined,
+    createStatusBarItem: () => { const s = { text: '', show() {}, dispose() {} }; statusBars.push(s); return s; },
+    createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
+    showInformationMessage: async () => {},
+    showWarningMessage: async () => {},
+    showErrorMessage: async () => {},
+  },
+  workspace: {
+    textDocuments: [],
+    get workspaceFolders() { return wsFolders; },
+    getConfiguration: () => ({ get: (k, d) => k === 'cliDir' ? '' : k === 'auditOnSave' ? false : k === 'engine' ? 'python' : d }),
+    onDidOpenTextDocument: () => ({ dispose() {} }),
+    onDidSaveTextDocument: () => ({ dispose() {} }),
+    onDidCloseTextDocument: () => ({ dispose() {} }),
+  },
+};
+const origLoad = Module._load;
+Module._load = function (req) { return req === 'vscode' ? vscodeMock : origLoad.apply(this, arguments); };
+
+const extDir = process.argv[1];
+const wsA = process.argv[2];
+const wsB = process.argv[3];
+const vulnSrc = process.argv[4];
+const ext = require(path.join(extDir, 'out', 'extension.js'));
+
+(async () => {
+  const api = ext.activate({ subscriptions: [], extensionPath: extDir });
+  const fileA = path.join(wsA, 'vault.rs');
+  const fileB = path.join(wsB, 'scope.rs');
+  const dirtyDocA = makeDoc(fileA, vulnSrc, 2, true);
+  const dirtyDocB = makeDoc(fileB, 'implementation;\n', 2, true);
+  vscodeMock.workspace.textDocuments = [dirtyDocA];
+  vscodeMock.window.activeTextEditor = { document: dirtyDocA };
+  wsFolders = [{ uri: Uri.file(wsA), name: 'ws-a' }];
+
+  // Clean disk + dirty vulnerable editor: auditDocument then auditWorkspace must NOT clear diagnostics or report Clean 100/100
+  const docRep = await api.auditDocument(dirtyDocA);
+  if (!docRep || docRep.total_findings < 3) throw new Error('expected dirty doc findings');
+  const wsRep = await api.auditWorkspace();
+  if (!wsRep || wsRep.total_findings < 3 || wsRep.security_score === 100) {
+    throw new Error('workspace scan wiped dirty editor findings: ' + JSON.stringify(wsRep));
+  }
+  if ((diagnosticMap.get(fileA) || []).length < 3 || statusBars[0].text.includes('Clean') || statusBars[0].text.includes('100/100')) {
+    throw new Error('dirty diagnostics or status broken after workspace scan: ' + statusBars[0].text);
+  }
+  const sol003 = (api.findingsStore.get(fileA) || []).find(f => f.rule_id === 'SOL-003');
+  const actions = providers.ca.provideCodeActions(dirtyDocA, new Range(sol003.line - 1, 0, sol003.line - 1, 40), { diagnostics: diagnosticMap.get(fileA) || [] });
+  const qf = actions.find(a => a.title.includes('Quick Fix [SOL-003]'));
+  if (!qf || !qf.edit || qf.disabled) {
+    throw new Error('Quick Fix should remain enabled for audited dirty buffer: ' + JSON.stringify(qf));
+  }
+
+  // Multi-root with dirty unconfirmed Rust in ws-b forces REVIEW
+  vscodeMock.workspace.textDocuments = [dirtyDocA, dirtyDocB];
+  wsFolders = [{ uri: Uri.file(wsA), name: 'ws-a' }, { uri: Uri.file(wsB), name: 'ws-b' }];
+  const mrRep = await api.auditWorkspace();
+  if (!mrRep || mrRep.grade !== 'REVIEW' || mrRep.security_score !== null || mrRep.total_findings < 3) {
+    throw new Error('multi-root dirty REVIEW failed: ' + JSON.stringify(mrRep));
+  }
+  if (!(diagnosticMap.get(fileB) || []).some(d => d.code === 'SOL-REVIEW')) {
+    throw new Error('missing SOL-REVIEW diagnostic for dirty incomplete file in ws-b');
+  }
+  console.log('vsix-dirty-ws-ok');
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+            res = subprocess.run(
+                ["node", "-e", script, str(extension_dir), str(ws_a), str(ws_b), vuln_src],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("vsix-dirty-ws-ok", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,7 +29,7 @@ if str(ROOT) not in sys.path:
 from auditor import apply_review_status, audit_anchor_project
 from rust_ast import collect_project_sources
 from patch_suggester import suggest_patch
-from solguard_cli import ci_sources, review_warnings, scan_incomplete
+from solguard_cli import CI_EXCLUDED_PREFIXES, review_warnings, scan_incomplete
 from rust_engine_bridge import audit_with_rust_engine, find_rust_engine_bin
 
 SEV_EMOJI = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡", "LOW": "🔵"}
@@ -146,69 +146,76 @@ def _cargo_changed(changes: Optional[Dict[str, Set[int]]]) -> bool:
     return any(pathlib.PurePosixPath(name).name == "Cargo.toml" for name in changes or {})
 
 
-def _base_reports(base_ref: str, target: str, head: Dict[str, Any], changes: Dict[str, Set[int]]):
-    """Scan the merge base and isolate the effect of any Cargo profile changes.
+def _git(*args: str) -> bytes:
+    return subprocess.check_output(["git", *args], timeout=30)
 
-    Never check out or execute code from the base revision. Only materialize regular
-    manifests and scoped Rust sources in a private temporary directory.
-    """
-    def git(*args: str) -> bytes:
-        return subprocess.check_output(["git", *args], timeout=30)
 
-    base = git("merge-base", "--", base_ref, "HEAD").decode().strip()
-    sources = ci_sources(target)
-    if set(sources) != set(head["files_scanned"]):
-        raise ValueError("Report file set differs from the checked out CI sources")
+def _review_head(required: bool) -> Optional[str]:
+    """Allow a local preview outside Git or before the first commit."""
+    if required:
+        return _git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+    ref = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+                         capture_output=True, text=True, timeout=15)
+    if ref.returncode == 0:
+        return ref.stdout.strip()
+    if ref.returncode == 1 or not (pathlib.Path.cwd() / ".git").exists():
+        return None
+    raise ValueError("Cannot resolve the checked out commit")
+
+
+def _revision_files(revision: str, target: str, root: pathlib.Path, *, include_rust: bool = True):
+    """Read regular blobs only, keeping workspace manifests above a nested target."""
     scope = pathlib.Path(os.path.abspath(target))
-    prefix = (scope.parent if scope.is_file() else scope).relative_to(pathlib.Path.cwd())
-    compare_rust = any(name.endswith(".rs") for name in changes)
-    original = {}
-    with tempfile.TemporaryDirectory(prefix="solguard-profile-") as tmp:
-        root = pathlib.Path(tmp)
-        (root / ".git").mkdir()  # stop both engines at this repository boundary
-        for entry in git("ls-tree", "-rz", base).split(b"\0"):
-            if not entry:
-                continue
-            meta, name = entry.split(b"\t", 1)
-            if not (name.endswith(b".rs") or name.split(b"/")[-1] == b"Cargo.toml"):
-                continue
-            path = pathlib.Path(name.decode())
-            if path.is_absolute() or ".." in path.parts:
-                raise ValueError("Invalid path in the base revision")
-            if path.name != "Cargo.toml":
-                if not compare_rust or not path.is_relative_to(prefix):
-                    continue
-                rel = path.relative_to(prefix).as_posix()
-                if rel not in sources:
-                    # Deleted files cannot have right-side findings. Keep other
-                    # deleted modules in scope for cross-file account resolution.
-                    if (scope.is_file() or not rel.endswith(".rs")
-                            or name.startswith((b"benchmark/cases/", b"benchmark_sandbox/", b"outbox/"))):
-                        continue
-                if meta.split()[0] not in (b"100644", b"100755"):
-                    raise ValueError("Expected regular Rust files in the base revision")
-                original[rel] = git("cat-file", "blob", meta.split()[2].decode()).decode("utf-8")
-                continue
-            mode, kind, oid = meta.split()
-            if kind != b"blob" or mode not in (b"100644", b"100755"):
-                raise ValueError("Expected a regular Cargo.toml in the base revision")
+    if scope.resolve() != scope:
+        raise ValueError("CI target must not contain symbolic links")
+    relative = scope.relative_to(pathlib.Path.cwd())
+    prefix = relative.parent if scope.is_file() else relative
+    (root / ".git").mkdir()  # stop both engines at this repository boundary
+    sources = {}
+    for entry in _git("ls-tree", "-rz", revision).split(b"\0"):
+        if not entry:
+            continue
+        meta, raw = entry.split(b"\t", 1)
+        if not (raw.endswith(b".rs") or raw.split(b"/")[-1] == b"Cargo.toml"):
+            continue
+        name = raw.decode("utf-8")
+        path = pathlib.Path(name)
+        if path.is_absolute() or ".." in path.parts:
+            raise ValueError("Invalid path in Git revision")
+        if path.name != "Cargo.toml" and (
+                not include_rust or not path.is_relative_to(relative) or name.startswith(CI_EXCLUDED_PREFIXES)):
+            continue
+        mode, kind, oid = meta.split()
+        if kind != b"blob" or mode not in (b"100644", b"100755"):
+            raise ValueError(f"Expected a regular Git file: {name}")
+        data = _git("cat-file", "blob", oid.decode())
+        if path.name == "Cargo.toml":
             dest = root / path
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(git("cat-file", "blob", oid.decode()))
-        engine = str(head.get("engine_used") or head.get("engine") or "python")
-        scan = audit_with_rust_engine if "rust" in engine.lower() else audit_anchor_project
+            dest.write_bytes(data)
+        else:
+            sources[path.relative_to(prefix).as_posix()] = data.decode("utf-8")
+    return sources, root / prefix
 
-        def analyze(files):
-            for name, text in files.items():
-                dest = root / prefix / name
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(text, encoding="utf-8")
-            return scan(files, source_root=str(root / prefix))
 
+def _scan_snapshot(scan, files: Dict[str, str], source_root: pathlib.Path):
+    # Both engines locate Cargo profiles by walking up from an existing source.
+    for name, text in files.items():
+        dest = source_root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
+    return scan(files, source_root=str(source_root))
+
+
+def _base_reports(base: str, target: str, sources: Dict[str, str], changes: Dict[str, Set[int]], scan):
+    """Compare merge-base code and HEAD code under the merge-base profiles."""
+    compare_rust = any(name.endswith(".rs") for name in changes)
+    with tempfile.TemporaryDirectory(prefix="solguard-profile-") as tmp:
+        original, root = _revision_files(base, target, pathlib.Path(tmp), include_rust=compare_rust)
         baseline = None
         if compare_rust:
             # A brand new crate has an empty baseline, not a failed scan.
-            baseline = analyze(original) if original else {"findings": []}
+            baseline = _scan_snapshot(scan, original, root) if original else {"findings": []}
             if original and scan_incomplete(baseline):
                 raise ValueError("Incomplete Rust merge-base scan")
             # Match unchanged lines across insertions/deletions. File and rule
@@ -225,7 +232,7 @@ def _base_reports(base_ref: str, target: str, head: Dict[str, Any], changes: Dic
                                        for a, b, size in matcher.get_matching_blocks()
                                        for offset in range(size)}
                 item["line"] = positions[name].get(item["line"], 0)
-        return (analyze(sources) if _cargo_changed(changes) else None), baseline
+        return (_scan_snapshot(scan, sources, root) if _cargo_changed(changes) else None), baseline
 
 
 def build_pr_review_payload(
@@ -237,6 +244,7 @@ def build_pr_review_payload(
     base_profile: Optional[Dict[str, Any]] = None,
     rust_base: Optional[Dict[str, Any]] = None,
     rust_deletions: bool = False,
+    sources: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Build GitHub Pull Request Review API payload (summary body + inline comments)."""
     counts = report.get("counts", {})
@@ -247,7 +255,7 @@ def build_pr_review_payload(
     scoped = []
     inline_comments: List[Dict[str, Any]] = []
     cargo_changed = _cargo_changed(changed_lines)
-    source_cache: Dict[str, str] = {}
+    source_cache = sources if sources is not None else {}
     for f in findings:
         raw_file = str(f.get("file") or report.get("filename") or "lib.rs")
         rel_path = _normalize_rel(target_path, raw_file)
@@ -575,14 +583,14 @@ def _valid_review_report(report: Any) -> bool:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="SolGuard GitHub PR Inline Comment & Review Bot.")
     parser.add_argument("target", nargs="?", default=".", help="Path to Anchor file or directory to scan.")
-    parser.add_argument("--report-json", default=None, help="Existing SolGuard JSON report (skips scanning).")
+    parser.add_argument("--report-json", default=None, help="Validate a prior report and rescan with its engine and file scope.")
     parser.add_argument("--diff-file", default=None, help="Unified git diff file to scope inline comments to changed lines.")
     parser.add_argument("--base-ref", default=None, help="Optional git base ref (e.g. origin/main) to auto-compute diff.")
     parser.add_argument("--fail-on", choices=["critical", "high", "medium", "none"], default="high")
     parser.add_argument(
         "--engine",
         choices=["python", "rust", "rust-syn", "auto"],
-        default="python",
+        default=None,
         help="Static analyzer engine: 'python' (default), 'rust'/'rust-syn' (compiled syn 2.0 13 rules), or 'auto'.",
     )
     parser.add_argument("--dry-run", action="store_true", help="Output GitHub Review JSON payload without posting.")
@@ -592,63 +600,81 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.post and not args.dry_run and not (args.base_ref or args.diff_file):
         parser.error("--post requires --base-ref or --diff-file to scope the review")
-    if args.report_json:
-        try:
-            report = json.loads(pathlib.Path(args.report_json).read_text(encoding="utf-8"))
-        except (ValueError, OSError) as exc:
-            print(f"Error reading SolGuard report: {exc}", file=sys.stderr)
-            return 2
-    else:
-        if not os.path.exists(args.target):
-            print(f"Error: target path not found: {args.target}", file=sys.stderr)
-            return 2
-        warnings = []
-        path = pathlib.Path(args.target).absolute()
-        source_root = str(path.parent if path.is_file() else path)
-        if args.base_ref:
-            try:
-                sources = ci_sources(args.target)
-            except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-                print(f"Error selecting PR sources: {exc}", file=sys.stderr)
-                return 2
-        else:
-            sources, warnings = collect_project_sources(args.target)
-        use_rust = args.engine in ("rust", "rust-syn") or (args.engine == "auto" and find_rust_engine_bin() is not None)
-        if use_rust:
-            if not find_rust_engine_bin():
-                print("Error: compiled solguard-ast binary not found (pass --engine python).", file=sys.stderr)
-                return 2
-            report = audit_with_rust_engine(sources, fmt="json", source_root=source_root)
-            report.setdefault("engine", "solguard-ast-rust-syn-2.0")
-        else:
-            report = audit_anchor_project(sources, source_root=source_root)
-            report.setdefault("engine", "python-stdlib")
-        apply_review_status(report, warnings)
-
-    if not _valid_review_report(report):
-        print("Error: invalid or incomplete SolGuard report.", file=sys.stderr)
-        return 2
     changed_lines = None
     base_profile = rust_base = None
     deletions: Set[str] = set()
+    posting = args.post and not args.dry_run
+    head = None
     try:
+        previous = None
+        if args.report_json:
+            previous = json.loads(pathlib.Path(args.report_json).read_text(encoding="utf-8"))
+            if not _valid_review_report(previous):
+                raise ValueError("Invalid or incomplete SolGuard report")
+        if not os.path.exists(args.target):
+            raise ValueError(f"Target path not found: {args.target}")
+
+        # A cached report selects the engine and scope, never the verdict.
+        engine = args.engine
+        if not engine and previous:
+            label = previous.get("engine_used") or previous.get("engine") or "python"
+            engine = "rust-syn" if "rust" in str(label).lower() else "python"
+        use_rust = engine in ("rust", "rust-syn") or (engine == "auto" and find_rust_engine_bin() is not None)
+        scan = audit_with_rust_engine if use_rust else audit_anchor_project
+
+        # Pin both sides once. A local dry run may use a patch before the first commit.
+        expected = os.environ.get("PR_HEAD_SHA") or (os.environ.get("GITHUB_SHA") if posting else None)
+        if args.base_ref or args.diff_file or previous or posting:
+            head = _review_head(required=bool(args.base_ref or posting or expected))
+            if expected and expected != head:
+                raise ValueError("PR head does not match the checked out HEAD")
+
         if args.diff_file:
             changed_lines = parse_unified_diff_lines(
                 pathlib.Path(args.diff_file).read_text(encoding="utf-8"), deletions=deletions)
         if args.base_ref:
-            authoritative = parse_unified_diff_lines(get_git_diff(base_ref=args.base_ref))
+            base = _git("merge-base", "--", args.base_ref, head).decode().strip()
+            authoritative = parse_unified_diff_lines(get_git_diff(base_ref=base, head_ref=head))
             if changed_lines is not None and changed_lines != authoritative:
                 raise ValueError("Patch does not match the selected base and HEAD")
             changed_lines = authoritative
+
+        warnings = []
+        if head:
+            with tempfile.TemporaryDirectory(prefix="solguard-head-") as tmp:
+                sources, source_root = _revision_files(head, args.target, pathlib.Path(tmp))
+                if not sources:
+                    raise ValueError("No tracked Rust sources in the selected HEAD scope")
+                report = _scan_snapshot(scan, sources, source_root)
+        else:
+            path = pathlib.Path(args.target).absolute()
+            sources, warnings = collect_project_sources(args.target)
+            report = scan(sources, source_root=str(path.parent if path.is_file() else path))
+        if not args.base_ref and (args.diff_file or previous) and (head or pathlib.Path(".git").exists()):
+            # Without a base the patch may describe staged or unstaged edits.
+            # Before the first commit, check the worktree against the index.
+            paths = ("--", "*.rs", "Cargo.toml", "*/Cargo.toml")
+            dirty = (_git("status", "--porcelain", "-z", "--untracked-files=no", *paths) if head
+                     else _git("diff", "--name-only", "-z", *paths))
+            if dirty:
+                warnings.append("Local Rust or Cargo edits make the review scope ambiguous. "
+                                "Use --base-ref to compare committed revisions.")
+        report.setdefault("engine", "solguard-ast-rust-syn-2.0" if use_rust else "python-stdlib")
+        apply_review_status(report, warnings)
+        if not _valid_review_report(report):
+            raise ValueError("Invalid or incomplete SolGuard report")
+        if previous and sorted(previous["files_scanned"]) != sorted(sources):
+            raise ValueError("Report file set differs from the selected sources")
         if args.base_ref and changed_lines:
-            base_profile, rust_base = _base_reports(args.base_ref, args.target, report, changed_lines)
+            base_profile, rust_base = _base_reports(base, args.target, sources, changed_lines, scan)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        print(f"Error reading PR diff or merge base: {exc}", file=sys.stderr)
+        print(f"Error preparing PR review: {exc}", file=sys.stderr)
         return 2
 
     payload = build_pr_review_payload(
         report,
         target_path=args.target,
+        sources=sources,
         changed_lines=changed_lines,
         base_profile=base_profile,
         rust_base=rust_base,
@@ -660,15 +686,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.output:
         pathlib.Path(args.output).write_text(rendered + "\n", encoding="utf-8")
 
-    if args.post and not args.dry_run:
+    if posting:
         token = os.environ.get("GITHUB_TOKEN", "").strip()
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
         pr_raw = os.environ.get("PR_NUMBER", "").strip()
-        commit_id = os.environ.get("PR_HEAD_SHA") or os.environ.get("GITHUB_SHA") or None
         if not (token and repo and pr_raw.isdigit()):
             print("Error: --post requires GITHUB_TOKEN, GITHUB_REPOSITORY, and numeric PR_NUMBER.", file=sys.stderr)
             return 2
-        res = post_pr_review(payload, repo=repo, pr_number=int(pr_raw), token=token, commit_id=commit_id)
+        res = post_pr_review(payload, repo=repo, pr_number=int(pr_raw), token=token, commit_id=head)
         print(json.dumps({"posted": True, "review_id": res.get("id"), "html_url": res.get("html_url")}, indent=2))
     elif not args.output:
         print(rendered)

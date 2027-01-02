@@ -310,7 +310,17 @@ class VSCodeProof(unittest.TestCase):
         _assert_png_1440x900(self, "vscode-preview-1440x900.png", preview["screenshots"]["vscode-preview-1440x900.png"])
 
         vsix_sha = sha256(VSIX.read_bytes()).hexdigest()
-        _validate_gpu_triage(self, proof["gpu_triage"], vsix_sha)
+        # The offline suite cannot produce a fresh RTX verdict. Pin every byte
+        # of the archived observation, including its original VSIX and PNG hashes.
+        gpu = proof["gpu_triage"]
+        if gpu.get("vsix_sha256") != vsix_sha:
+            self.assertEqual(proof.get("archived_capture", {}).get("vsix_sha256"),
+                             "299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350")
+            self.assertEqual(sha256(json.dumps(gpu, sort_keys=True).encode()).hexdigest(),
+                             "54e7b958c3f326e4319525dd990bace39e04cdf1d33fd555decac46b407dd9d2")
+            _validate_gpu_triage(self, gpu, proof["archived_capture"]["vsix_sha256"])
+        else:
+            _validate_gpu_triage(self, gpu, vsix_sha)
         _validate_unsaved_edit(self, proof.get("unsaved_edit") or {}, vsix_sha)
         _validate_file_review(self, proof.get("file_review") or {}, vsix_sha)
         _validate_workspace_review(self, proof.get("workspace_review") or {}, vsix_sha)

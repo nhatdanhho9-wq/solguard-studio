@@ -551,7 +551,7 @@ fn is_anchor_account_type(ty: &str) -> bool {
     false
 }
 
-fn is_bound_to_signer_via_sibling(st: &ParsedAccountsStruct, target_name: &str) -> bool {
+fn is_bound_to_signer(st: &ParsedAccountsStruct, target_name: &str) -> bool {
     let signer_names: HashSet<&str> = st
         .fields
         .iter()
@@ -597,10 +597,10 @@ fn is_bound_to_signer_via_sibling(st: &ParsedAccountsStruct, target_name: &str) 
                         }
                     }
                 }
-                for (r1, r2) in &a.equality_pairs {
-                    if (linked.contains(r1) && signer_names.contains(r2.as_str()))
-                        || (linked.contains(r2) && signer_names.contains(r1.as_str()))
-                    {
+                // Only an enforced signer's key proves ownership. Other fields
+                // (e.g. is_signer) can be equal without identifying that signer.
+                for (r1, r2) in &a.key_bindings {
+                    if linked.contains(r1) && signer_names.contains(r2.as_str()) {
                         return true;
                     }
                     if !linked.contains(sname)
@@ -1250,9 +1250,9 @@ pub fn analyze_files_with(files: &[(String, String)], suppress_sol003: &HashSet<
                     && is_mut
                     && !has_constraint(
                         &f.attrs,
-                        &["has_one", "constraint", "seeds", "init", "init_if_needed", "address"],
+                        &["has_one", "seeds", "init", "init_if_needed", "address"],
                     )
-                    && !is_bound_to_signer_via_sibling(st, &f.name)
+                    && !is_bound_to_signer(st, &f.name)
                 {
                     // V2 AST precision check: if `close = ...` is set on a state struct that we KNOW has zero Pubkey fields (e.g. Data { data: u64 }), skip FP
                     let skip_publess_close = has_constraint(&f.attrs, &["close"])

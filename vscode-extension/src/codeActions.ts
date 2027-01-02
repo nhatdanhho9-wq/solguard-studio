@@ -10,6 +10,7 @@ export interface DocumentAuditSnapshot {
   lineCount: number;
   auditedAt: number;
   scanSeq?: number;
+  isDirty?: boolean;
 }
 
 export type AuditStateStore = Map<string, DocumentAuditSnapshot>;

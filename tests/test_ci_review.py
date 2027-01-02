@@ -138,6 +138,99 @@ class TestCIReview(unittest.TestCase):
         self.assertTrue(review["metadata"]["has_blocking"])
         self.assertIn("locations unavailable", review["body"])
 
+    def save_reports(self):
+        for engine in ("python", "rust-syn"):
+            self.run_cmd(*CLI, "programs", "--ci-scope", "--engine", engine,
+                         "--format", "json", "--fix-preview", "-o", engine + ".json")
+
+    def test_stale_clean_report_cannot_hide_changed_source_at_same_path(self):
+        safe = FIXTURE.read_text().replace("-= amount", "= amount")
+        self.source.write_text(safe)
+        base = self.commit("programs")
+        self.save_reports()
+        self.source.write_bytes(FIXTURE.read_bytes())
+        head = self.commit("programs")
+        (self.repo / "diff").write_text(self.run_cmd("git", "diff", "-U0", base, head))
+        for engine in ("python", "rust-syn"):
+            for flags in (["--base-ref", base], ["--diff-file", "diff"],
+                          ["--base-ref", base, "--diff-file", "diff"]):
+                with self.subTest(engine=engine, flags=flags):
+                    review = json.loads(self.run_cmd(*BOT, "programs", "--report-json", engine + ".json",
+                                                     "--dry-run", *flags, rc=1))
+                    self.assertEqual(review["event"], "REQUEST_CHANGES")
+                    self.assertIn(engine, review["metadata"]["engine"])
+                    self.assertIn("SOL-003", review["comments"][0]["body"])
+                    self.assertNotIn("Clean Pass", review["body"])
+        # Local edits after checkout must not change the commit or its suggested fix.
+        self.source.write_text(safe)
+        review = json.loads(self.run_cmd(*BOT, "programs", "--base-ref", base, "--dry-run", rc=1))
+        self.assertIn("checked_sub", review["comments"][0]["body"])
+
+    def test_stale_report_cannot_hide_workspace_profile_change(self):
+        self.enable_checks()
+        base = self.commit("programs", "Cargo.toml")
+        self.save_reports()
+        manifest = self.repo / "Cargo.toml"
+        original = manifest.read_text()
+        manifest.write_text(original.replace("true", "false"))
+        self.commit("Cargo.toml")
+        manifest.write_text(original)
+        for engine in ("python", "rust-syn"):
+            with self.subTest(engine=engine):
+                review = json.loads(self.run_cmd(*BOT, "programs", "--report-json", engine + ".json",
+                                                 "--base-ref", base, "--dry-run", rc=1))
+                self.assertEqual(review["event"], "REQUEST_CHANGES")
+                self.assertEqual(review["metadata"]["cargo_new_findings"], 1)
+                self.assertEqual(review["metadata"]["sol003_suppressed"], 0)
+                self.assertEqual(review["comments"], [])
+                self.assertIn("SOL-003", review["body"])
+
+    def test_report_with_empty_diff_still_scans_head_and_checks_pr_identity(self):
+        self.source.write_text("fn clean() {}\n")
+        base = self.commit("programs")
+        self.save_reports()
+        self.source.write_text("fn broken(\n")
+        self.commit("programs")
+        args = [*BOT, "programs", "--report-json", "python.json", "--base-ref", "HEAD", "--dry-run"]
+        review = json.loads(self.run_cmd(*args, rc=1))
+        self.assertIsNone(review["metadata"]["security_score"])
+        self.assertIn("REVIEW", review["body"])
+        self.assertEqual(self.run_cmd(*args, env=dict(os.environ, PR_HEAD_SHA=base), rc=2), "")
+
+    def test_patch_only_cannot_pass_dirty_sources_as_a_clean_head(self):
+        self.source.write_text("fn clean() {}\n")
+        self.commit("programs")
+        self.save_reports()
+        self.source.write_bytes(FIXTURE.read_bytes())
+        (self.repo / "diff").write_text(self.run_cmd("git", "diff", "-U0"))
+        for staged in (False, True):
+            if staged:
+                self.run_cmd("git", "add", "programs")
+            review = json.loads(self.run_cmd(*BOT, "programs", "--report-json", "python.json",
+                                             "--diff-file", "diff", "--dry-run", rc=1))
+            self.assertIn("REVIEW", review["body"])
+            self.assertIsNone(review["metadata"]["security_score"])
+            self.assertNotIn("Clean Pass", review["body"])
+
+    def test_stale_report_with_different_files_is_rejected_even_without_a_base(self):
+        self.commit("programs")
+        self.save_reports()
+        self.source.with_name("other.rs").write_text("fn other() {}\n")
+        self.commit("programs")
+        (self.repo / "diff").write_text(self.run_cmd("git", "diff", "-U0", "HEAD~1", "HEAD"))
+        self.assertEqual(self.run_cmd(*BOT, "programs", "--report-json", "python.json",
+                                      "--diff-file", "diff", "--dry-run", rc=2), "")
+
+    def test_initial_staged_patch_cannot_use_a_clean_unstaged_copy(self):
+        self.run_cmd("git", "add", "programs")
+        (self.repo / "diff").write_text(self.run_cmd("git", "diff", "--cached", "-U0"))
+        self.source.write_text("fn clean() {}\n")
+        self.save_reports()
+        review = json.loads(self.run_cmd(*BOT, "programs", "--report-json", "python.json",
+                                         "--diff-file", "diff", "--dry-run", rc=1))
+        self.assertIn("REVIEW", review["body"])
+        self.assertIsNone(review["metadata"]["security_score"])
+
     def test_ci_scans_tracked_rust_only_and_refuses_missing_or_empty_targets(self):
         self.enable_checks()
         for path in ("benchmark/cases/unsafe/src/lib.rs", "outbox/sample.rs", "src/other file.rs", "untracked.rs"):

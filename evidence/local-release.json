@@ -23,8 +23,8 @@
     },
     "/downloads/solguard-vscode-2.0.0.vsix": {
       "path": "vscode-extension/solguard-vscode-2.0.0.vsix",
-      "local_bytes": 86788,
-      "local_sha256": "299396794e7cc41df5259c3d6dd8208b9980f6e8ada53e7e70f22421e5e02350",
+      "local_bytes": 93495,
+      "local_sha256": "7182ecfc3f5c477b808bfa4f3bdc97378f09740f8239d3bbd2c524b1721fece6",
       "matches_capture": false
     }
   }

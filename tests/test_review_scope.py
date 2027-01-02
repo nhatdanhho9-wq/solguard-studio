@@ -17,7 +17,10 @@ from solguard_cli import build_sarif, format_text_report, scan_incomplete, shoul
 
 class ScopeReview(unittest.TestCase):
     def test_unsupported_input_does_not_hide_behind_a_valid_file(self):
-        for bad in ("implementation;", "impl;", "impl Foo;", "impl<T> {}", "impl Foo for {}",
+        for bad in ("fn unfinished() fn valid() {}", "fn first<T>() pub fn second<U>() {}",
+                    "fn broken() -> u64 fn next() {}", "fn incomplete() where T: Copy fn next() {}",
+                    "pub fn broken(cb: fn(u32)) /* gap */ fn second() {}",
+                    "implementation;", "impl;", "impl Foo;", "impl<T> {}", "impl Foo for {}",
                     "impl<T> Foo<T>;", "impl {}", "impl2 {}", "impl_name {}", "implements Foo {}",
                     "fn ok() {} implementation;", "implementation; fn ok() {}", "pub fn bad();",
                     "enum Invalid;", "trait Missing;", "const VALUE: u8 = ;", "use foo::;",
@@ -41,8 +44,38 @@ class ScopeReview(unittest.TestCase):
                     self.assertNotIn("100/100", rendered)
                     self.assertNotIn("PASS", rendered)
 
+    def test_github_directory_link_incomplete(self):
+        from github_auditor import audit_github_repo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("programs", "separate"):
+                (root / name).mkdir()
+                (root / name / "lib.rs").write_text("pub fn ok() {}", encoding="utf-8")
+            (root / "programs" / "linked").symlink_to("../separate", target_is_directory=True)
+            for args in (["init", "-q"], ["add", "programs", "separate"],
+                         ["-c", "user.name=Tests", "-c", "user.email=test@example.org", "commit", "-qm", "fixture"]):
+                subprocess.run(["git", *args], check=True, cwd=root)
+            env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{root.as_uri()}.insteadOf",
+                   "GIT_CONFIG_VALUE_0": "https://github.com/demo/local.git", "GIT_ALLOW_PROTOCOL": "file"}
+            with patch.dict(os.environ, env):
+                for engine in ("python", "rust-syn"):
+                    with self.subTest(engine=engine):
+                        report = audit_github_repo("demo/local", subdir="programs", engine=engine)
+                        self.assertTrue(report["ok"], report)
+                        self.assertIn(engine, report["engine_used"])
+                        self.assertEqual(report["files_scanned"], ["programs/lib.rs"])
+                        self.assertTrue(report["repo"]["truncated"])
+                        self.assertIn("symlink", " ".join(report["repo"]["scope_warnings"]).lower())
+                        self.assertIsNone(report["security_score"])
+                        self.assertEqual(report["grade"], "REVIEW")
+                        self.assertIn("REVIEW", format_markdown_report(report))
+                        self.assertNotIn("100/100", format_markdown_report(report))
+
     def test_rust_structures_and_escaped_delimiters(self):
-        for good in (SAMPLE_SECURE_VAULT, "impl Vault {}", "impl<T> Vault<T> {}",
+        for good in ("fn ok(f: fn(u8) -> u8) -> fn(u8) -> u8 { f }",
+                     "pub fn ok<F: Fn(u64) -> u64>(f: F) where F: Copy {}",
+                     SAMPLE_SECURE_VAULT, "impl Vault {}", "impl<T> Vault<T> {}",
                      "impl<'a, T> From<&'a T> for State<T> where T: Copy { fn from(x: &'a T) -> Self { todo!() } }",
                      "unsafe impl Send for Foo {}", "impl crate::State { fn new() {} }",
                      "use crate::{a, b};", "const X: &str = \"value\";", "fn implementation() {}",
@@ -195,6 +228,106 @@ runSolGuardScan(process.argv[1], process.argv[2], process.cwd(), process.argv[3]
         self.assertIn("REVIEW", payload["body"])
         self.assertTrue(payload["metadata"]["has_blocking"])
         self.assertEqual(payload["comments"], [])
+
+    def test_nested_and_tuple_glued_declarations_cannot_score_clean(self):
+        glued = (
+            "mod m { fn unfinished() fn valid() {} }",
+            "impl Foo { fn unfinished() fn valid() {} }",
+            "trait Demo { fn unfinished() fn valid() {} }",
+            "pub mod program {\n    pub fn unfinished() fn valid() {}\n}",
+            "struct Foo(u64) struct Bar(u8);",
+            "fn ok() {} struct Foo(u64) struct Bar(u8);",
+            "fn unfinished() -> u64 struct Bar {}",
+            "fn unfinished() " * 40 + "fn valid() {}",
+        )
+        for source in glued:
+            with self.subTest(source=source[:48]):
+                report = audit_anchor_source(source)
+                self.assertEqual(report["grade"], "REVIEW", source)
+                self.assertIsNone(report["security_score"])
+                rendered = format_markdown_report(report)
+                self.assertIn("REVIEW", rendered)
+                self.assertNotIn("100/100", rendered)
+                self.assertNotIn("PASS", rendered)
+        for source in ("struct Key(u64);", "struct Pair<T>(T) where T: Clone;",
+                       "mod m { pub fn ok() -> Result<()> { Ok(()) } }",
+                       "fn a() {} fn b() {}"):
+            with self.subTest(source=source):
+                self.assertFalse(scan_incomplete(audit_anchor_source(source)))
+
+    def test_symlink_dirs_and_glued_source_across_cli_http_and_extension(self):
+        import threading
+        import urllib.request
+        from server import SolGuardHTTPServer, SolGuardHandler
+
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = parent / "scan"
+            root.mkdir()
+            (root / "ok.rs").write_text("fn main() {}\n", encoding="utf-8")
+            outside = parent / "outside"
+            outside.mkdir()
+            (outside / "hidden.rs").write_text("fn hidden_marker() {}\n", encoding="utf-8")
+            (root / "vendor").symlink_to(outside, target_is_directory=True)
+            (root / "tests").symlink_to(outside, target_is_directory=True)
+            (root / ".vendor").symlink_to(outside, target_is_directory=True)
+            (root / "broken").symlink_to(parent / "missing-dir")
+            for engine in ("python", "rust-syn"):
+                result = subprocess.run(
+                    [sys.executable, "solguard_cli.py", "scan", str(root), "--engine", engine,
+                     "--format", "json", "--fail-on", "high"],
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["files_scanned"], ["ok.rs"])
+                self.assertEqual(report["grade"], "REVIEW")
+                self.assertIsNone(report["security_score"])
+                warnings = " ".join(report["scope_warnings"])
+                for name in ("vendor", "tests", ".vendor", "broken"):
+                    self.assertIn(name, warnings)
+                self.assertIn("skipped directory symlink", warnings)
+                self.assertNotIn("hidden_marker", result.stdout)
+            extension = subprocess.run(
+                ["node", "-e", """
+const {runSolGuardScan} = require('./vscode-extension/out/scanner.js');
+runSolGuardScan(process.argv[1], process.argv[2], process.cwd(), 'python')
+    .then(report => console.log(JSON.stringify(report)));
+""", str(root), sys.executable],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(extension.returncode, 0, extension.stderr)
+            extension_report = json.loads(extension.stdout)
+            self.assertEqual(extension_report["grade"], "REVIEW")
+            self.assertIsNone(extension_report["security_score"])
+            self.assertIn("vendor", " ".join(extension_report["scope_warnings"]))
+            self.assertNotIn("hidden_marker", extension.stdout)
+
+        httpd = SolGuardHTTPServer(("127.0.0.1", 0), SolGuardHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(httpd.server_close)
+        port = httpd.server_address[1]
+
+        def post(body):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/audit",
+                data=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=20) as response:
+                self.assertEqual(response.status, 200)
+                return json.loads(response.read().decode())
+
+        for engine in ("python", "rust-syn"):
+            report = post({"source": "mod m { fn unfinished() fn valid() {} }", "engine": engine, "filename": "lib.rs"})
+            self.assertEqual(report["grade"], "REVIEW")
+            self.assertIsNone(report["security_score"])
+            self.assertNotIn("100/100", format_markdown_report(report))
+        clean = post({"source": "fn main() {}", "engine": "python", "filename": "lib.rs"})
+        self.assertEqual(clean["security_score"], 100)
+        self.assertNotEqual(clean["grade"], "REVIEW")
 
 
 class StudioScopeReview(unittest.TestCase):

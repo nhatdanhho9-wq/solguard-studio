@@ -15,6 +15,8 @@ pub struct ParsedAccountAttr {
     pub kv: BTreeMap<String, String>,
     pub kv_expr_idents: BTreeMap<String, Vec<String>>,
     pub equality_pairs: Vec<(String, String)>,
+    // Directed pairs (state root, account whose key must match).
+    pub key_bindings: Vec<(String, String)>,
     pub inequality_pairs: Vec<(String, String)>,
     pub raw: String,
 }
@@ -469,30 +471,21 @@ pub fn extract_path_root_from_expr(expr: &Expr) -> Option<String> {
 
 fn extract_equality_and_inequality_from_expr(
     expr: &Expr,
-    eq_pairs: &mut Vec<(String, String)>,
+    on_equal: &mut impl FnMut(&Expr, &Expr),
     neq_pairs: &mut Vec<(String, String)>,
 ) {
     match expr {
-        Expr::Paren(p) => extract_equality_and_inequality_from_expr(&p.expr, eq_pairs, neq_pairs),
-        Expr::Group(g) => extract_equality_and_inequality_from_expr(&g.expr, eq_pairs, neq_pairs),
+        Expr::Paren(p) => extract_equality_and_inequality_from_expr(&p.expr, on_equal, neq_pairs),
+        Expr::Group(g) => extract_equality_and_inequality_from_expr(&g.expr, on_equal, neq_pairs),
         Expr::Binary(b) => match b.op {
             BinOp::Or(_) => {
                 // Disjunction invalidates strict conjunctive binding
             }
             BinOp::And(_) => {
-                extract_equality_and_inequality_from_expr(&b.left, eq_pairs, neq_pairs);
-                extract_equality_and_inequality_from_expr(&b.right, eq_pairs, neq_pairs);
+                extract_equality_and_inequality_from_expr(&b.left, on_equal, neq_pairs);
+                extract_equality_and_inequality_from_expr(&b.right, on_equal, neq_pairs);
             }
-            BinOp::Eq(_) => {
-                if let (Some(r1), Some(r2)) = (
-                    extract_path_root_from_expr(&b.left),
-                    extract_path_root_from_expr(&b.right),
-                ) {
-                    if r1 != r2 {
-                        eq_pairs.push((r1, r2));
-                    }
-                }
-            }
+            BinOp::Eq(_) => on_equal(&b.left, &b.right),
             BinOp::Ne(_) => {
                 if let (Some(r1), Some(r2)) = (
                     extract_path_root_from_expr(&b.left),
@@ -507,14 +500,7 @@ fn extract_equality_and_inequality_from_expr(
         },
         Expr::MethodCall(mc) => {
             if mc.method == "eq" && mc.args.len() == 1 {
-                if let (Some(r1), Some(r2)) = (
-                    extract_path_root_from_expr(&mc.receiver),
-                    extract_path_root_from_expr(&mc.args[0]),
-                ) {
-                    if r1 != r2 {
-                        eq_pairs.push((r1, r2));
-                    }
-                }
+                on_equal(&mc.receiver, &mc.args[0]);
             } else if mc.method == "ne" && mc.args.len() == 1 {
                 if let (Some(r1), Some(r2)) = (
                     extract_path_root_from_expr(&mc.receiver),
@@ -530,12 +516,29 @@ fn extract_equality_and_inequality_from_expr(
     }
 }
 
+fn account_key_root(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Paren(p) => account_key_root(&p.expr),
+        Expr::Group(g) => account_key_root(&g.expr),
+        Expr::Reference(r) => account_key_root(&r.expr),
+        Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => account_key_root(&u.expr),
+        Expr::MethodCall(m) if m.method == "key" && m.args.is_empty() => {
+            extract_path_root_from_expr(&m.receiver)
+        }
+        Expr::Field(f) if matches!(&f.member, syn::Member::Named(id) if id == "key") => {
+            extract_path_root_from_expr(&f.base)
+        }
+        _ => None,
+    }
+}
+
 fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
     let raw = compact_tokens(&tokens);
     let mut flags = Vec::new();
     let mut kv = BTreeMap::new();
     let mut kv_expr_idents = BTreeMap::new();
     let mut equality_pairs = Vec::new();
+    let mut key_bindings = Vec::new();
     let mut inequality_pairs = Vec::new();
 
     for part in split_top_level_commas(tokens) {
@@ -557,7 +560,22 @@ fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
                 if key == "constraint" {
                     extract_equality_and_inequality_from_expr(
                         &expr,
-                        &mut equality_pairs,
+                        &mut |lhs, rhs| {
+                            if let (Some(a), Some(b)) = (
+                                extract_path_root_from_expr(lhs),
+                                extract_path_root_from_expr(rhs),
+                            ) {
+                                if a != b {
+                                    if account_key_root(rhs).is_some() {
+                                        key_bindings.push((a.clone(), b.clone()));
+                                    }
+                                    if account_key_root(lhs).is_some() {
+                                        key_bindings.push((b.clone(), a.clone()));
+                                    }
+                                    equality_pairs.push((a, b));
+                                }
+                            }
+                        },
                         &mut inequality_pairs,
                     );
                 }
@@ -581,6 +599,7 @@ fn parse_account_attr(tokens: TokenStream) -> ParsedAccountAttr {
         kv,
         kv_expr_idents,
         equality_pairs,
+        key_bindings,
         inequality_pairs,
         raw,
     }
@@ -856,10 +875,9 @@ impl FnBodyVisitor {
                 if let Some(p0) = parts.first() {
                     let ts0: TokenStream = p0.iter().cloned().collect();
                     if let Ok(e0) = syn::parse2::<Expr>(ts0) {
-                        let mut dummy_eq = Vec::new();
                         extract_equality_and_inequality_from_expr(
                             &e0,
-                            &mut dummy_eq,
+                            &mut |_, _| {},
                             &mut self.inequality_pairs,
                         );
                     }
@@ -1097,10 +1115,20 @@ impl<'ast> Visit<'ast> for FnBodyVisitor {
         }
         if then_str.contains("Err(") || then_str.contains("err!(") || then_str.contains("return") {
             // `if a.key() == b.key() { return Err(...); }` guards against duplicate accounts
-            let mut eq_pairs = Vec::new();
-            let mut dummy_neq = Vec::new();
-            extract_equality_and_inequality_from_expr(&node.cond, &mut eq_pairs, &mut dummy_neq);
-            self.inequality_pairs.extend(eq_pairs);
+            extract_equality_and_inequality_from_expr(
+                &node.cond,
+                &mut |lhs, rhs| {
+                    if let (Some(a), Some(b)) = (
+                        extract_path_root_from_expr(lhs),
+                        extract_path_root_from_expr(rhs),
+                    ) {
+                        if a != b {
+                            self.inequality_pairs.push((a, b));
+                        }
+                    }
+                },
+                &mut Vec::new(),
+            );
         }
         visit::visit_expr_if(self, node);
     }
@@ -1410,6 +1438,7 @@ impl<'a> FileAstVisitor<'a> {
                             kv: BTreeMap::new(),
                             kv_expr_idents: BTreeMap::new(),
                             equality_pairs: Vec::new(),
+                            key_bindings: Vec::new(),
                             inequality_pairs: Vec::new(),
                             raw: String::new(),
                         });

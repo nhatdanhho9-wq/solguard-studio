@@ -181,16 +181,44 @@ def _collect_rust_files(
         def unreadable(_error: OSError) -> None:
             warnings.add("Some paths could not be read.")
 
-        for dirpath, dirnames, filenames in os.walk(scan_root, onerror=unreadable):
-            dirnames[:] = sorted(
-                d
-                for d in dirnames
-                if d not in _SKIP_DIRS
-                and not d.startswith(".")
-                and (not skip_tests or d.lower() not in _TEST_DIRS)
-            )
+        for dirpath, dirnames, filenames in os.walk(scan_root, onerror=unreadable, followlinks=False):
+            kept_dirs: List[str] = []
+            for d in sorted(dirnames):
+                full_dir = pathlib.Path(dirpath) / d
+                try:
+                    is_link = full_dir.is_symlink()
+                except OSError:
+                    warnings.add("Some paths could not be read.")
+                    continue
+                # Match rust_ast.collect_project_sources: do not follow a directory
+                # link. Check before test-dir and dot-dir filters so a link named
+                # `tests` or `.vendor` cannot hide source outside the subdirectory.
+                if is_link and d not in _SKIP_DIRS:
+                    try:
+                        rel = full_dir.relative_to(repo_real).as_posix()
+                    except ValueError:
+                        rel = d
+                    warnings.add(f"{rel} — skipped directory symlink.")
+                    continue
+                if d in _SKIP_DIRS or d.startswith(".") or (skip_tests and d.lower() in _TEST_DIRS):
+                    continue
+                kept_dirs.append(d)
+            dirnames[:] = kept_dirs
             for fn in sorted(filenames):
+                full = pathlib.Path(dirpath) / fn
                 if not fn.endswith(".rs"):
+                    try:
+                        dangling_dir = (
+                            full.is_symlink() and not full.is_file() and "." not in fn and fn not in _SKIP_DIRS
+                        )
+                    except OSError:
+                        dangling_dir = False
+                    if dangling_dir:
+                        try:
+                            rel = full.relative_to(repo_real).as_posix()
+                        except ValueError:
+                            rel = fn
+                        warnings.add(f"{rel} — skipped directory symlink.")
                     continue
                 if skip_tests and (fn.endswith("_test.rs") or fn.endswith("_tests.rs")):
                     continue

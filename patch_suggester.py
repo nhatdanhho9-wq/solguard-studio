@@ -267,7 +267,7 @@ def _inject_inline_account_constraint(line: str, extra: str) -> Optional[str]:
     if close_idx <= 0 or inline_attrs[close_idx - 1] != ")":
         return None
     inner = inline_attrs[start + len("#[account(") : close_idx - 1].strip()
-    sep = ", " if inner else ""
+    sep = " " if inner.endswith(",") else ", " if inner else ""
     new_attrs = (
         inline_attrs[: close_idx - 1]
         + f"{sep}{extra}"
@@ -452,7 +452,7 @@ def _bind_sol002(lines: List[str], idx0: int, signer: str) -> Tuple[int, int, Li
         joined = "\n".join(block)
         if "has_one" not in joined:
             if s_idx == e_idx:
-                patched_line = re.sub(r"\)\]\s*$", f", has_one = {signer})]", block[0])
+                patched_line = re.sub(r",?\s*\)\]\s*$", f", has_one = {signer})]", block[0])
                 return s_idx, e_idx, [patched_line], "high", f"Bind mutable account to `{signer}` via `has_one = {signer}`."
             indent = re.match(r"^\s*", block[e_idx - s_idx - 1] if len(block) > 1 else block[0]).group(0)
             block.insert(-1, f"{indent}has_one = {signer},")
