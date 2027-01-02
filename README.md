@@ -202,11 +202,11 @@ On a fresh clone, Cargo builds `rust_engine` when Cargo is installed. The script
 
 For this candidate, see the [offline release hashes](evidence/local-release.json), run the local server and use the [VSIX in this checkout](vscode-extension/solguard-vscode-2.0.0.vsix?raw=true).
 
-The [public route capture](evidence/public-routes.json) at 2027-01-02T07:49:31Z used `curl --compressed` ([transcript](evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json)). The recorded responses differed from the checkout at capture time (`matches_local: false`) on `/` `80a3be7ae138` (117,198 bytes), `/downloads/solguard-vscode-2.0.0.vsix` `bb3de2991d4c` (74,530 bytes). Matching routes included `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`.
+The [public route capture](evidence/public-routes.json) at 2027-01-02T11:36:12Z used `curl --compressed` ([transcript](evidence/transcripts/2027-01-02T113612Z/public-routes-curl.json)). All routes matched the checkout at capture time (`matches_local: true`). The response hashes and sizes were `/` `c6a97a9ef194` (124,711 bytes), `/inspector` `6e64f9f62683` (29,670 bytes), `/pitch` `922b069edcee` (39,787 bytes), `/downloads/solguard-vscode-2.0.0.vsix` `9e1b97bb9674` (101,163 bytes).
 
 Check [current service health](https://solguard.dtmino.com/api/health) for `gpu_triage.ready` before trying GPU triage. CLI static scans work offline.
 
-The 101,163-byte VSIX in this checkout has SHA-256 `9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9`. The captured VSIX was `bb3de2991d4c` (74,530 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
+The 101,163-byte VSIX in this checkout has SHA-256 `9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9`. The captured VSIX was `9e1b97bb9674` (101,163 bytes). Both servers reject a stale or corrupt package with HTTP 503. The SOL-003 Quick Fix uses `ProgramError::ArithmeticOverflow`. The local gate includes `test_inline_attr_and_compact_arith_fix_previews`.
 
 With curl installed, the first command compares all four public downloads byte for byte with this checkout. The second uses Playwright to test file selection and diff copying at both screen sizes. These checks contact the live deployment and fail if it differs from the corresponding local files.
 

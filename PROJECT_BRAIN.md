@@ -85,7 +85,8 @@
 - B9/B13 đã chạy các khối Bash của workflow với Git thật và `--dry-run` trong kho thử. Chưa đăng review lên GitHub. `--fail-on none` chỉ báo cáo. Bật ngưỡng sẽ chặn khi có suppression trong phạm vi xét hoặc thiếu dữ liệu.
 - [SUPERSEDED] Mốc 05:19Z và câu 05:29Z `matches_local: true` không còn là hiện trạng. Không có transcript `curl --compressed` mới hơn lần lệch để chứng minh 4/4 lúc 05:29Z.
 - [SUPERSEDED] Mốc 2027-01-02T06:15:06Z từng đo host khớp GitHub `e3a0d384eb2577fc9b252b6cd611ee9f19e4efcc` và lệch checkout. Log đó đã bị ghi đè.
-- [VERIFIED] 2027-01-02T07:49:31Z body transcript `evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json`: live `/` `80a3be7ae138` (117,198 bytes), `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `bb3de2991d4c` (74,530 bytes). `matches_local: false`. GPU `ready=true` RTX 3060. SHA-256 tính từ body. Log `match: false` không bị ghi đè.
+- [SUPERSEDED] 2027-01-02T07:49:31Z body transcript `evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json`: live `/` `80a3be7ae138` (117,198 bytes), `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `bb3de2991d4c` (74,530 bytes). `matches_local: false`. GPU `ready=true` RTX 3060. SHA-256 tính từ body. Log `match: false` không bị ghi đè.
+- [VERIFIED] 2027-01-02T11:36:12Z body transcript `evidence/transcripts/2027-01-02T113612Z/public-routes-curl.json`: live `/` `c6a97a9ef194` (124,711 bytes), `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `9e1b97bb9674` (101,163 bytes). `matches_local: true` (4/4). GPU `ready=true` RTX 3060.
 - Checkout lúc 2027-01-02T07:49:31Z lệch `/` (`57158866952f`, 121,315 bytes) và VSIX (`c35029d636a6`, 79,606 bytes). `/inspector` và `/pitch` khớp host.
 - Cần quyền phát hành Zone 2. Không có dịch vụ solguard-studio trong KVM này. Chưa xác minh lại corpus riêng, chưa đăng nhận xét PR ra ngoài (đã chạy dry-run). Kết quả chấm Round 002 có một phiếu hợp lệ. Bản ghép còn chờ kiểm tra công khai sau triển khai.
 
@@ -127,7 +128,8 @@ python3 "$EVO_ARSENAL/skills/viewport-proof-manifest/scripts/verify_png_manifest
 python3 "$EVO_ARSENAL/skills/viewport-proof-manifest/scripts/check_states.py" --manifest evidence/viewport-report.json --manifest evidence/browser-actions.json --manifest evidence/studio-gpu-proof.json --state home --state gpu-offline-help --state gpu-verdict --state rpc-manual-copy --viewport 1440x900 --viewport 390x844
 python3 outbox/r003_grok/live_gate.py --self-test
 python3 scripts/public_route_claim_gate.py --self-test
-python3 scripts/public_route_claim_gate.py --claim evidence/public-routes.json --log evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json
+[SUPERSEDED] python3 scripts/public_route_claim_gate.py --claim evidence/public-routes.json --log evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json
+Transcript `evidence/transcripts/2027-01-02T113612Z/public-routes-curl.json` lúc 2027-01-02T11:36:12Z: host phục vụ `/` `c6a97a9ef194`, `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `9e1b97bb9674`. Cả 4 route `matches_local: true` khớp byte với checkout hiện tại (`public_route_claim_gate.py` trả `ok: true`).
 python3 "$EVO_ARSENAL/skills/vscode-activation-trial/scripts/check_document_state.py" --vsix vscode-extension/solguard-vscode-2.0.0.vsix
 python3 "$EVO_ARSENAL/skills/vscode-activation-trial/scripts/check_document_state.py" --self-test
 SOLGUARD_VERIFY_CLEAN_CURRENT=1 python3 -B -m unittest tests.test_evidence_hygiene -v
@@ -138,6 +140,7 @@ SOLGUARD_CHECK_DEPLOYED=1 python3 -B -m unittest tests.test_readme_links.TestRea
 
 - [SUPERSEDED] Bản đo 2027-01-02T07:44:34Z ở `evidence/public-routes-curl.json` giữ nguyên. Khi đó VSIX cục bộ còn là bản trước. Bản đo sau dùng đúng gói đã đóng lại.
 
-Transcript `evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json` lúc 2027-01-02T07:49:31Z: host phục vụ `/` `80a3be7ae138`, `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `bb3de2991d4c`. Checkout lệch `/` và VSIX. Không ghi `matches_local: true` khi cổng trả 1. Lần đo sau tạo thư mục transcript mới và không ghi đè log `match: false`.
+[SUPERSEDED] Transcript `evidence/transcripts/2027-01-02T074931Z/public-routes-curl.json` lúc 2027-01-02T07:49:31Z: host phục vụ `/` `80a3be7ae138`, `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `bb3de2991d4c`. Checkout lệch `/` và VSIX. Không ghi `matches_local: true` khi cổng trả 1. Lần đo sau tạo thư mục transcript mới và không ghi đè log `match: false`.
+Transcript `evidence/transcripts/2027-01-02T113612Z/public-routes-curl.json` lúc 2027-01-02T11:36:12Z: host phục vụ `/` `c6a97a9ef194`, `/inspector` `6e64f9f62683`, `/pitch` `922b069edcee`, VSIX `9e1b97bb9674`. Cả 4 route `matches_local: true` khớp byte với checkout hiện tại (`public_route_claim_gate.py` trả `ok: true`).
 
 - [SUPERSEDED] Mốc 06:15:06Z và JSON 2027-01-02T06:29:16Z không còn là transcript hiện hành. Bản 06:29 không có body nên không chứng minh `matches_local: true`. Bản lưu `evidence/transcripts/archive/2027-01-02T062916Z/manifest.json`.

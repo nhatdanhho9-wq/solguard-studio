@@ -1,13 +1,13 @@
 {
   "ok": true,
   "mode": "offline",
-  "capture_sha256": "9dabc15bd77f9fa080ce5ec035a34d51df1b95cef474d4e45e8cfb567dbe475c",
+  "capture_sha256": "5f850dd8fffb3d48e4b7d812a02891cfb0e226a24b6f00a1ca3b0aa379353d1b",
   "assets": {
     "/": {
       "path": "index.html",
       "local_bytes": 124711,
       "local_sha256": "c6a97a9ef194e28acfa022c05bf1ff8aee50eb098083a933f89bbe64f47033be",
-      "matches_capture": false
+      "matches_capture": true
     },
     "/inspector": {
       "path": "inspector.html",
@@ -25,7 +25,7 @@
       "path": "vscode-extension/solguard-vscode-2.0.0.vsix",
       "local_bytes": 101163,
       "local_sha256": "9e1b97bb9674c98e9333ce00e3b6c63cd432cbf9fd797beb7382a69cddb31fd9",
-      "matches_capture": false
+      "matches_capture": true
     }
   }
 }
